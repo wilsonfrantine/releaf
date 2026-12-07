@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pydf — bindery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="./style.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%231E4E6E'/><rect x='9' y='7' width='14' height='18' rx='2' fill='%23fff'/><rect x='15.2' y='7' width='1.6' height='18' fill='%23C2453B'/></svg>">
+</head>
+<body>
+
+<header class="bar">
+  <div class="mark">
+    <span class="mark-glyph" aria-hidden="true"></span>
+    <span class="mark-name">pydf</span>
+  </div>
+  <p class="mark-sub">Cut and bind large PDFs, locally</p>
+  <span class="host">Processed in your browser · files stay on your device</span>
+</header>
+
+<main>
+
+  <!-- ── source ─────────────────────────────────────────────────────── -->
+  <section id="source" class="panel">
+    <div class="source-bar">
+      <h2 id="sourceTitle">Choose what to do</h2>
+      <button class="ghost sm" id="toggleSource" hidden>Open another book</button>
+    </div>
+
+    <div id="sourceBody">
+      <div class="task-choices" role="group" aria-label="Choose a PDF task">
+        <button class="task-choice selected" type="button" data-task="extract" aria-pressed="true">
+          <span class="task-index">01</span><strong>Extract pages</strong><span>Take one range from a PDF</span>
+        </button>
+        <button class="task-choice" type="button" data-task="ranges" aria-pressed="false">
+          <span class="task-index">02</span><strong>Split a PDF</strong><span>Make parts by range or chapter</span>
+        </button>
+        <button class="task-choice" type="button" data-task="join" aria-pressed="false">
+          <span class="task-index">03</span><strong>Join PDFs</strong><span>Combine files in your chosen order</span>
+        </button>
+      </div>
+      <label class="drop" id="drop">
+        <input type="file" id="fileInput" accept="application/pdf" hidden>
+        <span class="drop-glyph" aria-hidden="true"></span>
+        <span class="drop-title" id="dropTitle">Drop a PDF here, or click to choose one</span>
+        <span class="drop-sub" id="dropSub">Your files stay on this device.</span>
+        <span class="drop-progress" id="dropProgress" hidden><span></span></span>
+      </label>
+
+      <div class="large-warning" id="largeWarning" role="alert" aria-live="assertive" hidden>
+        <div>
+          <strong>Large PDF: <span id="largeFileName"></span> (<span id="largeFileSize"></span>)</strong>
+          <p>Processing may use much more memory than the file size. The browser cannot reliably tell how much RAM is free; this tab may become unresponsive or close. Continue only if your device has enough memory for a large document.</p>
+        </div>
+        <div class="large-warning-actions">
+          <button class="ghost sm" id="cancelLarge">Cancel</button>
+          <button class="primary" id="continueLarge">Continue</button>
+        </div>
+      </div>
+
+      <div class="source-alt"><span class="hint">Runs locally in your browser. No account or upload.</span></div>
+    </div>
+  </section>
+
+  <!-- ── open book ──────────────────────────────────────────────────── -->
+  <section id="workspace" hidden>
+
+    <div class="book" id="bookBar" hidden>
+      <div class="book-id">
+        <h2 id="bookName"></h2>
+        <p class="book-path" id="bookPath"></p>
+      </div>
+      <dl class="book-stats">
+        <div><dt>Pages</dt><dd id="statPages">—</dd></div>
+        <div><dt>Size</dt><dd id="statSize">—</dd></div>
+        <div><dt>Bookmarks</dt><dd id="statToc">—</dd></div>
+      </dl>
+      <button class="ghost" id="closeBook">Close</button>
+    </div>
+
+    <nav class="modes" role="tablist">
+      <button role="tab" class="mode on" data-mode="extract">Extract a range</button>
+      <button role="tab" class="mode" data-mode="ranges">Cut into parts</button>
+      <button role="tab" class="mode" data-mode="chapters">Cut at chapters</button>
+      <button role="tab" class="mode" data-mode="join">Join files</button>
+    </nav>
+
+    <!-- the page strip -->
+    <section class="strip-wrap" id="stripWrap">
+      <div class="strip-head">
+        <h3 id="stripTitle">Pages</h3>
+        <p class="hint" id="stripHint"></p>
+        <div class="strip-tools">
+          <span class="cut-tools" id="cutTools">
+            <label class="every">Cut every
+              <input type="number" id="everyN" min="1" value="50" inputmode="numeric">
+              pages
+            </label>
+            <button class="ghost sm" id="applyEvery">Apply</button>
+            <button class="ghost sm" id="clearCuts">Clear cuts</button>
+          </span>
+          <label class="zoom">Size
+            <input type="range" id="zoom" min="70" max="240" value="120" aria-label="Preview size">
+          </label>
+        </div>
+      </div>
+      <div class="strip" id="strip"></div>
+    </section>
+
+    <!-- extract -->
+    <section class="pane" id="paneExtract">
+      <div class="pane-head">
+        <h3>Selection</h3>
+        <p class="hint" id="extractHint"></p>
+      </div>
+      <div class="extract-row">
+        <label class="field"><span>From page</span>
+          <input type="number" id="selFrom" min="1" inputmode="numeric"></label>
+        <label class="field"><span>To page</span>
+          <input type="number" id="selTo" min="1" inputmode="numeric"></label>
+        <p class="extract-count"><strong id="selCount">—</strong> pages</p>
+        <label class="field grow"><span>File name</span>
+          <input type="text" id="extractName" spellcheck="false" autocomplete="off"
+                 placeholder="named after the pages if left empty"></label>
+        <button class="ghost sm" id="clearSel">Clear</button>
+      </div>
+    </section>
+
+    <!-- chapters -->
+    <section class="pane" id="paneChapters" hidden>
+      <div class="pane-head">
+        <h3>Bookmarks</h3>
+        <p class="hint" id="tocHint"></p>
+        <label class="level">Level
+          <select id="tocLevel"></select>
+        </label>
+        <button class="ghost sm" id="applyChapters">Cut at every bookmark on this level</button>
+      </div>
+      <ul class="toc" id="toc"></ul>
+    </section>
+
+    <!-- parts -->
+    <section class="pane" id="paneSegments" hidden>
+      <div class="pane-head">
+        <h3>Parts <span class="count" id="segCount">0</span></h3>
+        <p class="hint" id="segHint"></p>
+      </div>
+      <ol class="segments" id="segments"></ol>
+    </section>
+
+    <!-- join -->
+    <section class="pane" id="paneJoin" hidden>
+      <div class="pane-head">
+        <h3>Files to join <span class="count" id="joinCount">0</span></h3>
+        <p class="hint">Select multiple PDFs, then drag to set their order. To join split parts, select the downloaded files here.</p>
+      </div>
+      <ol class="joinlist" id="joinList"></ol>
+      <button class="ghost sm" id="addCurrent">Add the open book</button>
+    </section>
+
+    <!-- output -->
+    <section class="output" id="output">
+      <div class="out-row">
+        <label class="field grow" id="outputNameField">
+          <span>Output file name</span>
+          <input type="text" id="outDir" spellcheck="false" autocomplete="off">
+        </label>
+        <label class="field" id="templateField">
+          <span>Name pattern</span>
+          <input type="text" id="template" spellcheck="false" autocomplete="off"
+                 value="{stem} — {index} {name}">
+        </label>
+        <button class="primary" id="run">Extract</button>
+      </div>
+      <p class="hint" id="outHint"></p>
+      <div class="progress" id="progress" hidden>
+        <div class="progress-bar"><span id="progressFill"></span></div>
+        <p id="progressLabel"></p>
+      </div>
+    </section>
+
+    <section class="pane results" id="results" hidden>
+      <div class="pane-head"><h3>Done</h3><p class="hint" id="resultsWhere"></p></div>
+      <ul id="resultList"></ul>
+    </section>
+
+  </section>
+</main>
+
+<div class="toast" id="toast" hidden></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";</script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
