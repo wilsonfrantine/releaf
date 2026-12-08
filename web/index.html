@@ -17,7 +17,7 @@
     <span class="mark-glyph" aria-hidden="true"></span>
     <span class="mark-name">Fólio</span>
   </div>
-  <p class="mark-sub">Organize PDFs, localmente</p>
+  <p class="mark-sub">PDFs no seu dispositivo</p>
 </header>
 
 <main>
@@ -95,6 +95,7 @@
     <section class="strip-wrap" id="stripWrap">
       <div class="strip-head">
         <h3 id="stripTitle">Páginas</h3>
+        <span class="scroll-hint" id="stripHintMore" hidden>Deslize ou role para ver mais →</span>
         <p class="hint" id="stripHint"></p>
         <div class="strip-tools">
           <span class="cut-tools" id="cutTools">
@@ -109,9 +110,12 @@
             <button class="ghost sm selected" id="manualMethod" type="button">Manual</button>
             <button class="ghost sm" id="chapterMethod" type="button">Por capítulos</button>
           </span>
-          <label class="zoom">Tamanho
-            <input type="range" id="zoom" min="70" max="240" value="120" aria-label="Tamanho das prévias">
-          </label>
+          <div class="zoom-controls" role="group" aria-label="Tamanho das miniaturas">
+            <button class="zoom-step" id="zoomOut" type="button" aria-label="Diminuir miniaturas">−</button>
+            <input type="range" id="zoom" min="70" max="240" value="126" aria-label="Tamanho das miniaturas">
+            <button class="zoom-step" id="zoomIn" type="button" aria-label="Aumentar miniaturas">+</button>
+            <output id="zoomValue" for="zoom">126 px</output>
+          </div>
         </div>
       </div>
       <div class="strip" id="strip"></div>
@@ -121,12 +125,13 @@
     <section class="pane" id="paneExtract">
       <div class="extract-controls">
         <div class="extract-heading"><h3>Selecionar páginas</h3><p class="hint" id="extractHint"></p></div>
-        <label class="field"><span>Da página</span>
-          <input type="number" id="selFrom" min="1" inputmode="numeric"></label>
-        <label class="field"><span>Até a página</span>
-          <input type="number" id="selTo" min="1" inputmode="numeric"></label>
-        <p class="extract-count"><strong id="selCount">—</strong> páginas</p>
-        <button class="ghost sm" id="clearSel">Limpar seleção</button>
+        <div class="range-fields" aria-label="Intervalo de páginas">
+          <label class="field"><span>Da página</span><input type="number" id="selFrom" min="1" inputmode="numeric"></label>
+          <span class="range-separator" aria-hidden="true">a</span>
+          <label class="field"><span>Até a página</span><input type="number" id="selTo" min="1" inputmode="numeric"></label>
+        </div>
+        <p class="extract-count" aria-live="polite"><strong id="selCount">0</strong> <span id="selLabel">páginas selecionadas</span></p>
+        <button class="ghost sm" id="clearSel" type="button" disabled>Limpar seleção</button>
       </div>
     </section>
 
@@ -167,10 +172,6 @@
     <!-- output -->
     <section class="output" id="output">
       <div class="out-row">
-        <label class="field grow" id="outputNameField">
-          <span>Salvar como</span>
-          <input type="text" id="outDir" spellcheck="false" autocomplete="off" placeholder="documento.pdf">
-        </label>
         <details class="template-options" id="templateOptions" hidden>
           <summary>Personalizar nomes</summary>
           <label class="field" id="templateField">
@@ -178,7 +179,13 @@
             <input type="text" id="template" spellcheck="false" autocomplete="off" value="{stem} — {index} {name}">
           </label>
         </details>
-        <button class="primary" id="run">Extrair páginas</button>
+        <div class="action-group">
+          <label class="field grow" id="outputNameField">
+            <span>Salvar como</span>
+            <input type="text" id="outDir" spellcheck="false" autocomplete="off" placeholder="arquivo_extraido.pdf">
+          </label>
+          <button class="primary" id="run">Extrair páginas</button>
+        </div>
       </div>
       <div class="progress" id="progress" hidden>
         <div class="progress-bar"><span id="progressFill"></span></div>
