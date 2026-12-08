@@ -1,6 +1,6 @@
-# pydf
+# Fólio
 
-Uma ferramenta estática para dividir, extrair páginas e juntar PDFs. Os arquivos são lidos e processados no próprio navegador; o app não envia PDFs a um servidor.
+Uma ferramenta estática para extrair páginas, dividir e juntar PDFs. Os arquivos são lidos e processados no próprio navegador; o app não envia PDFs a um servidor.
 
 ## Executar localmente
 
@@ -14,13 +14,13 @@ Acesse <http://localhost:8000>. O Python serve apenas os arquivos estáticos e n
 
 ## Usar
 
-- Escolha **Extract pages**, **Split a PDF** ou **Join PDFs** antes de selecionar os arquivos. Arraste um PDF para a área inicial ou use o seletor.
-- Use **Extract a range** para selecionar páginas na faixa, digitar o intervalo ou escolher um marcador.
-- Use **Cut into parts** para definir cortes manualmente, por quantidade de páginas ou por nível de marcadores.
-- Use **Join PDFs** para selecionar vários arquivos, adicionar o PDF aberto, reordenar e baixar a junção. Para juntar partes recém-divididas, baixe-as e selecione esses arquivos na etapa de junção.
+- Escolha **Extrair páginas**, **Dividir PDF** ou **Juntar PDFs** antes de selecionar arquivos. Arraste PDFs para a área inicial ou use o seletor.
+- Em **Extrair**, selecione páginas na faixa, digite o intervalo ou abra os marcadores do documento.
+- Em **Dividir**, defina cortes na faixa, a cada quantidade de páginas ou por nível de marcadores.
+- Em **Juntar**, selecione vários arquivos e arraste para ordenar. Após dividir, use **Juntar estas partes** para continuar direto com a junção.
 - Os resultados são baixados pelo navegador. O local de destino é controlado pelas configurações de download do navegador.
 
-O seletor permite múltiplos arquivos no modo de junção. Nos modos de extração e divisão, abre o primeiro PDF selecionado.
+O seletor permite múltiplos arquivos no modo de junção. Nos modos de extração e divisão, abre o primeiro PDF selecionado. Durante a edição, use **Trocar tarefa ou arquivo** para voltar à escolha inicial.
 
 ## Publicar no GitHub Pages
 
