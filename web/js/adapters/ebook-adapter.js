@@ -1,4 +1,7 @@
 import { fileStem } from "../utils.js";
+import { ensureJsZip } from "../vendor-loader.js";
+
+const MAX_LOADED_CHAPTERS = 8;
 
 const FORMAT_META = {
   epub: { kind: "epub", formatLabel: "EPUB" },
@@ -311,15 +314,14 @@ export class EbookDocumentAdapter {
   }
 
   async #openEpub(file, meta) {
-    if (!window.JSZip) {
-      throw new Error("Biblioteca JSZip não carregada. Verifique sua conexão.");
-    }
-    const buffer = await file.arrayBuffer();
-    const zip = await window.JSZip.loadAsync(buffer);
-    const blobUrls = [];
-    const blobCache = new Map();
+    const JSZip = await ensureJsZip();
+    let zip = await JSZip.loadAsync(file);
+    const blobCache = new Map(); // normPath -> { url, refs }
+    const chapterBlobs = new Map(); // chIdx (-1 for cover) -> Set<normPath>
+    const loadedOrder = [];
 
     const getZipEntry = (zipPath) => {
+      if (!zip) return null;
       const direct = zip.file(zipPath);
       if (direct) return direct;
       const lower = zipPath.toLowerCase();
@@ -331,17 +333,50 @@ export class EbookDocumentAdapter {
       return null;
     };
 
-    const getBlobUrl = async (zipPath, mediaType = "") => {
+    const getChapterBlobUrl = async (chKey, zipPath, mediaType = "") => {
       const norm = normalizeZipPath(zipPath);
-      if (blobCache.has(norm)) return blobCache.get(norm);
+      let usedSet = chapterBlobs.get(chKey);
+      if (!usedSet) {
+        usedSet = new Set();
+        chapterBlobs.set(chKey, usedSet);
+      }
+
+      if (blobCache.has(norm)) {
+        const rec = blobCache.get(norm);
+        if (!usedSet.has(norm)) {
+          usedSet.add(norm);
+          rec.refs += 1;
+        }
+        return rec.url;
+      }
+
       const entry = getZipEntry(norm);
       if (!entry) return "";
       const data = await entry.async("uint8array");
       const blob = new Blob([data], { type: guessMime(norm, mediaType) });
       const url = URL.createObjectURL(blob);
-      blobUrls.push(url);
-      blobCache.set(norm, url);
+      blobCache.set(norm, { url, refs: 1 });
+      usedSet.add(norm);
       return url;
+    };
+
+    const releaseChapterBlobs = (chKey) => {
+      const usedSet = chapterBlobs.get(chKey);
+      if (!usedSet) return;
+      for (const norm of usedSet) {
+        const rec = blobCache.get(norm);
+        if (!rec) continue;
+        rec.refs -= 1;
+        if (rec.refs <= 0) {
+          try {
+            URL.revokeObjectURL(rec.url);
+          } catch {
+            // ignore
+          }
+          blobCache.delete(norm);
+        }
+      }
+      chapterBlobs.delete(chKey);
     };
 
     const containerEntry = getZipEntry("META-INF/container.xml");
@@ -364,16 +399,25 @@ export class EbookDocumentAdapter {
     const bookAuthor = authorEl?.textContent?.trim() || "";
 
     const manifest = new Map();
+    const pathToManifest = new Map();
     for (const item of allByTag(opfDoc, "item")) {
       const id = item.getAttribute("id");
       const href = item.getAttribute("href");
       if (!id || !href) continue;
-      manifest.set(id, {
+      const entryObj = {
         id,
         path: resolveZipPath(opfPath, href).path,
         mediaType: item.getAttribute("media-type") || "",
         properties: item.getAttribute("properties") || "",
-      });
+      };
+      manifest.set(id, entryObj);
+      if (!pathToManifest.has(entryObj.path)) {
+        pathToManifest.set(entryObj.path, entryObj);
+      }
+      const lowerPath = entryObj.path.toLowerCase();
+      if (!pathToManifest.has(lowerPath)) {
+        pathToManifest.set(lowerPath, entryObj);
+      }
     }
 
     const spineEl = firstByTag(opfDoc, "spine");
@@ -390,11 +434,15 @@ export class EbookDocumentAdapter {
     const spineItems = [];
     for (const idref of spineIds) {
       const item = manifest.get(idref);
-      if (!item) continue;
+      if (!item || !getZipEntry(item.path)) continue;
       const idx = spineItems.length;
       pathToChapterIndex.set(item.path, idx);
       pathToChapterIndex.set(item.path.toLowerCase(), idx);
       spineItems.push(item);
+    }
+
+    if (!spineItems.length) {
+      throw new Error("Não foi possível extrair conteúdo deste EPUB.");
     }
 
     // Parse TOC (EPUB3 nav first, fallback to toc.ncx)
@@ -406,34 +454,30 @@ export class EbookDocumentAdapter {
       pathToChapterIndex,
     });
 
-    const chapters = [];
-    for (let idx = 0; idx < spineItems.length; idx++) {
-      const item = spineItems[idx];
-      const entry = getZipEntry(item.path);
-      if (!entry) continue;
-      const raw = await entry.async("string");
-      const html = await this.#sanitizeEpubChapter({
-        raw,
-        chapterPath: item.path,
-        chapterIndex: idx,
-        manifest,
-        getBlobUrl,
-        pathToChapterIndex,
-      });
-      const text = extractBodyText(html);
-      const heading = this.#extractFirstHeading(html);
-      const outlineMatch = outline.find((o) => o.chapterIndex === idx);
-      chapters.push({
-        index: idx,
-        title: outlineMatch?.title || heading || `Capítulo ${idx + 1}`,
-        html,
-        text,
-      });
+    const outlineTitleByChapter = new Map();
+    for (const o of outline) {
+      if (!outlineTitleByChapter.has(o.chapterIndex) && o.title) {
+        outlineTitleByChapter.set(o.chapterIndex, o.title);
+      }
     }
 
-    if (!chapters.length) {
-      throw new Error("Não foi possível extrair conteúdo deste EPUB.");
-    }
+    const chapters = spineItems.map((item, idx) => {
+      const entry = getZipEntry(item.path);
+      const rawSize = entry?._data?.uncompressedSize || 0;
+      const estWords = rawSize > 0 ? Math.max(1, Math.round(rawSize / 9)) : 0;
+      const outlineTitle = outlineTitleByChapter.get(idx);
+      return {
+        index: idx,
+        path: item.path,
+        title: outlineTitle || `Capítulo ${idx + 1}`,
+        _hasOutlineTitle: Boolean(outlineTitle),
+        html: null,
+        text: null,
+        wordCount: estWords,
+        wordStart: 0,
+        _exactWords: false,
+      };
+    });
 
     const finalOutline = outline.length
       ? outline
@@ -464,9 +508,19 @@ export class EbookDocumentAdapter {
           /(?:^|\/)cover/i.test(`${m.id}/${m.path}`),
       );
     }
-    const coverUrl = coverItem ? await getBlobUrl(coverItem.path, coverItem.mediaType) : null;
+    const coverUrl = coverItem ? await getChapterBlobUrl(-1, coverItem.path, coverItem.mediaType) : null;
 
-    return this.#buildDocObject({
+    const recomputeWordTotals = (docRef) => {
+      let running = 0;
+      for (const ch of chapters) {
+        ch.wordStart = running;
+        running += ch.wordCount || 0;
+      }
+      if (docRef) docRef.totalWords = running;
+      return running;
+    };
+
+    const docObj = this.#buildDocObject({
       meta,
       file,
       title: bookTitle,
@@ -474,18 +528,107 @@ export class EbookDocumentAdapter {
       coverUrl: coverUrl || null,
       chapters,
       outline: finalOutline,
+      loadChapter: async (idx) => {
+        const chIdx = Number(idx);
+        const ch = chapters[chIdx];
+        if (!ch || !zip) return null;
+
+        const existingPos = loadedOrder.indexOf(chIdx);
+        if (existingPos !== -1) loadedOrder.splice(existingPos, 1);
+        loadedOrder.push(chIdx);
+
+        if (ch.html !== null) {
+          return ch;
+        }
+
+        const entry = getZipEntry(ch.path);
+        if (!entry) {
+          ch.html = "";
+          ch.text = "";
+          ch.wordCount = 0;
+          ch._exactWords = true;
+          recomputeWordTotals(docObj);
+          return ch;
+        }
+
+        const raw = await entry.async("string");
+        const { html, text, heading } = await this.#sanitizeEpubChapter({
+          raw,
+          chapterPath: ch.path,
+          chapterIndex: chIdx,
+          pathToManifest,
+          getBlobUrl: (zipPath, mediaType) => getChapterBlobUrl(chIdx, zipPath, mediaType),
+          pathToChapterIndex,
+        });
+
+        ch.html = html;
+        ch.text = text;
+        if (!ch._hasOutlineTitle && heading) {
+          ch.title = heading;
+        }
+        ch.wordCount = text ? (text.trim().match(/\S+/g) || []).length : 0;
+        ch._exactWords = true;
+        recomputeWordTotals(docObj);
+
+        while (loadedOrder.length > MAX_LOADED_CHAPTERS) {
+          const evictIdx = loadedOrder.shift();
+          if (evictIdx === chIdx) continue;
+          const evicted = chapters[evictIdx];
+          if (evicted) evicted.html = null;
+          releaseChapterBlobs(evictIdx);
+        }
+
+        return ch;
+      },
+      getPageText: async (pageNo) => {
+        const ch = chapters[Number(pageNo) - 1];
+        if (!ch) return "";
+        if (ch.text !== null) return ch.text;
+        if (!zip) return "";
+        const entry = getZipEntry(ch.path);
+        if (!entry) {
+          ch.text = "";
+          return "";
+        }
+        const raw = await entry.async("string");
+        const chParser = new DOMParser();
+        const isXhtml = raw.includes("xmlns=") && raw.trimStart().startsWith("<");
+        let parsed = chParser.parseFromString(raw, isXhtml ? "application/xhtml+xml" : "text/html");
+        if (parsed.querySelector("parsererror")) {
+          parsed = chParser.parseFromString(raw, "text/html");
+        }
+        const body = parsed.body || parsed.documentElement;
+        if (!body) {
+          ch.text = "";
+          return "";
+        }
+        for (const el of body.querySelectorAll("script, style, noscript")) {
+          el.remove();
+        }
+        ch.text = body.textContent || "";
+        return ch.text;
+      },
       dispose: () => {
-        for (const url of blobUrls) {
+        for (const rec of blobCache.values()) {
           try {
-            URL.revokeObjectURL(url);
+            URL.revokeObjectURL(rec.url);
           } catch {
             // ignore
           }
         }
-        blobUrls.length = 0;
         blobCache.clear();
+        chapterBlobs.clear();
+        loadedOrder.length = 0;
+        for (const ch of chapters) {
+          ch.html = null;
+          ch.text = null;
+        }
+        zip = null;
       },
     });
+
+    recomputeWordTotals(docObj);
+    return docObj;
   }
 
   async #parseEpubOutline({ manifest, spineEl, getZipEntry, parser, pathToChapterIndex }) {
@@ -586,7 +729,7 @@ export class EbookDocumentAdapter {
     raw,
     chapterPath,
     chapterIndex,
-    manifest,
+    pathToManifest,
     getBlobUrl,
     pathToChapterIndex,
   }) {
@@ -598,7 +741,7 @@ export class EbookDocumentAdapter {
     }
 
     const body = doc.body || doc.documentElement;
-    if (!body) return "";
+    if (!body) return { html: "", text: "", heading: "" };
 
     // Remove dangerous or CSS-overriding elements
     const allEls = [...body.querySelectorAll("*")];
@@ -631,7 +774,7 @@ export class EbookDocumentAdapter {
         continue;
       }
       const { path } = resolveZipPath(chapterPath, src);
-      const manifestItem = [...manifest.values()].find((m) => m.path === path);
+      const manifestItem = pathToManifest.get(path) || pathToManifest.get(path.toLowerCase());
       const blobUrl = await getBlobUrl(path, manifestItem?.mediaType || "");
       if (blobUrl) {
         img.setAttribute("src", blobUrl);
@@ -648,7 +791,8 @@ export class EbookDocumentAdapter {
       const href = svgImg.getAttribute("xlink:href") || svgImg.getAttribute("href");
       if (!href) continue;
       const { path } = resolveZipPath(chapterPath, href);
-      const blobUrl = await getBlobUrl(path);
+      const manifestItem = pathToManifest.get(path) || pathToManifest.get(path.toLowerCase());
+      const blobUrl = await getBlobUrl(path, manifestItem?.mediaType || "");
       if (blobUrl) {
         svgImg.setAttribute("href", blobUrl);
         svgImg.removeAttribute("xlink:href");
@@ -691,16 +835,11 @@ export class EbookDocumentAdapter {
       }
     }
 
-    const wrapper = document.createElement("div");
-    wrapper.innerHTML = body.innerHTML;
-    return wrapper.innerHTML.trim();
-  }
-
-  #extractFirstHeading(html) {
-    const tmp = document.createElement("div");
-    tmp.innerHTML = html;
-    const h = tmp.querySelector("h1, h2, h3, title");
-    return h?.textContent?.trim()?.slice(0, 80) || "";
+    const headingEl = body.querySelector("h1, h2, h3, title");
+    const heading = headingEl?.textContent?.trim()?.slice(0, 80) || "";
+    const text = body.textContent || "";
+    const html = body.innerHTML.trim();
+    return { html, text, heading };
   }
 
   async #openMarkdown(file, meta) {
@@ -784,6 +923,7 @@ export class EbookDocumentAdapter {
     const chapterHeadingRx = /^(?:cap[ií]tulo|chapter|parte|part|livro|book|se[cç][aã]o|section)\s+[\divxlc]+(?:\s*[:.\-—]\s*.+)?$/i;
     const groups = [];
     let curr = { title: fileStem(file.name), paras: [] };
+    let currCharCount = 0;
 
     const pushCurrent = () => {
       if (curr.paras.length) groups.push(curr);
@@ -795,16 +935,19 @@ export class EbookDocumentAdapter {
       if (isHeading && curr.paras.length) {
         pushCurrent();
         curr = { title: block, paras: [{ heading: true, text: block }] };
+        currCharCount = block.length;
       } else if (isHeading && !curr.paras.length) {
         curr.title = block;
         curr.paras.push({ heading: true, text: block });
+        currCharCount += block.length;
       } else {
         curr.paras.push({ heading: false, text: block });
+        currCharCount += block.length;
         // Split very long plain text files into readable chunks if no explicit headings
-        const charCount = curr.paras.reduce((acc, p) => acc + p.text.length, 0);
-        if (charCount > 14000 && curr.paras.length >= 12) {
+        if (currCharCount > 14000 && curr.paras.length >= 12) {
           pushCurrent();
           curr = { title: `Parte ${groups.length + 1}`, paras: [] };
+          currCharCount = 0;
         }
       }
     }
@@ -849,10 +992,21 @@ export class EbookDocumentAdapter {
     });
   }
 
-  #buildDocObject({ meta, file, title, author, coverUrl = null, chapters, outline, dispose }) {
+  #buildDocObject({
+    meta,
+    file,
+    title,
+    author,
+    coverUrl = null,
+    chapters,
+    outline,
+    loadChapter,
+    getPageText,
+    dispose,
+  }) {
     let totalWords = 0;
     for (const ch of chapters) {
-      const wc = ch.text ? (ch.text.trim().match(/\S+/g) || []).length : 0;
+      const wc = ch.wordCount ?? (ch.text ? (ch.text.trim().match(/\S+/g) || []).length : 0);
       ch.wordCount = wc;
       ch.wordStart = totalWords;
       totalWords += wc;
@@ -871,7 +1025,12 @@ export class EbookDocumentAdapter {
       totalWords,
       chapters,
       outline,
-      getPageText(pageNo) {
+      async loadChapter(idx) {
+        if (loadChapter) return loadChapter(idx);
+        return chapters[Number(idx)] || null;
+      },
+      async getPageText(pageNo) {
+        if (getPageText) return getPageText(pageNo);
         const ch = chapters[Number(pageNo) - 1];
         return ch ? ch.text : "";
       },

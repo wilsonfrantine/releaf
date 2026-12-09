@@ -271,7 +271,8 @@ export class LibraryController {
   async #flushProgress(doc, { progressPct, progressLabel, annotCount } = {}) {
     const key = docKey(doc);
     if (!key) return;
-    const existing = await idbGetLibraryMeta(key);
+    const existingIdx = S.libraryItems.findIndex((x) => x.key === key);
+    const existing = existingIdx >= 0 ? S.libraryItems[existingIdx] : await idbGetLibraryMeta(key);
     if (!existing) return;
 
     const updated = {
@@ -282,7 +283,18 @@ export class LibraryController {
       lastOpenedAt: Date.now(),
     };
     await idbSaveLibraryMeta(updated);
-    await this.refresh();
+
+    if (existingIdx >= 0) {
+      S.libraryItems.splice(existingIdx, 1);
+    }
+    S.libraryItems.unshift(updated);
+
+    if (S.showingHome) {
+      this.renderHomeRecent();
+    }
+    if (this.isOpen) {
+      this.renderModalGrid();
+    }
   }
 
   async togglePinCurrentDoc() {

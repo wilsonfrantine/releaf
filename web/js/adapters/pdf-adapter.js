@@ -3,8 +3,65 @@
 import { sampleSmoothCurve } from "../ink-recognizer.js";
 import { resolveAnnotStyle } from "../state.js";
 import { fileStem, fillTemplate, pdfFilename, toWinAnsi } from "../utils.js";
+import { ensurePdfJs, ensurePdfLib } from "../vendor-loader.js";
 
 export const LARGE_FILE_BYTES = 700 * 1024 * 1024;
+const RANGE_THRESHOLD_BYTES = 8 * 1024 * 1024;
+const MAX_THUMB_CACHE = 160;
+
+async function openPdfJsDocument(file, pdfjsLib) {
+  if (file.size > RANGE_THRESHOLD_BYTES && pdfjsLib.PDFDataRangeTransport) {
+    class FileRangeTransport extends pdfjsLib.PDFDataRangeTransport {
+      constructor(targetFile) {
+        super(targetFile.size, null, false);
+        this.file = targetFile;
+        this._aborted = false;
+      }
+
+      requestDataRange(begin, end) {
+        this.file
+          .slice(begin, end)
+          .arrayBuffer()
+          .then((buf) => {
+            if (!this._aborted) {
+              this.onDataRange(begin, new Uint8Array(buf));
+            }
+          })
+          .catch(() => {
+            // Range read failure triggers fallback below if initial open fails.
+          });
+      }
+
+      abort() {
+        this._aborted = true;
+      }
+    }
+
+    const transport = new FileRangeTransport(file);
+    const task = pdfjsLib.getDocument({
+      range: transport,
+      length: file.size,
+      rangeChunkSize: 65536,
+      disableAutoFetch: true,
+      disableStream: true,
+    });
+    try {
+      const pdf = await task.promise;
+      return { task, pdf };
+    } catch (err) {
+      if (err?.name === "PasswordException") {
+        await task.destroy().catch(() => {});
+        throw err;
+      }
+      await task.destroy().catch(() => {});
+    }
+  }
+
+  const data = new Uint8Array(await file.arrayBuffer());
+  const task = pdfjsLib.getDocument({ data });
+  const pdf = await task.promise;
+  return { task, pdf };
+}
 
 function addOutlines(doc, entries) {
   if (!entries.length) return;
@@ -164,10 +221,11 @@ function appendNotesSummaryPages(doc, entries, font, bold, rgb) {
 }
 
 export class PdfDocumentAdapter {
-  constructor({ file, bytes, pdf, name, title, pageCount, outline }) {
+  constructor({ file, task, pdf, name, title, pageCount, outline }) {
     this.kind = "pdf";
+    this.isReflow = false;
     this.file = file;
-    this.bytes = bytes;
+    this.loadingTask = task;
     this.pdf = pdf;
     this.name = name;
     this.title = title || name;
@@ -178,15 +236,20 @@ export class PdfDocumentAdapter {
     this.ratioCache = new Map();
     this.sizeCache = new Map();
     this.textCache = new Map();
+    this._pageRefs = new Map();
+    this._disposed = false;
+  }
+
+  async readBytes() {
+    return new Uint8Array(await this.file.arrayBuffer());
   }
 
   static async open(file) {
     if (!file.name.toLowerCase().endsWith(".pdf")) {
       throw new Error(`${file.name} não é um arquivo PDF.`);
     }
-    const bytes = await file.arrayBuffer();
-    const task = globalThis.pdfjsLib.getDocument({ data: bytes.slice(0) });
-    const pdf = await task.promise;
+    const pdfjsLib = await ensurePdfJs();
+    const { task, pdf } = await openPdfJsDocument(file, pdfjsLib);
     const outline = await readOutline(pdf);
     let title = file.name;
     try {
@@ -198,7 +261,7 @@ export class PdfDocumentAdapter {
     }
     return new PdfDocumentAdapter({
       file,
-      bytes,
+      task,
       pdf,
       name: file.name,
       title,
@@ -207,8 +270,32 @@ export class PdfDocumentAdapter {
     });
   }
 
+  static async inspectForJoin(file) {
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      throw new Error(`${file.name} não é um arquivo PDF.`);
+    }
+    const pdfjsLib = await ensurePdfJs();
+    const { task, pdf } = await openPdfJsDocument(file, pdfjsLib);
+    try {
+      const pageCount = pdf.numPages;
+      const outline = await readOutline(pdf);
+      return {
+        kind: "pdf-ref",
+        file,
+        name: file.name,
+        size: file.size,
+        pageCount,
+        outline,
+        dispose() {},
+      };
+    } finally {
+      await task.destroy().catch(() => {});
+    }
+  }
+
   async getPageViewport(pageNo, scale = 1) {
     const page = await this.pdf.getPage(pageNo);
+    this._pageRefs.set(pageNo, page);
     const base = page.getViewport({ scale: 1 });
     this.ratioCache.set(pageNo, base.height / base.width);
     this.sizeCache.set(pageNo, { width: base.width, height: base.height });
@@ -218,6 +305,7 @@ export class PdfDocumentAdapter {
 
   async renderPageToCanvas(pageNo, canvas, targetCssWidth, dpr = 1, activeTaskRef = null) {
     const page = await this.pdf.getPage(pageNo);
+    this._pageRefs.set(pageNo, page);
     const base = page.getViewport({ scale: 1 });
     const ratio = base.height / base.width;
     this.ratioCache.set(pageNo, ratio);
@@ -254,9 +342,54 @@ export class PdfDocumentAdapter {
     }
   }
 
+  cleanupPage(pageNo) {
+    const page = this._pageRefs.get(pageNo);
+    if (page) {
+      try {
+        page.cleanup?.();
+      } catch {
+        // Ignore cleanup errors.
+      }
+      this._pageRefs.delete(pageNo);
+    }
+  }
+
+  dispose() {
+    if (this._disposed) return;
+    this._disposed = true;
+    for (const page of this._pageRefs.values()) {
+      try {
+        page?.cleanup?.();
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
+    this._pageRefs.clear();
+    this.thumbCache.clear();
+    this.ratioCache.clear();
+    this.sizeCache.clear();
+    this.textCache.clear();
+    try {
+      this.loadingTask?.destroy?.().catch(() => {});
+    } catch {
+      // Ignore destroy errors.
+    }
+    try {
+      this.pdf?.destroy?.().catch(() => {});
+    } catch {
+      // Ignore destroy errors.
+    }
+    this.pdf = null;
+    this.loadingTask = null;
+  }
+
   async renderThumbnail(pageNo, maxWidth = 220) {
-    if (this.thumbCache.has(pageNo)) {
-      return this.thumbCache.get(pageNo);
+    const cacheKey = `${pageNo}@${maxWidth}`;
+    if (this.thumbCache.has(cacheKey)) {
+      const hit = this.thumbCache.get(cacheKey);
+      this.thumbCache.delete(cacheKey);
+      this.thumbCache.set(cacheKey, hit);
+      return hit;
     }
     const page = await this.pdf.getPage(pageNo);
     const base = page.getViewport({ scale: 1 });
@@ -270,7 +403,13 @@ export class PdfDocumentAdapter {
     const ctx = canvas.getContext("2d", { alpha: false });
     await page.render({ canvasContext: ctx, viewport }).promise;
     const url = canvas.toDataURL("image/jpeg", 0.78);
-    this.thumbCache.set(pageNo, url);
+    canvas.width = 0;
+    canvas.height = 0;
+    if (this.thumbCache.size >= MAX_THUMB_CACHE) {
+      const oldestKey = this.thumbCache.keys().next().value;
+      if (oldestKey !== undefined) this.thumbCache.delete(oldestKey);
+    }
+    this.thumbCache.set(cacheKey, url);
     return url;
   }
 
@@ -315,8 +454,8 @@ export class PdfDocumentAdapter {
   }
 
   async exportWithAnnotations(annotations, filename, onProgress) {
-    const { PDFDocument, StandardFonts, rgb } = globalThis.PDFLib;
-    const doc = await PDFDocument.load(this.bytes);
+    const { PDFDocument, StandardFonts, rgb } = await ensurePdfLib();
+    const doc = await PDFDocument.load(await this.readBytes());
     const pages = doc.getPages();
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -528,8 +667,8 @@ export class PdfDocumentAdapter {
   }
 
   async extractPages(pages, filename, onProgress) {
-    const { PDFDocument } = globalThis.PDFLib;
-    const source = await PDFDocument.load(this.bytes);
+    const { PDFDocument } = await ensurePdfLib();
+    const source = await PDFDocument.load(await this.readBytes());
     const out = await PDFDocument.create();
     const copied = await out.copyPages(
       source,
@@ -555,8 +694,8 @@ export class PdfDocumentAdapter {
   }
 
   async splitSegments(segs, template, onProgress) {
-    const { PDFDocument } = globalThis.PDFLib;
-    const source = await PDFDocument.load(this.bytes);
+    const { PDFDocument } = await ensurePdfLib();
+    const source = await PDFDocument.load(await this.readBytes());
     const outputs = [];
     const tpl = template || "{stem} — {index} {name}";
 
@@ -585,20 +724,22 @@ export class PdfDocumentAdapter {
         pages: copied.length,
       });
       onProgress?.(i + 1, segs.length, `Preparando ${name}`);
+      await new Promise((r) => setTimeout(r, 0));
     }
 
     return outputs;
   }
 
   static async mergeDocuments(adapters, filename, onProgress) {
-    const { PDFDocument } = globalThis.PDFLib;
+    const { PDFDocument } = await ensurePdfLib();
     const out = await PDFDocument.create();
     const toc = [];
     let offset = 0;
 
     for (let i = 0; i < adapters.length; i++) {
       const item = adapters[i];
-      const doc = await PDFDocument.load(item.bytes);
+      const rawBytes = item.file ? new Uint8Array(await item.file.arrayBuffer()) : await item.readBytes();
+      const doc = await PDFDocument.load(rawBytes);
       toc.push({ level: 1, title: fileStem(item.name), page: offset + 1 });
       for (const entry of item.outline || []) {
         toc.push({
@@ -611,6 +752,7 @@ export class PdfDocumentAdapter {
       copied.forEach((page) => out.addPage(page));
       offset += copied.length;
       onProgress?.(i + 1, adapters.length, `Adicionando ${item.name}`);
+      await new Promise((r) => setTimeout(r, 0));
     }
 
     addOutlines(out, toc);

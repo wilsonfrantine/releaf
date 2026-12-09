@@ -1,4 +1,4 @@
-const SHELL_CACHE = "releaf-shell-v3";
+const SHELL_CACHE = "releaf-shell-v4";
 const VENDOR_CACHE = "releaf-vendor-v1";
 const FONT_CACHE = "releaf-fonts-v1";
 const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, FONT_CACHE]);
@@ -28,6 +28,7 @@ const SHELL_ASSETS = [
   "./js/storage.js",
   "./js/tooltip.js",
   "./js/utils.js",
+  "./js/vendor-loader.js",
   "./js/adapters/ebook-adapter.js",
   "./js/adapters/pdf-adapter.js",
 ];

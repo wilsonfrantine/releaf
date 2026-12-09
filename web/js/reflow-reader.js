@@ -1,5 +1,5 @@
 import { S, resolveAnnotStyle } from "./state.js";
-import { $, clamp, el } from "./utils.js";
+import { $, clamp, debounce, el } from "./utils.js";
 
 const FONT_STACKS = {
   serif: "'Literata', Georgia, Cambria, 'Times New Roman', serif",
@@ -48,12 +48,13 @@ export class ReflowReaderController {
     this._wheelLockUntil = 0;
     this._touchStart = null;
     this._pendingFootnoteTarget = null;
+    this._renderSeq = 0;
 
     this.#bindEvents();
   }
 
   #bindEvents() {
-    this.content?.addEventListener("click", (e) => {
+    this.content?.addEventListener("click", async (e) => {
       const link = e.target.closest("a[data-rf-chapter], a[data-rf-anchor]");
       if (link) {
         e.preventDefault();
@@ -61,7 +62,7 @@ export class ReflowReaderController {
         const anchorId = link.getAttribute("data-rf-anchor") || "";
         const targetCh = chAttr != null && chAttr !== "" ? Number(chAttr) : S.chapterIndex;
         if (Number.isFinite(targetCh)) {
-          if (anchorId && this.#tryOpenFootnote(link, targetCh, anchorId)) {
+          if (anchorId && (await this.#tryOpenFootnote(link, targetCh, anchorId))) {
             return;
           }
           this.closeFootnotePopover();
@@ -212,18 +213,21 @@ export class ReflowReaderController {
       }
     });
 
-    window.addEventListener("resize", () => {
-      if (!S.doc?.isReflow) return;
-      this.closeFootnotePopover();
-      if (S.ebookPrefs.layout === "paged") {
-        this.measurePagedColumns();
-        this.#syncEdgeButtons();
-      } else {
-        this.renderVirtualPageBreaks();
-      }
-      this.updateMetricsUI();
-      this.renderMarginComments();
-    });
+    window.addEventListener(
+      "resize",
+      debounce(() => {
+        if (!S.doc?.isReflow) return;
+        this.closeFootnotePopover();
+        if (S.ebookPrefs.layout === "paged") {
+          this.measurePagedColumns();
+          this.#syncEdgeButtons();
+        } else {
+          this.renderVirtualPageBreaks();
+        }
+        this.updateMetricsUI();
+        this.renderMarginComments();
+      }, 160),
+    );
   }
 
   open(doc, savedState = null) {
@@ -241,6 +245,7 @@ export class ReflowReaderController {
   }
 
   clear() {
+    this._renderSeq++;
     if (this.content) this.content.innerHTML = "";
     if (this.chapterMeta) {
       this.chapterMeta.replaceChildren();
@@ -299,15 +304,19 @@ export class ReflowReaderController {
     }
   }
 
-  renderChapter(index, opts = {}) {
+  async renderChapter(index, opts = {}) {
     if (!S.doc?.isReflow || !this.content) return;
     const chapters = S.doc.chapters;
     const chIdx = clamp(Number(index) || 0, 0, Math.max(0, chapters.length - 1));
     S.chapterIndex = chIdx;
     S.readPage = chIdx + 1;
 
+    const seq = ++this._renderSeq;
+    const loaded = await S.doc.loadChapter?.(chIdx);
+    if (seq !== this._renderSeq || !S.doc?.isReflow) return;
+
     this.closeFootnotePopover();
-    const chapter = chapters[chIdx];
+    const chapter = loaded || chapters[chIdx];
     this.#renderChapterMeta(chapter, chIdx, chapters.length);
     this.content.innerHTML = chapter?.html || "";
     if (this.pinsLayer) this.pinsLayer.innerHTML = "";
@@ -357,13 +366,14 @@ export class ReflowReaderController {
     this._pendingFootnoteTarget = null;
   }
 
-  #tryOpenFootnote(link, targetCh, anchorId) {
+  async #tryOpenFootnote(link, targetCh, anchorId) {
     if (!this.footnotePopover || !this.footnoteBody || !this.reflowView || !anchorId) return false;
     const clean = anchorId.replace(/^#/, "");
     let root = null;
     if (targetCh === S.chapterIndex) {
       root = this.content;
     } else {
+      await S.doc?.loadChapter?.(targetCh);
       const chHtml = S.doc?.chapters?.[targetCh]?.html;
       if (!chHtml) return false;
       root = document.createElement("div");

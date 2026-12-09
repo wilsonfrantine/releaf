@@ -14,6 +14,7 @@ export class OrganizerController {
     this.dragging = false;
     this.moved = false;
     this.observer = null;
+    this.builtForDoc = null;
   }
 
   init() {
@@ -166,12 +167,25 @@ export class OrganizerController {
     }
   }
 
+  teardown() {
+    this.observer?.disconnect();
+    $("pageGrid")?.replaceChildren();
+    this.builtForDoc = null;
+  }
+
+  ensureBuilt() {
+    if (S.doc && !S.doc.isReflow && this.builtForDoc !== S.doc) {
+      this.buildGrid();
+    }
+  }
+
   buildGrid() {
     const grid = $("pageGrid");
     if (!grid || !S.doc) return;
 
     this.observer?.disconnect();
     grid.replaceChildren();
+    this.builtForDoc = S.doc;
     this.syncThumbSize();
 
     const frag = document.createDocumentFragment();

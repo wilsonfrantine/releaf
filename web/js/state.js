@@ -26,44 +26,6 @@ export const isMobileViewport = () => window.matchMedia("(max-width: 768px)").ma
 
 export const ANNOT_SLOT_KEYS = ["yellow", "green", "blue", "rose", "sepia"];
 
-export const ANNOT_COLORS = {
-  yellow: {
-    label: "Amarelo",
-    hex: "#eab308",
-    fill: "rgba(250, 204, 21, 0.38)",
-    stroke: "#ca8a04",
-    pdfRgb: [0.95, 0.78, 0.12],
-  },
-  green: {
-    label: "Verde",
-    hex: "#22c55e",
-    fill: "rgba(74, 222, 128, 0.34)",
-    stroke: "#16a34a",
-    pdfRgb: [0.18, 0.76, 0.38],
-  },
-  blue: {
-    label: "Azul",
-    hex: "#3b82f6",
-    fill: "rgba(96, 165, 250, 0.34)",
-    stroke: "#2563eb",
-    pdfRgb: [0.24, 0.52, 0.94],
-  },
-  rose: {
-    label: "Rosa",
-    hex: "#f43f5e",
-    fill: "rgba(251, 113, 133, 0.34)",
-    stroke: "#e11d48",
-    pdfRgb: [0.92, 0.28, 0.4],
-  },
-  sepia: {
-    label: "Sépia",
-    hex: "#b47b44",
-    fill: "rgba(180, 123, 68, 0.34)",
-    stroke: "#8c5a32",
-    pdfRgb: [0.7, 0.48, 0.26],
-  },
-};
-
 export const DEFAULT_ANNOT_PREFS = {
   prefsVersion: 2,
   colors: ["#eab308", "#22c55e", "#3b82f6", "#f43f5e", "#b47b44"],
@@ -334,35 +296,6 @@ export const S = {
   outputNameTouched: false,
   isRunning: false,
 };
-
-export function docStorageKey(doc) {
-  if (!doc) return null;
-  return `releaf-annots::${doc.name}::${doc.size}::${doc.pageCount}`;
-}
-
-export function loadAnnotations(doc) {
-  const key = docStorageKey(doc);
-  if (!key) return [];
-  const legacyKey = `folio-annots::${doc.name}::${doc.size}::${doc.pageCount}`;
-  try {
-    const raw = localStorage.getItem(key) ?? localStorage.getItem(legacyKey);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-
-export function saveAnnotations(doc, list) {
-  const key = docStorageKey(doc);
-  if (!key) return;
-  try {
-    localStorage.setItem(key, JSON.stringify(list));
-  } catch {
-    // Ignore storage quota errors gracefully.
-  }
-}
 
 export function selectedPages() {
   return [...S.pages].sort((a, b) => a - b);

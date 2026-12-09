@@ -20,6 +20,7 @@ export class SearchController {
     this.totalHits = 0;
     this.currentHit = -1; // 0..totalHits-1
     this.seq = 0;
+    this.foldedCache = new Map();
   }
 
   init() {
@@ -76,6 +77,7 @@ export class SearchController {
     this.matches = [];
     this.totalHits = 0;
     this.currentHit = -1;
+    this.foldedCache.clear();
     if ($("searchInput")) $("searchInput").value = "";
     this.updateCountUI();
     this.close();
@@ -95,12 +97,19 @@ export class SearchController {
       return;
     }
 
+    let jumped = false;
+    let lastYield = performance.now();
+
     for (let p = 1; p <= S.doc.pageCount; p++) {
       if (seq !== this.seq) return;
-      const pageText = await S.doc.getPageText(p);
-      if (seq !== this.seq) return;
+      let haystack = this.foldedCache.get(p);
+      if (haystack === undefined) {
+        const pageText = await S.doc.getPageText(p);
+        if (seq !== this.seq) return;
+        haystack = foldText(pageText);
+        this.foldedCache.set(p, haystack);
+      }
 
-      const haystack = foldText(pageText);
       let idx = 0;
       let count = 0;
       while ((idx = haystack.indexOf(folded, idx)) !== -1) {
@@ -110,14 +119,24 @@ export class SearchController {
       if (count > 0) {
         this.matches.push({ page: p, count });
         this.totalHits += count;
+        if (!jumped) {
+          jumped = true;
+          this.currentHit = 0;
+          this.#jumpToPage(p);
+          this.updateCountUI();
+          this.highlightAllMounted();
+        }
+      }
+
+      if (p % 15 === 0 || performance.now() - lastYield > 20) {
+        this.updateCountUI();
+        await new Promise((r) => setTimeout(r, 0));
+        if (seq !== this.seq) return;
+        lastYield = performance.now();
       }
     }
 
-    if (this.totalHits > 0) {
-      this.currentHit = 0;
-      const firstPage = this.pageForHit(0);
-      if (firstPage) this.#jumpToPage(firstPage);
-    }
+    if (seq !== this.seq) return;
     this.updateCountUI();
     this.highlightAllMounted();
   }

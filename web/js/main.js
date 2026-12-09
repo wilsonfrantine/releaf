@@ -80,6 +80,8 @@ const MODE_META = {
 let resolveLargeWarning = null;
 let pickerPurpose = "default"; // "default" | "join"
 let sidebarThumbObserver = null;
+let sidebarThumbsBuiltForDoc = null;
+let activeResultUrls = [];
 let peekTimer = null;
 let lastHasMarginComments = false;
 let focusHintTimer = null;
@@ -480,6 +482,7 @@ function setSidebarTab(tab) {
   if ($("sidebarPagesPane")) $("sidebarPagesPane").hidden = S.sidebarTab !== "pages";
   if ($("sidebarBookmarksPane")) $("sidebarBookmarksPane").hidden = S.sidebarTab !== "bookmarks";
   if (S.sidebarTab === "pages") {
+    if (S.sidebarOpen) ensureSidebarThumbs();
     highlightActiveSidebarThumb(S.readPage);
   }
 }
@@ -646,6 +649,19 @@ function paintSidebarOutline() {
   highlightActiveOutline(S.readPage);
 }
 
+function teardownSidebarThumbs() {
+  sidebarThumbObserver?.disconnect();
+  sidebarThumbObserver = null;
+  $("sidebarThumbList")?.replaceChildren();
+  sidebarThumbsBuiltForDoc = null;
+}
+
+function ensureSidebarThumbs() {
+  if (S.doc && !S.doc.isReflow && sidebarThumbsBuiltForDoc !== S.doc) {
+    buildSidebarThumbs();
+  }
+}
+
 function buildSidebarThumbs() {
   const list = $("sidebarThumbList");
   const count = $("sidebarPagesCount");
@@ -655,10 +671,12 @@ function buildSidebarThumbs() {
   list.replaceChildren();
 
   if (!S.doc) {
+    sidebarThumbsBuiltForDoc = null;
     count.textContent = "0";
     return;
   }
 
+  sidebarThumbsBuiltForDoc = S.doc;
   count.textContent = String(S.doc.pageCount);
   sidebarThumbObserver = new IntersectionObserver(
     (entries) => {
@@ -758,6 +776,9 @@ function setSidebarOpen(open) {
   $("sidebarToggle")?.setAttribute("aria-expanded", String(open));
   const backdrop = $("sidebarBackdrop");
   if (backdrop) backdrop.hidden = !(open && (!isDesktopWide() || S.focusMode));
+  if (open && S.sidebarTab === "pages") {
+    ensureSidebarThumbs();
+  }
 }
 
 function setInspectorOpen(open) {
@@ -1028,6 +1049,7 @@ function setMode(mode) {
 
   S.mode = mode;
   S.showingResults = false;
+  clearResultsState();
   S.outputNameTouched = false;
   setModeMenuOpen(false);
   syncHomeCards();
@@ -1105,6 +1127,7 @@ function setMode(mode) {
     }
     annotations.syncDockUI();
   } else if (mode === "extract" || CUTTING(mode)) {
+    organizer.ensureBuilt();
     if (mode === "chapters" && S.doc?.outline?.length && !S.cuts.size) {
       organizer.applyChapters();
     } else {
@@ -1238,11 +1261,26 @@ function syncMobileActionBar() {
   }
 }
 
+function clearResultsState() {
+  for (const url of activeResultUrls) {
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore
+    }
+  }
+  activeResultUrls = [];
+  $("resultList")?.replaceChildren();
+  if ($("joinOutputs")) $("joinOutputs").onclick = null;
+}
+
 function showHome() {
   S.showingHome = true;
   S.showingResults = false;
+  clearResultsState();
   setModeMenuOpen(false);
   setFocusMode(false);
+  library.renderHomeRecent();
   syncActionStates();
 }
 
@@ -1275,11 +1313,16 @@ async function openPrimaryFile(file) {
   const isEbook = EbookDocumentAdapter.canHandle(file);
   try {
     toast(isEbook ? "Abrindo livro localmente…" : "Abrindo PDF localmente…", 0);
-    S.doc?.dispose?.();
-    reflowReader.clear();
 
     if (isEbook) {
       const adapter = await new EbookDocumentAdapter().open(file);
+      const prevDoc = S.doc;
+      reader.teardown();
+      reflowReader.clear();
+      organizer.teardown();
+      teardownSidebarThumbs();
+      prevDoc?.dispose?.();
+
       S.doc = adapter;
       S.chapterIndex = 0;
       S.readPage = 1;
@@ -1318,6 +1361,13 @@ async function openPrimaryFile(file) {
     }
 
     const adapter = await PdfDocumentAdapter.open(file);
+    const prevDoc = S.doc;
+    reader.teardown();
+    reflowReader.clear();
+    organizer.teardown();
+    teardownSidebarThumbs();
+    prevDoc?.dispose?.();
+
     S.doc = adapter;
     S.chapterIndex = 0;
     S.readPage = 1;
@@ -1339,11 +1389,10 @@ async function openPrimaryFile(file) {
 
     paintSidebarOutline();
     paintSidebarBookmarks();
-    buildSidebarThumbs();
+    if ($("sidebarPagesCount")) $("sidebarPagesCount").textContent = String(adapter.pageCount);
     setSidebarTab(adapter.outline.length ? "outline" : "pages");
     syncDocumentKindUI();
     organizer.fillBookmarkLevels();
-    organizer.buildGrid();
     await reader.mountDocument(adapter);
 
     const targetMode = S.mode === "join" ? "read" : S.mode;
@@ -1371,13 +1420,13 @@ async function queueJoinPdf(file) {
   if (!(await confirmLargeFile(file))) return false;
   try {
     toast(`Carregando ${file.name}…`, 0);
-    const adapter = await PdfDocumentAdapter.open(file);
-    const exists = S.join.some((x) => x.name === adapter.name && x.size === adapter.size);
+    const entry = await PdfDocumentAdapter.inspectForJoin(file);
+    const exists = S.join.some((x) => x.name === entry.name && x.size === entry.size);
     if (exists) {
-      toast(`${adapter.name} já está na lista.`);
+      toast(`${entry.name} já está na lista.`);
       return false;
     }
-    S.join.push(adapter);
+    S.join.push(entry);
     S.showingHome = false;
     S.showingResults = false;
     joiner.paint();
@@ -1484,6 +1533,7 @@ async function executeJob() {
 }
 
 function showResults(files) {
+  clearResultsState();
   S.showingResults = true;
   $("readerView").hidden = true;
   $("organizerView").hidden = true;
@@ -1504,7 +1554,9 @@ function showResults(files) {
       el("span", "result-meta", `${file.pages} págs. · ${fmtSize(file.bytes.length)}`)
     );
     const link = el("a", "result-dl", "Baixar novamente");
-    link.href = URL.createObjectURL(new Blob([file.bytes], { type: "application/pdf" }));
+    const url = URL.createObjectURL(new Blob([file.bytes], { type: "application/pdf" }));
+    activeResultUrls.push(url);
+    link.href = url;
     link.download = file.name;
     li.appendChild(link);
     list.appendChild(li);
@@ -1514,9 +1566,10 @@ function showResults(files) {
     const wrapped = [];
     for (const f of files) {
       const fakeFile = new File([f.bytes], f.name, { type: "application/pdf" });
-      const adapter = await PdfDocumentAdapter.open(fakeFile);
-      wrapped.push(adapter);
+      const entry = await PdfDocumentAdapter.inspectForJoin(fakeFile);
+      wrapped.push(entry);
     }
+    clearResultsState();
     S.join = wrapped;
     S.showingResults = false;
     joiner.paint();
@@ -1762,9 +1815,11 @@ function bindEvents() {
 
   $("returnToEditor").onclick = () => {
     S.showingResults = false;
+    clearResultsState();
     setMode(S.mode);
   };
   $("resultNewTask").onclick = () => {
+    clearResultsState();
     S.join = [];
     joiner.paint();
     showHome();

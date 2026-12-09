@@ -19,12 +19,24 @@ export class JoinerController {
       toast("Abra um PDF primeiro.");
       return;
     }
-    const exists = S.join.some((item) => item === S.doc || (item.name === S.doc.name && item.size === S.doc.size));
+    if (S.doc.isReflow) {
+      toast("O modo Juntar aceita apenas arquivos PDF.");
+      return;
+    }
+    const exists = S.join.some((item) => item.file === S.doc.file || (item.name === S.doc.name && item.size === S.doc.size));
     if (exists) {
       toast(`${S.doc.name} já está na lista.`);
       return;
     }
-    S.join.push(S.doc);
+    S.join.push({
+      kind: "pdf-ref",
+      file: S.doc.file,
+      name: S.doc.name,
+      size: S.doc.size,
+      pageCount: S.doc.pageCount,
+      outline: S.doc.outline,
+      dispose() {},
+    });
     this.paint();
     this.onStateChanged?.();
   }

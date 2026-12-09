@@ -244,7 +244,13 @@ export class ReaderController {
     this.renderedWidths.clear();
     this.slots.clear();
     const container = $("readerPages");
-    if (container) container.replaceChildren();
+    if (container) {
+      for (const canvas of container.querySelectorAll("canvas")) {
+        canvas.width = 0;
+        canvas.height = 0;
+      }
+      container.replaceChildren();
+    }
   }
 
   referenceWidth() {
@@ -523,10 +529,16 @@ export class ReaderController {
       if (Math.abs(pageNo - anchorPage) > EVICT_DISTANCE) {
         const slot = this.slots.get(pageNo);
         if (slot) {
-          slot.querySelector("canvas")?.remove();
+          const canvas = slot.querySelector("canvas");
+          if (canvas) {
+            canvas.width = 0;
+            canvas.height = 0;
+            canvas.remove();
+          }
           slot.querySelector(".textLayer")?.replaceChildren();
           slot.classList.remove("is-ready");
         }
+        S.doc?.cleanupPage?.(pageNo);
         this.renderedPages.delete(pageNo);
         this.renderedWidths.delete(pageNo);
       }
@@ -537,17 +549,37 @@ export class ReaderController {
     if (!S.doc || this.effectiveLayout() === "single") return;
     const scroll = $("readerScroll");
     if (!scroll) return;
+    const total = S.doc.pageCount;
+    if (total <= 0) return;
     const viewTop = scroll.getBoundingClientRect().top + scroll.clientHeight * 0.28;
+
+    let lo = 1;
+    let hi = total;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      const slot = this.slots.get(mid);
+      if (!slot) break;
+      const rect = slot.getBoundingClientRect();
+      if (rect.bottom < viewTop) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
 
     let closestPage = S.readPage;
     let bestDist = Infinity;
-    for (const [pageNo, slot] of this.slots.entries()) {
+    const start = Math.max(1, lo - 2);
+    const end = Math.min(total, lo + 2);
+    for (let p = start; p <= end; p++) {
+      const slot = this.slots.get(p);
+      if (!slot) continue;
       const rect = slot.getBoundingClientRect();
-      const mid = (rect.top + rect.bottom) / 2;
-      const dist = Math.abs(mid - viewTop);
+      const midY = (rect.top + rect.bottom) / 2;
+      const dist = Math.abs(midY - viewTop);
       if (dist < bestDist) {
         bestDist = dist;
-        closestPage = pageNo;
+        closestPage = p;
       }
     }
 
