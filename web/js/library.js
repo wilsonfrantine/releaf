@@ -62,15 +62,17 @@ function relativeTimeLabel(ts) {
 }
 
 export class LibraryController {
-  constructor({ onOpenFile, onRequestReopen, onStateChanged } = {}) {
+  constructor({ onOpenFile, onRequestReopen, onStateChanged, onVisibilityChange } = {}) {
     this.onOpenFile = onOpenFile;
     this.onRequestReopen = onRequestReopen;
     this.onStateChanged = onStateChanged;
+    this.onVisibilityChange = onVisibilityChange;
 
     this.filter = "all";
     this.query = "";
     this.isOpen = false;
     this._currentHasFile = false;
+    this._clearArmTimer = null;
 
     this._debouncedProgress = debounce((doc, stats) => {
       this.#flushProgress(doc, stats);
@@ -96,9 +98,6 @@ export class LibraryController {
       this.openModal();
     });
     $("libCloseBtn")?.addEventListener("click", () => this.closeModal());
-    $("libraryModal")?.addEventListener("click", (e) => {
-      if (e.target === $("libraryModal")) this.closeModal();
-    });
 
     $("libSearchInput")?.addEventListener("input", (e) => {
       this.query = e.target.value.trim().toLowerCase();
@@ -129,13 +128,27 @@ export class LibraryController {
       this.syncPrefsUI();
     });
 
-    $("libClearAllBtn")?.addEventListener("click", async () => {
+    const clearBtn = $("libClearAllBtn");
+    clearBtn?.addEventListener("click", async () => {
       if (!S.libraryItems.length) return;
+      if (!clearBtn.classList.contains("is-armed")) {
+        clearBtn.classList.add("is-armed");
+        clearBtn.textContent = "Confirmar limpeza?";
+        clearTimeout(this._clearArmTimer);
+        this._clearArmTimer = setTimeout(() => {
+          clearBtn.classList.remove("is-armed");
+          clearBtn.textContent = "Limpar biblioteca";
+        }, 4000);
+        return;
+      }
+      clearTimeout(this._clearArmTimer);
+      clearBtn.classList.remove("is-armed");
+      clearBtn.textContent = "Limpar biblioteca";
       await idbClearLibrary();
       this._currentHasFile = false;
       await this.refresh();
       this.updateStorageBanner();
-      toast("Estante local limpa (anotações mantidas).", 2600);
+      toast("Biblioteca local limpa (anotações mantidas).", 2600);
     });
 
     $("pinDocOfflineBtn")?.addEventListener("click", () => this.togglePinCurrentDoc());
@@ -170,8 +183,8 @@ export class LibraryController {
     btn.hidden = !S.doc;
     if (!S.doc) return;
     btn.textContent = this._currentHasFile
-      ? "Salvo na estante offline ✓ (remover)"
-      : "Guardar na estante offline";
+      ? "Salvo na biblioteca offline ✓ (remover)"
+      : "Guardar na biblioteca offline";
     btn.classList.toggle("is-active", this._currentHasFile);
   }
 
@@ -188,10 +201,11 @@ export class LibraryController {
   }
 
   async openModal() {
-    const modal = $("libraryModal");
-    if (!modal) return;
+    const page = $("viewLibrary");
+    if (!page) return;
     this.isOpen = true;
-    modal.hidden = false;
+    page.hidden = false;
+    this.onVisibilityChange?.(true);
     this.syncPrefsUI();
     await this.refresh();
     await this.updateStorageBanner();
@@ -199,10 +213,11 @@ export class LibraryController {
   }
 
   closeModal() {
-    const modal = $("libraryModal");
-    if (!modal) return;
+    const page = $("viewLibrary");
+    if (!page) return;
     this.isOpen = false;
-    modal.hidden = true;
+    page.hidden = true;
+    this.onVisibilityChange?.(false);
   }
 
   async #ensureAutoCacheSpace(neededBytes, excludeKey) {
@@ -384,11 +399,20 @@ export class LibraryController {
     }
     this._currentHasFile = true;
     await this.refresh();
-    toast("Documento salvo na estante offline ✓", 2400);
+    toast("Documento salvo na biblioteca offline ✓", 2400);
   }
 
   async openLibraryEntry(key) {
-    const meta = S.libraryItems.find((it) => it.key === key) || (await idbGetLibraryMeta(key));
+    const cachedMeta = S.libraryItems.find((it) => it.key === key);
+    if (cachedMeta && !cachedMeta.hasFile) {
+      // Keep user gesture synchronous on iOS/mobile before opening file picker.
+      this.closeModal();
+      toast(`"${cachedMeta.name}" não está em cache offline — selecione o arquivo para retomar.`, 3400);
+      this.onRequestReopen?.(cachedMeta);
+      return;
+    }
+
+    const meta = cachedMeta || (await idbGetLibraryMeta(key));
     if (!meta) return;
 
     const file = await idbLoadLibraryFile(key);
@@ -420,7 +444,7 @@ export class LibraryController {
     }
 
     this.closeModal();
-    toast(`Selecione "${meta.name}" para salvá-lo na estante offline.`, 3200);
+    toast(`Selecione "${meta.name}" para salvá-lo na biblioteca offline.`, 3200);
     this.onRequestReopen?.(meta);
   }
 
@@ -428,7 +452,7 @@ export class LibraryController {
     await Promise.all([idbDeleteLibraryMeta(key), idbDeleteLibraryFile(key)]);
     await this.refresh();
     await this.updateStorageBanner();
-    toast("Removido da estante.", 1800);
+    toast("Removido da biblioteca.", 1800);
   }
 
   #buildCoverNode(item) {
@@ -539,7 +563,7 @@ export class LibraryController {
       empty.hidden = filtered.length > 0;
       empty.textContent = S.libraryItems.length
         ? "Nenhum livro corresponde a este filtro."
-        : "Sua estante local está vazia. Abra um PDF, EPUB, MD ou TXT para salvá-lo aqui.";
+        : "Sua biblioteca local está vazia. Abra um PDF, EPUB, MD ou TXT para salvá-lo aqui.";
     }
 
     for (const item of filtered) {
@@ -589,8 +613,8 @@ export class LibraryController {
 
       const delBtn = el("button", "icon-mini-btn", "✕");
       delBtn.type = "button";
-      delBtn.title = "Remover da estante";
-      delBtn.ariaLabel = "Remover da estante";
+      delBtn.title = "Remover da biblioteca";
+      delBtn.ariaLabel = "Remover da biblioteca";
       delBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         this.deleteLibraryEntry(item.key);

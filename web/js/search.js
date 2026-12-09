@@ -11,10 +11,12 @@ function foldText(str) {
 }
 
 export class SearchController {
-  constructor({ reader, reflowReader }) {
+  constructor({ reader, reflowReader, onOpen }) {
     this.reader = reader;
     this.reflowReader = reflowReader;
+    this.onOpen = onOpen;
     this.isOpen = false;
+    this.isSearching = false;
     this.query = "";
     this.matches = []; // [{ page, count }]
     this.totalHits = 0;
@@ -48,6 +50,7 @@ export class SearchController {
 
   open() {
     if (!S.doc) return;
+    this.onOpen?.();
     const bar = $("readSearchBar");
     const input = $("searchInput");
     if (!bar || !input) return;
@@ -73,6 +76,7 @@ export class SearchController {
 
   clearForDoc() {
     this.seq++;
+    this.isSearching = false;
     this.query = "";
     this.matches = [];
     this.totalHits = 0;
@@ -92,11 +96,14 @@ export class SearchController {
     this.currentHit = -1;
 
     if (!folded || !S.doc) {
+      this.isSearching = false;
       this.clearHighlights();
       this.updateCountUI();
       return;
     }
 
+    this.isSearching = true;
+    this.updateCountUI();
     let jumped = false;
     let lastYield = performance.now();
 
@@ -137,6 +144,7 @@ export class SearchController {
     }
 
     if (seq !== this.seq) return;
+    this.isSearching = false;
     this.updateCountUI();
     this.highlightAllMounted();
   }
@@ -191,9 +199,9 @@ export class SearchController {
     if (!this.query) {
       label.textContent = "";
     } else if (!this.totalHits) {
-      label.textContent = "0 / 0";
+      label.textContent = this.isSearching ? "Buscando…" : "0 / 0";
     } else {
-      label.textContent = `${this.currentHit + 1} / ${this.totalHits}`;
+      label.textContent = `${this.currentHit + 1} / ${this.totalHits}${this.isSearching ? "…" : ""}`;
     }
     const disabled = this.totalHits === 0;
     if ($("searchPrevBtn")) $("searchPrevBtn").disabled = disabled;

@@ -70,6 +70,42 @@ function fallbackCopy(text) {
   area.remove();
 }
 
+function formatCommentTime(ts) {
+  if (!ts) return "";
+  try {
+    return new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "short",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(ts));
+  } catch {
+    return "";
+  }
+}
+
+function getCommentEntries(item) {
+  if (!item) return [];
+  if (Array.isArray(item.comments) && item.comments.length) {
+    return item.comments;
+  }
+  if (item.comment && item.comment.trim()) {
+    return [
+      {
+        id: `${item.id}_c0`,
+        text: item.comment.trim(),
+        createdAt: item.createdAt || Date.now(),
+      },
+    ];
+  }
+  return [];
+}
+
+function syncPrimaryComment(item) {
+  const list = Array.isArray(item.comments) ? item.comments : [];
+  item.comment = list.map((c) => c.text).filter(Boolean).join("\n\n");
+}
+
 function buildArrowHeadPoints(x1, y1, x2, y2, size = 24) {
   const angle = Math.atan2(y2 - y1, x2 - x1);
   const p1x = x2 + Math.cos(angle + 2.62) * size;
@@ -98,11 +134,12 @@ export class AnnotationsController {
     this.onAnnotationsChanged = onAnnotationsChanged;
 
     this.activePopoverId = null;
+    this.editingCommentId = null;
+    this.composerOpen = false;
     this.pendingSelection = null;
-    this.activeSelectionRange = null;
-    this.handleDragState = null;
     this.drawingState = null;
     this.panState = null;
+    this._clearArmTimer = null;
   }
 
   init() {
@@ -446,91 +483,14 @@ export class AnnotationsController {
         return;
       }
 
-      this.activeSelectionRange = range.cloneRange();
       this.pendingSelection = selData;
-      this.renderSelectionHandles(selData.page, selData.rects, selData.isReflow);
       this.showSelectionPopover(selData.clientX, selData.clientY);
     };
 
     const bindHost = (host) => {
       if (!host) return;
       host.addEventListener("mouseup", () => setTimeout(handleSelectionCheck, 20));
-      host.addEventListener("touchend", () => {
-        if (!this.handleDragState) setTimeout(handleSelectionCheck, 120);
-      });
-      host.addEventListener("pointerdown", (e) => {
-        const handle = e.target.closest(".sel-handle");
-        if (!handle || !this.activeSelectionRange || !this.pendingSelection) return;
-        e.preventDefault();
-        e.stopPropagation();
-
-        const container = this.pendingSelection.isReflow
-          ? $("reflowContent")
-          : this.reader.getSlot(this.pendingSelection.page)?.querySelector(".textLayer");
-        if (!container) return;
-
-        handle.setPointerCapture(e.pointerId);
-        const isStart = handle.dataset.handle === "start";
-        const r = this.activeSelectionRange;
-        const anchor = {
-          node: isStart ? r.endContainer : r.startContainer,
-          offset: isStart ? r.endOffset : r.startOffset,
-        };
-        this.handleDragState = {
-          pointerId: e.pointerId,
-          handle,
-          pageNo: this.pendingSelection.page,
-          isReflow: Boolean(this.pendingSelection.isReflow),
-          wrap: this.pendingSelection.wrap || $("reflowArticle"),
-          textLayer: container,
-          anchor,
-        };
-      });
-
-      host.addEventListener("pointermove", (e) => {
-        const st = this.handleDragState;
-        if (!st || e.pointerId !== st.pointerId) return;
-        e.preventDefault();
-        const pt = this.resolveCaretInTextLayer(st.textLayer, e.clientX, e.clientY - 14);
-        if (!pt) return;
-
-        const nextRange = document.createRange();
-        const cmp = this.compareDomPoints(pt.node, pt.offset, st.anchor.node, st.anchor.offset);
-        if (cmp <= 0) {
-          nextRange.setStart(pt.node, pt.offset);
-          nextRange.setEnd(st.anchor.node, st.anchor.offset);
-        } else {
-          nextRange.setStart(st.anchor.node, st.anchor.offset);
-          nextRange.setEnd(pt.node, pt.offset);
-        }
-        if (nextRange.toString().trim()) {
-          const sel = window.getSelection();
-          if (sel) {
-            sel.removeAllRanges();
-            sel.addRange(nextRange);
-          }
-          const updated = this.#buildSelectionFromRange(nextRange, nextRange.toString());
-          if (updated) {
-            this.activeSelectionRange = nextRange.cloneRange();
-            this.pendingSelection = updated;
-            this.renderSelectionHandles(updated.page, updated.rects, updated.isReflow);
-            this.showSelectionPopover(updated.clientX, updated.clientY);
-          }
-        }
-      });
-
-      const endHandleDrag = (e) => {
-        const st = this.handleDragState;
-        if (!st || e.pointerId !== st.pointerId) return;
-        try {
-          st.handle.releasePointerCapture(e.pointerId);
-        } catch {
-          // Ignore.
-        }
-        this.handleDragState = null;
-      };
-      host.addEventListener("pointerup", endHandleDrag);
-      host.addEventListener("pointercancel", endHandleDrag);
+      host.addEventListener("touchend", () => setTimeout(handleSelectionCheck, 120));
     };
 
     bindHost(pages);
@@ -539,7 +499,6 @@ export class AnnotationsController {
     document.addEventListener(
       "selectionchange",
       debounce(() => {
-        if (this.handleDragState) return;
         if (S.mode !== "read" || S.annotTool !== "select" || !S.doc) return;
         const sel = window.getSelection();
         if (sel && !sel.isCollapsed && sel.toString().trim()) {
@@ -635,11 +594,40 @@ export class AnnotationsController {
   bindNotePopover() {
     $("annotPopoverClose").onclick = () => this.closeNotePopover();
     $("annotSaveBtn").onclick = () => this.saveActivePopover();
+    $("annotReplyBtn")?.addEventListener("click", () => {
+      const item = this.findById(this.activePopoverId);
+      if (!item) return;
+      this.editingCommentId = null;
+      this.composerOpen = true;
+      $("annotNoteInput").value = "";
+      this.renderPopoverThread(item);
+      requestAnimationFrame(() => $("annotNoteInput")?.focus());
+    });
+    $("annotCancelEditBtn")?.addEventListener("click", () => {
+      const item = this.findById(this.activePopoverId);
+      if (!item) return;
+      this.editingCommentId = null;
+      this.composerOpen = false;
+      this.renderPopoverThread(item);
+    });
     $("annotDeleteBtn").onclick = () => {
       if (!this.activePopoverId) return;
       this.deleteAnnotation(this.activePopoverId);
       this.closeNotePopover();
     };
+
+    document.addEventListener("pointerdown", (e) => {
+      const pop = $("annotPopover");
+      if (!pop || pop.hidden) return;
+      if (
+        e.target.closest(
+          "#annotPopover, .annot-pin, mark.rf-highlight, .margin-comment-card, .reflow-margin-card, .annot-card, .annot-svg"
+        )
+      ) {
+        return;
+      }
+      this.closeNotePopover();
+    });
 
     $("annotRevertRawBtn").onclick = () => {
       const item = this.findById(this.activePopoverId);
@@ -691,14 +679,30 @@ export class AnnotationsController {
 
     $("exportAnnotatedPdfBtn").onclick = () => this.exportAnnotatedPdf();
     $("exportMarkdownBtn").onclick = () => this.exportMarkdown();
-    $("clearAllAnnotsBtn").onclick = () => {
-      if (!S.annotations.length) return;
-      S.annotations = [];
-      this.closeNotePopover();
-      this.persist();
-      this.renderAllMounted();
-      toast("Anotações deste documento removidas.");
-    };
+    const clearBtn = $("clearAllAnnotsBtn");
+    if (clearBtn) {
+      clearBtn.onclick = () => {
+        if (!S.annotations.length) return;
+        if (!clearBtn.classList.contains("is-armed")) {
+          clearBtn.classList.add("is-armed");
+          clearBtn.textContent = "Confirmar?";
+          clearTimeout(this._clearArmTimer);
+          this._clearArmTimer = setTimeout(() => {
+            clearBtn.classList.remove("is-armed");
+            clearBtn.textContent = "Limpar tudo";
+          }, 4000);
+          return;
+        }
+        clearTimeout(this._clearArmTimer);
+        clearBtn.classList.remove("is-armed");
+        clearBtn.textContent = "Limpar tudo";
+        S.annotations = [];
+        this.closeNotePopover();
+        this.persist();
+        this.renderAllMounted();
+        toast("Anotações deste documento removidas.");
+      };
+    }
   }
 
   bindStageDrawing() {
@@ -1208,20 +1212,21 @@ export class AnnotationsController {
 
   syncDockUI() {
     const dock = $("annotDock");
-    if (dock) dock.hidden = !S.annotBarOpen || S.mode !== "read" || !S.doc;
+    const dockVisible = S.annotBarOpen && S.mode === "read" && Boolean(S.doc);
+    if (dock) dock.hidden = !dockVisible;
+    $("viewWorkspace")?.classList.toggle("has-annot-dock", dockVisible);
 
     const isReflow = Boolean(S.doc?.isReflow);
     if (isReflow && S.annotTool !== "select") {
       S.annotTool = "select";
     }
 
+    const ebookHint = $("annotDockEbookHint");
+    if (ebookHint) ebookHint.hidden = !isReflow;
+
     document.querySelectorAll("[data-annot-tool]").forEach((btn) => {
       const tool = btn.dataset.annotTool;
-      if (isReflow && tool !== "select") {
-        btn.hidden = true;
-      } else {
-        btn.hidden = false;
-      }
+      btn.hidden = isReflow;
       const active = tool === S.annotTool;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", String(active));
@@ -1532,174 +1537,11 @@ export class AnnotationsController {
     }
   }
 
-  compareDomPoints(nodeA, offsetA, nodeB, offsetB) {
-    if (nodeA === nodeB) return offsetA - offsetB;
-    const rA = document.createRange();
-    rA.setStart(nodeA, offsetA);
-    rA.collapse(true);
-    const rB = document.createRange();
-    rB.setStart(nodeB, offsetB);
-    rB.collapse(true);
-    return rA.compareBoundaryPoints(Range.START_TO_START, rB);
-  }
-
-  resolveCaretInTextLayer(textLayer, clientX, clientY) {
-    if (document.caretPositionFromPoint) {
-      const pos = document.caretPositionFromPoint(clientX, clientY);
-      if (pos && textLayer.contains(pos.offsetNode)) {
-        return { node: pos.offsetNode, offset: pos.offset };
-      }
-    } else if (document.caretRangeFromPoint) {
-      const cr = document.caretRangeFromPoint(clientX, clientY);
-      if (cr && textLayer.contains(cr.startContainer)) {
-        return { node: cr.startContainer, offset: cr.startOffset };
-      }
-    }
-
-    // Fallback: closest text span/node in container by bounding box
-    if (!textLayer.classList.contains("textLayer")) {
-      const walker = document.createTreeWalker(textLayer, NodeFilter.SHOW_TEXT);
-      let bestNode = null;
-      let bestDist = Infinity;
-      let node;
-      while ((node = walker.nextNode())) {
-        if (!node.nodeValue?.trim()) continue;
-        const range = document.createRange();
-        range.selectNodeContents(node);
-        const r = range.getBoundingClientRect();
-        if (!r.width || !r.height) continue;
-        const dx = clientX < r.left ? r.left - clientX : clientX > r.right ? clientX - r.right : 0;
-        const dy = clientY < r.top ? r.top - clientY : clientY > r.bottom ? clientY - r.bottom : 0;
-        const d = Math.hypot(dx, dy * 1.8);
-        if (d < bestDist) {
-          bestDist = d;
-          bestNode = node;
-        }
-      }
-      if (!bestNode) return null;
-      const r = (() => {
-        const range = document.createRange();
-        range.selectNodeContents(bestNode);
-        return range.getBoundingClientRect();
-      })();
-      const frac = clamp((clientX - r.left) / Math.max(1, r.width), 0, 1);
-      return { node: bestNode, offset: Math.round(frac * bestNode.nodeValue.length) };
-    }
-
-    // Fallback: closest span in textLayer by bounding box
-    let bestSpan = null;
-    let bestDist = Infinity;
-    for (const span of textLayer.querySelectorAll("span")) {
-      if (!span.firstChild || span.firstChild.nodeType !== 3) continue;
-      const r = span.getBoundingClientRect();
-      if (!r.width || !r.height) continue;
-      const dx = clientX < r.left ? r.left - clientX : clientX > r.right ? clientX - r.right : 0;
-      const dy = clientY < r.top ? r.top - clientY : clientY > r.bottom ? clientY - r.bottom : 0;
-      const d = Math.hypot(dx, dy * 1.8);
-      if (d < bestDist) {
-        bestDist = d;
-        bestSpan = span;
-      }
-    }
-    if (!bestSpan?.firstChild) return null;
-    const textNode = bestSpan.firstChild;
-    const len = textNode.textContent.length;
-    const sr = bestSpan.getBoundingClientRect();
-    const frac = clamp((clientX - sr.left) / Math.max(1, sr.width), 0, 1);
-    return { node: textNode, offset: Math.round(frac * len) };
-  }
-
-  applyUpdatedSelectionRange(range, pageNo, wrap) {
-    const inner = wrap.querySelector(".reader-page-inner") || wrap;
-    const slotRect = inner.getBoundingClientRect();
-    if (!slotRect.width || !slotRect.height) return;
-
-    const rawRects = [];
-    for (const cr of range.getClientRects()) {
-      if (cr.width < 2 || cr.height < 2) continue;
-      const x = clamp((cr.left - slotRect.left) / slotRect.width, 0, 1);
-      const y = clamp((cr.top - slotRect.top) / slotRect.height, 0, 1);
-      const w = clamp(cr.width / slotRect.width, 0.005, 1 - x);
-      const h = clamp(cr.height / slotRect.height, 0.006, 1 - y);
-      rawRects.push({ x, y, w, h });
-    }
-    const rects = mergeLineRects(rawRects);
-    if (!rects.length) return;
-
-    const text = range.toString().replace(/\s+/g, " ").trim();
-    const rangeRect = range.getBoundingClientRect();
-    this.activeSelectionRange = range.cloneRange();
-    this.pendingSelection = {
-      page: pageNo,
-      rects,
-      quote: text.slice(0, 600),
-      fullText: range.toString().trim(),
-      clientX: rangeRect.left + rangeRect.width / 2,
-      clientY: rangeRect.top,
-    };
-    this.renderSelectionHandles(pageNo, rects);
-    this.showSelectionPopover(this.pendingSelection.clientX, this.pendingSelection.clientY);
-  }
-
-  renderSelectionHandles(pageNo, rects, isReflow = false) {
-    this.clearSelectionHandles();
-    if (!window.matchMedia("(max-width: 768px), (pointer: coarse)").matches) return;
-    if (!rects?.length) return;
-
-    let pinsLayer = null;
-    let svg = null;
-    if (isReflow) {
-      pinsLayer = $("reflowPinsLayer");
-    } else {
-      const wrap = this.reader.getSlot(pageNo);
-      pinsLayer = wrap?.querySelector(".annot-pins-layer");
-      svg = wrap?.querySelector(".annot-svg");
-    }
-    if (!pinsLayer) return;
-
-    if (svg) {
-      for (const r of rects) {
-        svg.appendChild(
-          svgEl("rect", {
-            x: (r.x * 1000).toFixed(1),
-            y: (r.y * 1000).toFixed(1),
-            width: Math.max(4, r.w * 1000).toFixed(1),
-            height: Math.max(4, r.h * 1000).toFixed(1),
-            class: "sel-live-rect",
-            rx: 4,
-          })
-        );
-      }
-    }
-
-    const first = rects[0];
-    const last = rects[rects.length - 1];
-
-    const startHandle = el("div", "sel-handle is-start");
-    startHandle.dataset.handle = "start";
-    startHandle.style.left = `${clamp(first.x * 100, 1, 99)}%`;
-    startHandle.style.top = `${clamp(first.y * 100, 1, 96)}%`;
-    startHandle.style.setProperty("--line-h", `${clamp(first.h * 100, 1.5, 12)}%`);
-    startHandle.append(el("span", "sel-needle"), el("span", "sel-drop"));
-
-    const endHandle = el("div", "sel-handle is-end");
-    endHandle.dataset.handle = "end";
-    endHandle.style.left = `${clamp((last.x + last.w) * 100, 1, 99)}%`;
-    endHandle.style.top = `${clamp(last.y * 100, 1, 96)}%`;
-    endHandle.style.setProperty("--line-h", `${clamp(last.h * 100, 1.5, 12)}%`);
-    endHandle.append(el("span", "sel-needle"), el("span", "sel-drop"));
-
-    pinsLayer.append(startHandle, endHandle);
-  }
-
-  clearSelectionHandles() {
-    document.querySelectorAll(".sel-handle, .sel-live-rect").forEach((n) => n.remove());
-  }
-
   showSelectionPopover(clientX, clientY) {
     const pop = $("selectionPopover");
     const stage = $("stage");
     if (!pop || !stage) return;
+    if ($("focusTopPeek")) $("focusTopPeek").hidden = true;
     pop.hidden = false;
 
     const isMobile = window.matchMedia("(max-width: 768px)").matches;
@@ -1724,22 +1566,83 @@ export class AnnotationsController {
     const pop = $("selectionPopover");
     if (pop) pop.hidden = true;
     this.pendingSelection = null;
-    this.activeSelectionRange = null;
-    this.clearSelectionHandles();
   }
 
-  openNotePopover(id, clientX = null, clientY = null) {
+  renderPopoverThread(item) {
+    const threadList = $("annotThreadList");
+    const composer = $("annotComposer");
+    const replyBtn = $("annotReplyBtn");
+    const cancelBtn = $("annotCancelEditBtn");
+    const saveBtn = $("annotSaveBtn");
+    if (!threadList || !composer) return;
+
+    const entries = getCommentEntries(item);
+    threadList.replaceChildren();
+    threadList.hidden = entries.length === 0;
+
+    for (const entry of entries) {
+      const li = el("li", "annot-thread-item");
+      const meta = el("div", "annot-thread-meta");
+      const stamp = formatCommentTime(entry.updatedAt || entry.createdAt);
+      const dateText = entry.updatedAt ? `${stamp} · editado` : stamp;
+      meta.appendChild(el("span", "annot-thread-date", dateText || "Agora"));
+
+      const actions = el("div", "annot-thread-actions");
+      const editBtn = el("button", "link-reset-btn", "Editar");
+      editBtn.type = "button";
+      editBtn.onclick = () => {
+        this.editingCommentId = entry.id;
+        this.composerOpen = true;
+        $("annotNoteInput").value = entry.text;
+        this.renderPopoverThread(item);
+        requestAnimationFrame(() => $("annotNoteInput")?.focus());
+      };
+
+      const delBtn = el("button", "link-reset-btn", "Remover");
+      delBtn.type = "button";
+      delBtn.onclick = () => {
+        item.comments = getCommentEntries(item).filter((c) => c.id !== entry.id);
+        syncPrimaryComment(item);
+        if (this.editingCommentId === entry.id) this.editingCommentId = null;
+        this.composerOpen = item.comments.length === 0;
+        this.persist();
+        this.renderPage(item.page);
+        this.renderPopoverThread(item);
+      };
+
+      actions.append(editBtn, delBtn);
+      meta.appendChild(actions);
+      li.append(meta, el("p", "annot-thread-text", entry.text));
+      threadList.appendChild(li);
+    }
+
+    const showComposer = entries.length === 0 || this.composerOpen;
+    composer.hidden = !showComposer;
+    if (replyBtn) replyBtn.hidden = showComposer || entries.length === 0;
+    if (cancelBtn) cancelBtn.hidden = entries.length === 0;
+    if (saveBtn) {
+      const isTouch = window.matchMedia("(pointer: coarse)").matches;
+      const baseLabel = this.editingCommentId ? "Salvar" : "Postar";
+      saveBtn.textContent = isTouch ? baseLabel : `${baseLabel} (⌘↵)`;
+    }
+  }
+
+  openNotePopover(id, clientX = null, clientY = null, { startEditing = false } = {}) {
     const item = this.findById(id);
     const pop = $("annotPopover");
     const stage = $("stage");
     if (!item || !pop || !stage) return;
 
     this.activePopoverId = id;
+    this.editingCommentId = null;
+    const entries = getCommentEntries(item);
+    this.composerOpen = entries.length === 0 || startEditing;
+
     $("annotPopoverPage").textContent =
       S.doc?.isReflow || typeof item.chapterIndex === "number"
         ? `Capítulo ${(item.chapterIndex ?? item.page - 1) + 1}`
         : `Página ${item.page}`;
-    $("annotNoteInput").value = item.comment || "";
+    $("annotNoteInput").value = "";
     this.syncPopoverColors(item.color);
 
     const glyphWrap = $("annotGlyphInputWrap");
@@ -1761,20 +1664,29 @@ export class AnnotationsController {
       quoteEl.hidden = true;
     }
 
+    this.renderPopoverThread(item);
     pop.hidden = false;
-    const stageRect = stage.getBoundingClientRect();
-    const popW = pop.offsetWidth || 300;
-    const popH = pop.offsetHeight || 240;
 
-    const targetX = clientX != null ? clientX - stageRect.left : stageRect.width / 2;
-    const targetY = clientY != null ? clientY - stageRect.top + 14 : stageRect.height * 0.25;
+    if (window.matchMedia("(max-width: 768px)").matches) {
+      pop.style.left = "";
+      pop.style.top = "";
+    } else {
+      const stageRect = stage.getBoundingClientRect();
+      const popW = pop.offsetWidth || 320;
+      const popH = pop.offsetHeight || 240;
 
-    const left = clamp(targetX - popW / 2, 10, Math.max(10, stageRect.width - popW - 10));
-    const top = clamp(targetY, 12, Math.max(12, stageRect.height - popH - 18));
-    pop.style.left = `${Math.round(left)}px`;
-    pop.style.top = `${Math.round(top)}px`;
+      const targetX = clientX != null ? clientX - stageRect.left : stageRect.width / 2;
+      const targetY = clientY != null ? clientY - stageRect.top + 14 : stageRect.height * 0.25;
 
-    requestAnimationFrame(() => $("annotNoteInput").focus());
+      const left = clamp(targetX - popW / 2, 10, Math.max(10, stageRect.width - popW - 10));
+      const top = clamp(targetY, 12, Math.max(12, stageRect.height - popH - 18));
+      pop.style.left = `${Math.round(left)}px`;
+      pop.style.top = `${Math.round(top)}px`;
+    }
+
+    if (this.composerOpen) {
+      requestAnimationFrame(() => $("annotNoteInput").focus());
+    }
   }
 
   syncPopoverColors(activeColor) {
@@ -1789,20 +1701,46 @@ export class AnnotationsController {
       this.closeNotePopover();
       return;
     }
-    item.comment = $("annotNoteInput").value.trim();
+    const text = $("annotNoteInput").value.trim();
+    const list = getCommentEntries(item).map((c) => ({ ...c }));
+
+    if (this.editingCommentId) {
+      if (text) {
+        const target = list.find((c) => c.id === this.editingCommentId);
+        if (target) {
+          target.text = text;
+          target.updatedAt = Date.now();
+        }
+      }
+    } else if (text) {
+      list.push({
+        id: uid(),
+        text,
+        createdAt: Date.now(),
+      });
+    }
+
+    item.comments = list;
+    syncPrimaryComment(item);
     if (item.type === "glyph" && $("annotGlyphInput")) {
       const nextText = $("annotGlyphInput").value.trim();
       if (nextText) item.text = nextText;
     }
-    this.closeNotePopover();
+
+    this.editingCommentId = null;
+    this.composerOpen = list.length === 0;
+    $("annotNoteInput").value = "";
     this.persist();
     this.renderPage(item.page);
+    this.renderPopoverThread(item);
   }
 
   closeNotePopover() {
     const pop = $("annotPopover");
     if (pop) pop.hidden = true;
     this.activePopoverId = null;
+    this.editingCommentId = null;
+    this.composerOpen = false;
   }
 
   syncCounters() {
@@ -1899,8 +1837,16 @@ export class AnnotationsController {
       if (item.quote) {
         li.appendChild(el("blockquote", "annot-card-quote", item.quote));
       }
-      if (item.comment) {
-        li.appendChild(el("p", "annot-card-comment", item.comment));
+      const entries = getCommentEntries(item);
+      if (entries.length) {
+        for (const c of entries) {
+          li.appendChild(el("p", "annot-card-comment", c.text));
+        }
+        const latest = entries[entries.length - 1];
+        const stamp = formatCommentTime(latest.updatedAt || latest.createdAt);
+        if (stamp) {
+          li.appendChild(el("span", "annot-card-time", stamp));
+        }
       } else if (!item.quote && item.type === "note") {
         li.appendChild(el("p", "annot-card-comment muted", "(Sem texto — clique para comentar)"));
       }

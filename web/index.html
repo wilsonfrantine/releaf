@@ -93,8 +93,8 @@ try {
     </div>
     <div class="topbar-right">
       <button type="button" class="btn btn-ghost sm" id="backToWork" hidden>Voltar ao documento</button>
-      <button type="button" class="btn btn-ghost sm" id="homeLibraryBtn" title="Abrir estante local" hidden>
-        <span>Estante</span>
+      <button type="button" class="btn btn-ghost sm" id="homeLibraryBtn" title="Abrir biblioteca local" hidden>
+        <span>Biblioteca</span>
         <span class="count-pill" id="homeLibraryCount">0</span>
       </button>
       <button type="button" class="cmdk-trigger" id="homeCmdkBtn" title="Paleta de comandos (⌘K)">
@@ -113,7 +113,7 @@ try {
             <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           </span>
           <strong class="drop-title" id="dropTitle">Arraste um EPUB, PDF, MD ou TXT ou toque para ler</strong>
-          <span class="drop-sub" id="dropSub">Leitura confortável, anotações de estudo e estante offline no navegador.</span>
+          <span class="drop-sub" id="dropSub">Leitura confortável, anotações de estudo e biblioteca offline no navegador.</span>
           <span class="drop-meta-row" aria-hidden="true">
             <span class="drop-formats"><span>EPUB</span><span>PDF</span><span>MD</span><span>TXT</span></span>
             <span class="drop-cta">Abrir livro ou documento</span>
@@ -164,7 +164,7 @@ try {
             <span class="eyebrow">CONTINUAR LENDO</span>
             <span class="count-pill" id="homeRecentCount">0</span>
           </button>
-          <button type="button" class="link-reset-btn" id="homeOpenLibraryLink">Ver estante completa →</button>
+          <button type="button" class="link-reset-btn" id="homeOpenLibraryLink">Ver biblioteca completa →</button>
         </div>
         <div class="home-recent-grid" id="homeRecentList"></div>
       </section>
@@ -201,17 +201,17 @@ try {
 
         <div class="mode-menu-popover" id="modeMenuPopover" role="menu" hidden>
           <p class="mode-menu-heading">ARQUIVO</p>
-          <button type="button" class="mode-menu-item" id="menuOpenFileBtn" role="menuitem">
-            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Abrir arquivo…</span>
+          <button type="button" class="mode-menu-item" id="menuHomeBtn" role="menuitem">
+            <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            <span>Página inicial</span>
           </button>
           <button type="button" class="mode-menu-item" id="menuLibraryBtn" role="menuitem">
             <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            <span>Estante local</span>
+            <span>Biblioteca</span>
           </button>
-          <button type="button" class="mode-menu-item" id="menuHomeBtn" role="menuitem">
-            <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
-            <span>Tela inicial</span>
+          <button type="button" class="mode-menu-item" id="menuOpenFileBtn" role="menuitem">
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Abrir arquivo…</span>
           </button>
           <div class="mode-menu-divider"></div>
           <p class="mode-menu-heading">LEITURA &amp; UTILITÁRIOS PDF</p>
@@ -333,7 +333,11 @@ try {
     </div>
 
     <div class="topbar-right">
-      <button type="button" class="icon-btn" id="paperCycleBtn" aria-label="Alternar cor do papel" title="Cor do papel"></button>
+      <button type="button" class="icon-btn show-sm-only" id="mobileSearchBtn" aria-label="Buscar texto" title="Buscar texto">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+
+      <button type="button" class="icon-btn hide-sm" id="paperCycleBtn" aria-label="Alternar cor do papel" title="Cor do papel"></button>
 
       <button type="button" class="icon-btn" id="themeCycleBtn" aria-label="Alternar tema" title="Alternar tema"></button>
 
@@ -341,7 +345,7 @@ try {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
       </button>
 
-      <button type="button" class="icon-btn" id="inspectorToggle" aria-label="Opções e configurações" aria-expanded="false" title="Opções e anotações (])">
+      <button type="button" class="icon-btn hide-sm" id="inspectorToggle" aria-label="Opções e configurações" aria-expanded="false" title="Opções e anotações (])">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>
       </button>
     </div>
@@ -382,13 +386,17 @@ try {
 
       <footer class="sidebar-foot">
         <dl class="sidebar-stats">
-          <div><dt>Págs.</dt><dd id="statPages">—</dd></div>
+          <div><dt id="statPagesLabel">Págs.</dt><dd id="statPages">—</dd></div>
           <div><dt>Tamanho</dt><dd id="statSize">—</dd></div>
           <div><dt>Índices</dt><dd id="statToc">—</dd></div>
         </dl>
         <div class="sidebar-privacy"><span class="dot"></span> 100% local no navegador</div>
       </footer>
     </aside>
+
+    <button type="button" class="sidebar-edge-handle" id="sidebarEdgeHandle" aria-label="Abrir navegação lateral" aria-expanded="false" title="Navegação lateral ([)" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+    </button>
 
     <!-- Center Stage -->
     <main class="stage" id="stage">
@@ -453,6 +461,8 @@ try {
             <span class="dock-lbl">Nota</span>
           </button>
         </div>
+
+        <span class="annot-dock-hint" id="annotDockEbookHint" hidden>Selecione um trecho para destacar ou comentar</span>
 
         <div class="annot-dock-tools shape-kind-bar" id="shapeKindBar" role="group" aria-label="Tipo de forma" hidden>
           <button type="button" class="seg-btn is-active" data-shape-kind="rect" title="Retângulo">▭</button>
@@ -519,13 +529,20 @@ try {
           </label>
         </div>
         <blockquote class="annot-popover-quote" id="annotPopoverQuote" hidden></blockquote>
-        <textarea id="annotNoteInput" rows="3" placeholder="Escreva seu comentário ou nota de estudo…"></textarea>
+        <ul class="annot-thread-list" id="annotThreadList" hidden></ul>
+        <div class="annot-composer" id="annotComposer">
+          <textarea id="annotNoteInput" rows="3" placeholder="Escreva seu comentário ou nota de estudo…"></textarea>
+          <div class="annot-composer-actions">
+            <button type="button" class="btn btn-ghost sm" id="annotCancelEditBtn" hidden>Cancelar</button>
+            <button type="button" class="btn btn-primary sm" id="annotSaveBtn">Postar</button>
+          </div>
+        </div>
         <div class="annot-popover-foot">
           <div class="annot-popover-foot-left">
             <button type="button" class="btn btn-ghost sm danger-text" id="annotDeleteBtn">Excluir</button>
             <button type="button" class="btn btn-ghost sm" id="annotRevertRawBtn" hidden>Voltar ao traço</button>
           </div>
-          <button type="button" class="btn btn-primary sm" id="annotSaveBtn">Salvar (⌘↵)</button>
+          <button type="button" class="btn btn-ghost sm" id="annotReplyBtn" hidden>+ Responder</button>
         </div>
       </div>
 
@@ -841,7 +858,7 @@ try {
                   <input type="checkbox" id="prefSelPopover" checked>
                 </label>
                 <div class="ins-group">
-                  <button type="button" class="btn btn-ghost full sm" id="pinDocOfflineBtn" hidden>Guardar na estante offline</button>
+                  <button type="button" class="btn btn-ghost full sm" id="pinDocOfflineBtn" hidden>Guardar na biblioteca offline</button>
                 </div>
               </div>
             </details>
@@ -917,7 +934,8 @@ try {
               <summary class="opt-summary">Atalhos de teclado</summary>
               <div class="opt-body">
                 <ul class="shortcut-list">
-                  <li><span>Buscar no PDF</span><kbd>⌘F</kbd></li>
+                  <li><span>Buscar no documento</span><kbd>⌘F</kbd></li>
+                  <li><span>Favoritar posição</span><kbd>B</kbd></li>
                   <li><span>Barra de anotação</span><kbd>A</kbd></li>
                   <li><span>Texto / Mão</span><kbd>V / M</kbd></li>
                   <li><span>Destaque / Caneta / Formas</span><kbd>H / P / S</kbd></li>
@@ -938,7 +956,7 @@ try {
               <button type="button" class="choice-chip" data-annot-filter="ink">Caneta</button>
               <button type="button" class="choice-chip" data-annot-filter="shape">Formas</button>
               <button type="button" class="choice-chip" data-annot-filter="glyph">Texto</button>
-              <button type="button" class="choice-chip" data-annot-filter="page">Pág. atual</button>
+              <button type="button" class="choice-chip" data-annot-filter="page" id="annotFilterCurrentPage">Pág. atual</button>
             </div>
 
             <ul class="annot-list" id="annotList"></ul>
@@ -1064,6 +1082,9 @@ try {
         <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
       </button>
       <button type="button" class="icon-btn sm" id="mobilePaperBtn" aria-label="Alternar cor do papel" title="Cor do papel"></button>
+      <button type="button" class="icon-btn sm" id="mobileBookmarkBtn" aria-label="Favoritar posição" title="Favoritar (B)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+      </button>
       <button type="button" class="icon-btn sm" id="mobileAnnotBtn" aria-label="Anotar" title="Anotar">
         <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
       </button>
@@ -1081,7 +1102,7 @@ try {
 
   <!-- Mobile Focus First-Run Edge Hint -->
   <div class="focus-edge-hint" id="focusEdgeHint" hidden>
-    <span>Dica: toque nas bordas (topo, esquerda ou direita) para abrir menus no modo foco.</span>
+    <span>Dica: toque na borda superior para abrir os controles no modo foco.</span>
     <button type="button" class="icon-mini-btn" id="focusEdgeHintClose" aria-label="Dispensar dica">✕</button>
   </div>
 
@@ -1119,17 +1140,24 @@ try {
   </div>
 </div>
 
-<!-- ── Local Library / Bookshelf Modal ─────────────────────────────── -->
-<div class="lib-backdrop" id="libraryModal" hidden>
-  <div class="lib-dialog" role="dialog" aria-modal="true" aria-label="Estante local">
-    <div class="lib-head">
+<!-- ── Local Library Page ("Biblioteca") ─────────────────────────────── -->
+<div class="library-page" id="viewLibrary" role="region" aria-label="Biblioteca local" hidden>
+  <header class="topbar lib-page-head">
+    <div class="brand">
+      <svg class="brand-glyph" viewBox="0 0 24 24" aria-hidden="true">
+        <path class="logo-plane-back" d="M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z"/>
+        <path class="logo-plane-front" d="M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z"/>
+        <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
+      </svg>
       <div>
-        <h2>Estante local</h2>
+        <h1>Biblioteca</h1>
         <p class="lib-storage-info" id="libStorageInfo">0 itens</p>
       </div>
-      <button type="button" class="icon-btn sm" id="libCloseBtn" aria-label="Fechar estante">✕</button>
     </div>
+    <button type="button" class="icon-btn lib-close-btn" id="libCloseBtn" aria-label="Fechar biblioteca" title="Fechar biblioteca (Esc)">✕</button>
+  </header>
 
+  <main class="lib-page-main">
     <div class="lib-toolbar">
       <div class="lib-search-wrap">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -1166,10 +1194,10 @@ try {
             <option value="100">100 MB</option>
           </select>
         </label>
-        <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar estante</button>
+        <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar biblioteca</button>
       </div>
     </div>
-  </div>
+  </main>
 </div>
 
 <!-- ── Command Palette Modal (⌘K) ────────────────────────────────────── -->

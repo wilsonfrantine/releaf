@@ -38,7 +38,7 @@ export const DEFAULT_ANNOT_PREFS = {
   recognizeDigits: false,
   recognizeLetters: false,
   readNavOverlay: "auto", // "auto" | "always" | "hidden"
-  mobileAutoFocus: true,
+  mobileAutoFocus: false,
   seamlessPages: false,
   trimVerticalPct: 8,
   holdToSnap: true,
@@ -290,7 +290,7 @@ export const S = {
 
   showingHome: true,
   showingResults: false,
-  sidebarOpen: isDesktopWide(),
+  sidebarOpen: false,
   inspectorOpen: false,
   focusMode: false,
   outputNameTouched: false,

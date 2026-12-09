@@ -7,10 +7,9 @@ const EVICT_DISTANCE = 10;
 const SPREAD_MIN_WIDTH = 900;
 
 export class ReaderController {
-  constructor({ onPageChange, onPaperChange, onTapStage, onEdgeTap, onSlotMounted, onTextLayerReady }) {
+  constructor({ onPageChange, onPaperChange, onEdgeTap, onSlotMounted, onTextLayerReady }) {
     this.onPageChange = onPageChange;
     this.onPaperChange = onPaperChange;
-    this.onTapStage = onTapStage;
     this.onEdgeTap = onEdgeTap;
     this.onSlotMounted = onSlotMounted;
     this.onTextLayerReady = onTextLayerReady;
@@ -142,9 +141,6 @@ export class ReaderController {
       }
 
       this.revealNavOverlay();
-      if (window.matchMedia("(max-width: 768px)").matches) {
-        this.onTapStage?.();
-      }
     });
   }
 

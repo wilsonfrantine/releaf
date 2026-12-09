@@ -4,22 +4,22 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
 
 ## Recursos
 
-- **Estante Local ("Continuar lendo")**:
-  - Tela inicial colapsável com persistência (modo privado para ocultar/exibir recentes), capa automática (da 1ª página do PDF ou capa do EPUB) e barra de progresso.
-  - Salvamento automático offline no **IndexedDB** para ebooks (`EPUB`, `MD`, `TXT`) e PDFs até **10 MB** (limite configurável: Manual, `5`, `10`, `25`, `50` ou `100 MB`), além de opção manual *"Guardar na estante offline"* para PDFs maiores e botão de limpeza com preservação das anotações.
+- **Biblioteca Local ("Continuar lendo")**:
+  - Página dedicada (`Biblioteca`) acessível pelo menu ou tela inicial (com seção *Continuar lendo* colapsável e persistência), capa automática (da 1ª página do PDF ou capa do EPUB) e barra de progresso.
+  - Salvamento automático offline no **IndexedDB** para ebooks (`EPUB`, `MD`, `TXT`) e PDFs até **10 MB** (limite configurável: Manual, `5`, `10`, `25`, `50` ou `100 MB`) dentro do teto agregado de `250 MB` automáticos, além de opção manual *"Guardar na biblioteca offline"* para PDFs maiores e botão de limpeza com confirmação e preservação das anotações.
 - **Leitor de Ebooks & Texto Refluxível (`EPUB`, `MD`, `TXT`)**:
   - Leitura nativa em DOM integrado com suporte a **EPUB** (descompactado localmente via **JSZip**, com imagens em Blob URLs, sumário EPUB3 `nav`/EPUB2 `toc.ncx` e links internos entre capítulos), **Markdown (`.md`/`.markdown`)** e **Texto Puro (`.txt`)**.
   - Tipografia editorial limpa com seleção de fonte (**Literata**, **Inter**, **Atkinson Hyperlegible**, **IBM Plex Mono**), tamanho (`14–28px`, inclusive no Modo Foco), entrelinha (`1.3–2.2`), largura de coluna, alinhamento e temas **Original**, **Sépia** e **Noturno**.
   - Dois modos de leitura: **Rolagem vertical por capítulo** (com quebras virtuais de página configuráveis) e **Paginação horizontal em colunas** com folha de abertura centralizada, clique nas laterais, swipe no toque e scroll do mouse virando páginas.
-  - **Fluidez de estudo**: barra de progresso global (`% do livro`) + tempo estimado restante no capítulo, notas de rodapé em popover flutuante, aba dedicada de **Favoritos (`B`)** persistidos no IndexedDB, destaques/comentários ancorados por offsets, notas na margem (`>= 1280px`), agulhas táteis no mobile, busca (`⌘F`) e exportação em **Markdown (`.md`)**.
+  - **Fluidez de estudo**: barra de progresso global (`% do livro`) + tempo estimado restante no capítulo, notas de rodapé em popover flutuante, aba dedicada de **Favoritos (`B`)** persistidos no IndexedDB, destaques/comentários em thread com data/hora ancorados por offsets, notas na margem (`>= 1280px`), busca (`⌘F`) e exportação em **Markdown (`.md`)**.
 - **Leitor de PDF adaptativo (`Ler`)**:
   - Layouts **Contínuo**, **Páginas conectadas (sem margens)**, **Página única** e **2 Páginas lado a lado** (ícones monocromáticos; recolhe para coluna única em telas estreitas), com corte vertical configurável de margens superior/inferior.
   - **Busca de texto (`⌘F` / `Ctrl+F`)**: pesquisa progressiva sem diferenciação de acentos em todo o PDF, com contagem e destaque direto na página.
   - Controles de paginação em **overlay flutuante** (`Automático`, `Sempre visível` ou `Oculto`), ajuste rápido por **Largura** ou **Página inteira**, zoom até **400%** (incluindo `Ctrl + Scroll` e pinça no toque) com adaptação por página para PDFs de tamanhos mistos e troca rápida de cor do papel (**Original**, **Sépia**, **Noturno**).
   - **Retomada automática**: lembra a última página lida de cada PDF no **IndexedDB**.
-  - Navegação lateral limpa dedicada a **Marcadores** (apenas entradas válidas) e **Páginas** (miniaturas com contador de anotações).
+  - Barra lateral de navegação inicia recolhida com alça discreta na borda esquerda, dedicada a **Sumário**, **Páginas** (miniaturas com contador de anotações) e **Favoritos**.
   - Em telas largas (`>= 1280px`), comentários aparecem também na margem lateral da página.
-  - Em smartphones (`<= 768px`), abre por padrão em **Modo Foco** com dica rápida na 1ª abertura; toques nas bordas superior/esquerda/direita revelam painéis simplificados sob demanda.
+  - Em smartphones (`<= 768px`), controles proporcionais na barra inferior e entrada explícita no **Modo Foco** (com dica rápida na 1ª abertura e toque na borda superior para revelar menus).
   - Opções organizadas em seções recolhíveis (*Visualização*, *Navegação & Foco*, *Caneta & Cores*, *Reconhecimento experimental* e *Atalhos*).
 - **Anotações e Comentários de estudo**:
   - Seleção direta de texto com **cópia rápida**, marca-texto e `+ Comentar`, além de botão na barra para ligar/desligar o menu automático de seleção durante a leitura.

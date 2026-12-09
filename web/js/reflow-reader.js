@@ -15,11 +15,12 @@ const WIDTH_MAP = {
 };
 
 export class ReflowReaderController {
-  constructor({ onChapterChange, onProgressSave, onAfterRender, onFocusTap } = {}) {
+  constructor({ onChapterChange, onProgressSave, onAfterRender, onFocusTap, onEdgeTap } = {}) {
     this.onChapterChange = onChapterChange;
     this.onProgressSave = onProgressSave;
     this.onAfterRender = onAfterRender;
     this.onFocusTap = onFocusTap;
+    this.onEdgeTap = onEdgeTap;
 
     this.reflowView = $("reflowView");
     this.viewport = $("reflowViewport");
@@ -49,6 +50,8 @@ export class ReflowReaderController {
     this._touchStart = null;
     this._pendingFootnoteTarget = null;
     this._renderSeq = 0;
+    this._pendingScrollRatio = null;
+    this._userScrolled = false;
 
     this.#bindEvents();
   }
@@ -112,7 +115,11 @@ export class ReflowReaderController {
       (e) => {
         if (e.target?.tagName === "IMG" && S.doc?.isReflow) {
           if (S.ebookPrefs.layout === "paged") {
-            this.measurePagedColumns();
+            this.measurePagedColumns({ keepIndex: !this._pendingScrollRatio || this._userScrolled });
+            if (this._pendingScrollRatio && !this._userScrolled) {
+              const targetCol = Math.round(this._pendingScrollRatio * Math.max(0, this.pagedTotal - 1));
+              this.goToPagedColumn(targetCol, false);
+            }
             this.#syncEdgeButtons();
           } else {
             this.renderVirtualPageBreaks();
@@ -128,6 +135,8 @@ export class ReflowReaderController {
     this.viewport?.addEventListener(
       "wheel",
       (e) => {
+        this._userScrolled = true;
+        this._pendingScrollRatio = null;
         if (!S.doc?.isReflow || S.ebookPrefs.layout !== "paged" || e.ctrlKey) return;
         const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
         if (Math.abs(delta) < 16) return;
@@ -145,6 +154,8 @@ export class ReflowReaderController {
     this.viewport?.addEventListener(
       "touchstart",
       (e) => {
+        this._userScrolled = true;
+        this._pendingScrollRatio = null;
         if (!S.doc?.isReflow || S.ebookPrefs.layout !== "paged" || e.touches.length !== 1) {
           this._touchStart = null;
           return;
@@ -201,15 +212,28 @@ export class ReflowReaderController {
       const isPaged = S.ebookPrefs.layout === "paged";
       if (!isFocus && !isPaged) return;
       if (window.getSelection()?.toString().trim()) return;
-      if (e.target.closest("a, button, mark.rf-highlight, .sel-handle, .reflow-margin-card, .footnote-popover, input, select")) return;
-      const rect = this.viewport.getBoundingClientRect();
-      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-      if (relX < 0.22) {
-        this.prev();
-      } else if (relX > 0.78) {
-        this.next();
-      } else if (isFocus) {
-        this.onFocusTap?.();
+      if (e.target.closest("a, button, mark.rf-highlight, .reflow-margin-card, .footnote-popover, input, select")) return;
+
+      if (isFocus && e.clientY <= 64 && this.onEdgeTap) {
+        this.onEdgeTap("top");
+        return;
+      }
+
+      if (isPaged) {
+        const rect = this.viewport.getBoundingClientRect();
+        const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+        if (relX < 0.22) {
+          this.prev();
+          return;
+        }
+        if (relX > 0.78) {
+          this.next();
+          return;
+        }
+      }
+
+      if (isFocus) {
+        (this.onEdgeTap ? () => this.onEdgeTap("center") : this.onFocusTap)?.();
       }
     });
 
@@ -265,6 +289,8 @@ export class ReflowReaderController {
     this.closeFootnotePopover();
     this.pagedIndex = 0;
     this.pagedTotal = 1;
+    this._pendingScrollRatio = null;
+    this._userScrolled = false;
   }
 
   applyPreferences() {
@@ -312,6 +338,11 @@ export class ReflowReaderController {
     S.readPage = chIdx + 1;
 
     const seq = ++this._renderSeq;
+    this._userScrolled = false;
+    this._pendingScrollRatio =
+      typeof opts.scrollRatio === "number" && opts.scrollRatio > 0
+        ? clamp(opts.scrollRatio, 0, 1)
+        : null;
     const loaded = await S.doc.loadChapter?.(chIdx);
     if (seq !== this._renderSeq || !S.doc?.isReflow) return;
 
@@ -358,6 +389,21 @@ export class ReflowReaderController {
       this.updateMetricsUI();
       this.onChapterChange?.(chIdx);
       this.onProgressSave?.(this.getProgressState());
+
+      if (this._pendingScrollRatio && document.fonts?.ready) {
+        document.fonts.ready.then(() => {
+          if (seq !== this._renderSeq || this._userScrolled || !this._pendingScrollRatio || !this.viewport) return;
+          if (isPaged) {
+            this.measurePagedColumns({ keepIndex: false });
+            const targetCol = Math.round(this._pendingScrollRatio * Math.max(0, this.pagedTotal - 1));
+            this.goToPagedColumn(targetCol, false);
+          } else {
+            const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
+            this.viewport.scrollTop = Math.round(maxScroll * this._pendingScrollRatio);
+          }
+          this.updateMetricsUI();
+        });
+      }
     });
   }
 

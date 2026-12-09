@@ -25,8 +25,8 @@ export class BookmarksController {
       const st = this.reflowReader.getProgressState();
       return S.bookmarks.findIndex((bm) => {
         if (bm.chapterIndex !== chIdx) return false;
-        if (isPaged && typeof bm.pagedIndex === "number") {
-          return bm.pagedIndex === this.reflowReader.pagedIndex;
+        if (isPaged && typeof bm.pagedIndex === "number" && bm.pagedIndex === this.reflowReader.pagedIndex) {
+          return true;
         }
         return Math.abs((bm.scrollRatio || 0) - (st.scrollRatio || 0)) < 0.06;
       });
@@ -36,7 +36,7 @@ export class BookmarksController {
 
   syncButtons() {
     const active = this.findCurrentIndex() !== -1;
-    for (const id of ["readBookmarkBtn", "focusBookmarkBtn"]) {
+    for (const id of ["readBookmarkBtn", "focusBookmarkBtn", "mobileBookmarkBtn"]) {
       const btn = $(id);
       if (!btn) continue;
       btn.classList.toggle("is-active", active);
