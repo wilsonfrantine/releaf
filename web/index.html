@@ -32,6 +32,54 @@ try {
 
 <!-- ── Home / Launchpad View ────────────────────────────────────────── -->
 <div id="viewHome" class="home-shell">
+  <div class="home-bg-art" aria-hidden="true">
+    <svg class="home-laurel-svg" viewBox="0 0 520 680" fill="none">
+      <!-- Graceful bay laurel branch (folha de louro) in refined monochrome line art -->
+      <path class="laurel-stem" d="M446 668 C396 552 342 436 276 318 C222 222 162 128 96 36" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/>
+
+      <!-- Leaf 1 (bottom-right) -->
+      <path d="M412 586 C452 558 486 520 502 472 C454 488 418 524 412 586 Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+      <path d="M412 586 C444 548 474 514 502 472" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M442 552 C456 544 468 538 478 528 M458 534 C466 520 474 510 484 502 M432 560 C432 544 438 532 446 520" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" opacity="0.65"/>
+
+      <!-- Leaf 2 (lower-left) -->
+      <path d="M382 522 C330 532 276 516 232 482 C276 462 338 474 382 522 Z" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"/>
+      <path d="M382 522 C332 508 282 496 232 482" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M342 511 C324 516 306 516 286 508 M316 504 C298 492 282 486 266 482" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" opacity="0.65"/>
+
+      <!-- Leaf 3 (mid-right) -->
+      <path d="M350 458 C394 426 428 380 440 326 C388 346 354 394 350 458 Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M350 458 C382 414 412 372 440 326" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M378 420 C394 410 406 402 418 390 M396 394 C404 378 412 368 422 358 M368 428 C368 410 374 396 382 384" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" opacity="0.65"/>
+
+      <!-- Leaf 4 (mid-left) -->
+      <path d="M312 386 C256 396 198 378 152 340 C200 320 264 334 312 386 Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+      <path d="M312 386 C258 370 206 356 152 340" stroke="currentColor" stroke-width="1.15" stroke-linecap="round"/>
+      <path d="M270 373 C250 378 230 378 208 368 M242 365 C224 352 206 344 186 340" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" opacity="0.65"/>
+
+      <!-- Leaf 5 (upper-mid-right) -->
+      <path d="M274 316 C320 282 354 234 364 176 C310 198 276 250 274 316 Z" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>
+      <path d="M274 316 C306 270 336 224 364 176" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+      <path d="M302 276 C318 266 330 256 342 242 M320 248 C328 232 336 220 346 210 M292 284 C294 264 300 248 308 236" stroke="currentColor" stroke-width="0.85" stroke-linecap="round" opacity="0.65"/>
+
+      <!-- Leaf 6 (upper-left) -->
+      <path d="M230 242 C174 248 118 228 74 186 C122 170 184 188 230 242 Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+      <path d="M230 242 C178 222 126 204 74 186" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+      <path d="M188 226 C168 230 148 228 128 218 M160 215 C144 202 126 194 108 188" stroke="currentColor" stroke-width="0.85" stroke-linecap="round" opacity="0.65"/>
+
+      <!-- Leaf 7 (upper-right) -->
+      <path d="M184 170 C226 138 256 92 264 38 C216 58 186 108 184 170 Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+      <path d="M184 170 C212 126 238 82 264 38" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+
+      <!-- Leaf 8 (crown left) -->
+      <path d="M138 102 C92 104 48 84 16 48 C56 36 104 56 138 102 Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+      <path d="M138 102 C98 84 56 66 16 48" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
+
+      <!-- Terminal crown leaf -->
+      <path d="M96 36 C92 18 88 8 78 -2 C96 6 108 18 96 36 Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+    </svg>
+  </div>
+
   <header class="topbar home-topbar">
     <div class="brand">
       <svg class="brand-glyph" viewBox="0 0 24 24" aria-hidden="true">
@@ -44,6 +92,7 @@ try {
       <span class="brand-badge">Local</span>
     </div>
     <div class="topbar-right">
+      <button type="button" class="btn btn-ghost sm" id="backToWork" hidden>Voltar ao documento</button>
       <button type="button" class="btn btn-ghost sm" id="homeLibraryBtn" title="Abrir estante local" hidden>
         <span>Estante</span>
         <span class="count-pill" id="homeLibraryCount">0</span>
@@ -58,56 +107,44 @@ try {
 
   <main class="home-main">
     <section class="home-card">
-      <div class="home-head">
-        <div>
-          <p class="eyebrow">SUÍTE DE DOCUMENTOS NO NAVEGADOR</p>
-          <h1>O que você quer fazer?</h1>
-        </div>
-        <button type="button" class="btn btn-ghost" id="backToWork" hidden>Voltar ao documento</button>
-      </div>
+      <div class="home-launchpad">
+        <label class="dropzone" id="drop" for="fileInput">
+          <span class="drop-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          </span>
+          <strong class="drop-title" id="dropTitle">Arraste um EPUB, PDF, MD ou TXT ou toque para ler</strong>
+          <span class="drop-sub" id="dropSub">Leitura confortável, anotações de estudo e estante offline no navegador.</span>
+          <span class="drop-meta-row" aria-hidden="true">
+            <span class="drop-formats"><span>EPUB</span><span>PDF</span><span>MD</span><span>TXT</span></span>
+            <span class="drop-cta">Abrir livro ou documento</span>
+          </span>
+        </label>
 
-      <div class="task-choices" role="group" aria-label="Escolha o modo inicial">
-        <button type="button" class="task-choice selected" data-task="read" aria-pressed="true">
-          <div class="task-choice-top">
+        <div class="home-tools-bar" role="group" aria-label="Modo de abertura">
+          <button type="button" class="task-choice is-primary-mode selected" data-task="read" aria-pressed="true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
-            <span class="pill-tag">PDF · EPUB · MD · TXT</span>
-          </div>
-          <strong>Ler</strong>
-          <span>Leitura confortável, foco e anotações de estudo</span>
-        </button>
+            <span>Ler e estudar</span>
+          </button>
 
-        <button type="button" class="task-choice" data-task="extract" aria-pressed="false">
-          <div class="task-choice-top">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 14l2 2 4-4"/></svg>
+          <div class="home-tools-accessories">
+            <span class="home-tools-label">Utilitários PDF</span>
+            <div class="task-choices">
+              <button type="button" class="task-choice" data-task="extract" aria-pressed="false" title="Extrair páginas ou capítulos">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 14l2 2 4-4"/></svg>
+                <span>Extrair</span>
+              </button>
+              <button type="button" class="task-choice" data-task="ranges" aria-pressed="false" title="Dividir PDF em partes">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg>
+                <span>Dividir</span>
+              </button>
+              <button type="button" class="task-choice" data-task="join" aria-pressed="false" title="Combinar vários PDFs">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/></svg>
+                <span>Juntar</span>
+              </button>
+            </div>
           </div>
-          <strong>Extrair</strong>
-          <span>Selecionar páginas ou capítulos específicos</span>
-        </button>
-
-        <button type="button" class="task-choice" data-task="ranges" aria-pressed="false">
-          <div class="task-choice-top">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg>
-          </div>
-          <strong>Dividir</strong>
-          <span>Cortar por intervalo, lotes ou marcadores</span>
-        </button>
-
-        <button type="button" class="task-choice" data-task="join" aria-pressed="false">
-          <div class="task-choice-top">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/></svg>
-          </div>
-          <strong>Juntar</strong>
-          <span>Combinar vários PDFs na ordem desejada</span>
-        </button>
+        </div>
       </div>
-
-      <label class="dropzone" id="drop" for="fileInput">
-        <span class="drop-icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-        </span>
-        <strong class="drop-title" id="dropTitle">Arraste um PDF ou toque para abrir</strong>
-        <span class="drop-sub" id="dropSub">Leitura, anotações e edição 100% locais no seu navegador.</span>
-      </label>
 
       <div class="large-warning" id="largeWarning" role="alert" aria-live="assertive" hidden>
         <div>
@@ -122,7 +159,11 @@ try {
 
       <section class="home-recent" id="homeRecentSection" aria-label="Continuar lendo" hidden>
         <div class="home-recent-head">
-          <span class="eyebrow">CONTINUAR LENDO</span>
+          <button type="button" class="recent-collapse-btn" id="homeRecentToggleBtn" aria-expanded="true" title="Ocultar recentes">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            <span class="eyebrow">CONTINUAR LENDO</span>
+            <span class="count-pill" id="homeRecentCount">0</span>
+          </button>
           <button type="button" class="link-reset-btn" id="homeOpenLibraryLink">Ver estante completa →</button>
         </div>
         <div class="home-recent-grid" id="homeRecentList"></div>
@@ -159,7 +200,21 @@ try {
         </button>
 
         <div class="mode-menu-popover" id="modeMenuPopover" role="menu" hidden>
-          <p class="mode-menu-heading">FERRAMENTA</p>
+          <p class="mode-menu-heading">ARQUIVO</p>
+          <button type="button" class="mode-menu-item" id="menuOpenFileBtn" role="menuitem">
+            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Abrir arquivo…</span>
+          </button>
+          <button type="button" class="mode-menu-item" id="menuLibraryBtn" role="menuitem">
+            <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span>Estante local</span>
+          </button>
+          <button type="button" class="mode-menu-item" id="menuHomeBtn" role="menuitem">
+            <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+            <span>Tela inicial</span>
+          </button>
+          <div class="mode-menu-divider"></div>
+          <p class="mode-menu-heading">LEITURA &amp; UTILITÁRIOS PDF</p>
           <button type="button" class="mode-menu-item is-active" data-mode="read" role="menuitem">
             <svg viewBox="0 0 24 24"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
             <span>Ler</span>
@@ -179,19 +234,6 @@ try {
             <svg viewBox="0 0 24 24"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/></svg>
             <span>Juntar PDFs</span>
             <kbd>4</kbd>
-          </button>
-          <div class="mode-menu-divider"></div>
-          <button type="button" class="mode-menu-item" id="menuOpenFileBtn" role="menuitem">
-            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Abrir arquivo…</span>
-          </button>
-          <button type="button" class="mode-menu-item" id="menuLibraryBtn" role="menuitem">
-            <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-            <span>Estante local</span>
-          </button>
-          <button type="button" class="mode-menu-item" id="menuHomeBtn" role="menuitem">
-            <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
-            <span>Tela inicial</span>
           </button>
         </div>
       </div>
@@ -258,6 +300,10 @@ try {
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         </button>
 
+        <button type="button" class="icon-btn sm" id="readBookmarkBtn" title="Favoritar página/capítulo (B)" aria-label="Favoritar página">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+        </button>
+
         <button type="button" class="icon-btn sm" id="readAnnotBtn" title="Anotar documento (A)" aria-label="Anotar documento">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
         </button>
@@ -310,12 +356,16 @@ try {
       <div class="sidebar-section sidebar-doc-nav" id="sidebarDocNav" hidden>
         <div class="sidebar-tabs" role="tablist" aria-label="Navegação no documento">
           <button type="button" class="sidebar-tab is-active" id="sidebarTabOutline" role="tab">
-            <span>Marcadores</span>
+            <span>Sumário</span>
             <span class="count-pill" id="sidebarTocCount">0</span>
           </button>
           <button type="button" class="sidebar-tab" id="sidebarTabPages" role="tab">
             <span>Páginas</span>
             <span class="count-pill" id="sidebarPagesCount">0</span>
+          </button>
+          <button type="button" class="sidebar-tab" id="sidebarTabBookmarks" role="tab">
+            <span>Favoritos</span>
+            <span class="count-pill" id="sidebarBookmarkCount">0</span>
           </button>
         </div>
 
@@ -324,6 +374,9 @@ try {
         </div>
         <div class="sidebar-tab-pane" id="sidebarPagesPane" hidden>
           <ul class="sidebar-thumb-list" id="sidebarThumbList"></ul>
+        </div>
+        <div class="sidebar-tab-pane" id="sidebarBookmarksPane" hidden>
+          <ul class="bookmark-list" id="sidebarBookmarkList"></ul>
         </div>
       </div>
 
@@ -528,6 +581,17 @@ try {
         <button type="button" class="rf-edge-nav rf-edge-next" id="rfPagedEdgeNext" aria-label="Próxima página" title="Próxima página (→)" hidden>
           <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
+        <div class="reflow-metrics-bar" id="reflowMetricsBar" aria-live="polite"></div>
+        <div class="footnote-popover" id="footnotePopover" role="dialog" aria-label="Nota de rodapé" hidden>
+          <div class="footnote-pop-head">
+            <span>Nota</span>
+            <div class="footnote-pop-actions">
+              <button type="button" class="link-reset-btn" id="footnoteJumpBtn">Ir para nota</button>
+              <button type="button" class="icon-mini-btn" id="footnoteCloseBtn" aria-label="Fechar nota">✕</button>
+            </div>
+          </div>
+          <div class="footnote-pop-body" id="footnotePopoverBody"></div>
+        </div>
       </section>
 
       <!-- Organizer View (Extract & Split) -->
@@ -587,7 +651,7 @@ try {
       <div class="inspector-body">
         <!-- Quick Document & Palette Actions (kept out of topbar) -->
         <div class="inspector-quick-bar">
-          <button type="button" class="btn btn-ghost sm" id="inspectorOpenFileBtn">Abrir PDF</button>
+          <button type="button" class="btn btn-ghost sm" id="inspectorOpenFileBtn">Abrir arquivo</button>
           <button type="button" class="btn btn-ghost sm" id="inspectorHomeBtn">Início</button>
           <button type="button" class="btn btn-ghost sm" id="inspectorCmdkBtn" title="Paleta de comandos">⌘K</button>
         </div>
@@ -1039,6 +1103,9 @@ try {
         <button type="button" class="icon-btn sm" id="focusFontIncBtn" title="Aumentar fonte" aria-label="Aumentar fonte">A+</button>
       </div>
       <button type="button" class="icon-btn sm" id="focusPaperBtn" aria-label="Alternar cor do papel" title="Cor do papel"></button>
+      <button type="button" class="icon-btn sm" id="focusBookmarkBtn" aria-label="Favoritar posição (B)" title="Favoritar (B)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+      </button>
       <button type="button" class="btn btn-ghost sm focus-icon-action" id="focusAnnotBtn" title="Anotar (A)" aria-label="Anotar">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
         <span class="hide-sm">Anotar</span>

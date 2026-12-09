@@ -1,11 +1,12 @@
 /** IndexedDB persistence for Releaf annotations & reading state (with localStorage migration & fallback). */
 
 const DB_NAME = "releaf-db";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE_ANNOTS = "annotations";
 const STORE_READING = "readingState";
 const STORE_LIB_META = "libraryMeta";
 const STORE_LIB_FILES = "libraryFiles";
+const STORE_BOOKMARKS = "bookmarks";
 
 let dbPromise = null;
 
@@ -35,6 +36,9 @@ function openDb() {
         }
         if (!db.objectStoreNames.contains(STORE_LIB_FILES)) {
           db.createObjectStore(STORE_LIB_FILES);
+        }
+        if (!db.objectStoreNames.contains(STORE_BOOKMARKS)) {
+          db.createObjectStore(STORE_BOOKMARKS);
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -140,6 +144,26 @@ export async function idbSaveReadingState(doc, state) {
   const ok = await idbSet(STORE_READING, key, state);
   if (!ok) {
     lsWriteJson(`releaf-reading::${key}`, state);
+  }
+}
+
+export async function idbLoadBookmarks(doc) {
+  const key = docKey(doc);
+  if (!key) return [];
+  const fromIdb = await idbGet(STORE_BOOKMARKS, key);
+  if (Array.isArray(fromIdb)) {
+    return fromIdb;
+  }
+  const ls = lsReadJson(`releaf-bookmarks::${key}`);
+  return Array.isArray(ls) ? ls : [];
+}
+
+export async function idbSaveBookmarks(doc, list) {
+  const key = docKey(doc);
+  if (!key) return;
+  const ok = await idbSet(STORE_BOOKMARKS, key, list);
+  if (!ok) {
+    lsWriteJson(`releaf-bookmarks::${key}`, list);
   }
 }
 

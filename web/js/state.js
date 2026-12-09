@@ -137,6 +137,7 @@ export function saveEbookPrefs(prefs) {
 export const DEFAULT_LIBRARY_PREFS = {
   autoSave: true,
   pdfMaxMb: 10, // 0 | 5 | 10 | 25 | 50 | 100
+  recentCollapsed: false,
 };
 
 const LIB_PDF_LIMITS = [0, 5, 10, 25, 50, 100];
@@ -154,6 +155,10 @@ export function loadLibraryPrefs() {
       pdfMaxMb: LIB_PDF_LIMITS.includes(Number(parsed?.pdfMaxMb))
         ? Number(parsed.pdfMaxMb)
         : DEFAULT_LIBRARY_PREFS.pdfMaxMb,
+      recentCollapsed:
+        typeof parsed?.recentCollapsed === "boolean"
+          ? parsed.recentCollapsed
+          : DEFAULT_LIBRARY_PREFS.recentCollapsed,
     };
   } catch {
     return { ...DEFAULT_LIBRARY_PREFS };
@@ -312,6 +317,7 @@ export const S = {
   annotFilter: "all", // "all" | "highlight" | "note" | "ink" | "shape" | "glyph" | "page"
   annotPrefs: loadAnnotPrefs(),
   annotations: [],
+  bookmarks: [],
 
   orgView: readPref("releaf-org-view", VALID_VIEWS, "grid", "folio-org-view"),
   thumbWidth: 156,

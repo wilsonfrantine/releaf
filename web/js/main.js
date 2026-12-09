@@ -21,9 +21,9 @@ import {
   segments,
   selectedPages,
 } from "./state.js";
-import { idbLoadReadingState, idbSaveReadingState } from "./storage.js";
+import { idbLoadBookmarks, idbLoadReadingState, idbSaveBookmarks, idbSaveReadingState } from "./storage.js";
 import { initTooltips } from "./tooltip.js";
-import { $, clamp, debounce, downloadBytes, el, fmtSize, hideToast, toast } from "./utils.js";
+import { $, clamp, debounce, downloadBytes, el, fmtSize, hideToast, toast, uid } from "./utils.js";
 
 const CUTTING = (m) => m === "ranges" || m === "chapters";
 const THEME_ORDER = ["auto", "dark", "light", "sepia"];
@@ -125,9 +125,9 @@ function getCurrentDocProgress() {
   const total = Math.max(1, S.doc.pageCount || 1);
   if (S.doc.isReflow) {
     const ch = S.chapterIndex + 1;
-    const pct = total > 1 ? ((ch - 1) / (total - 1)) * 100 : 100;
+    const metrics = reflowReader.getReadingMetrics();
     return {
-      progressPct: Math.round(pct),
+      progressPct: metrics.bookPct,
       progressLabel: reflowReader.getPageStatusLabel() || `Cap. ${ch}/${total}`,
       annotCount: S.annotations.length,
     };
@@ -215,9 +215,11 @@ function buildCommandList() {
     { group: "Navegação", label: isReflow ? "Buscar texto no livro…" : "Buscar texto no PDF…", shortcut: "⌘F", requiresDoc: true, run: () => { setMode("read"); search.open(); } },
     { group: "Navegação", label: "Abrir arquivo (PDF, EPUB, MD, TXT)...", shortcut: "O", keywords: "open file", run: () => openFilePicker("default") },
     { group: "Navegação", label: "Abrir estante local (Continuar lendo)", keywords: "library estante livros", run: () => library.openModal() },
+    ...(S.doc ? [{ group: "Navegação", label: "Favoritar página/capítulo atual", shortcut: "B", requiresDoc: true, run: () => toggleBookmarkCurrent() }] : []),
     ...(S.doc ? [{ group: "Navegação", label: "Alternar salvamento offline deste documento", keywords: "offline estante fixar", run: () => library.togglePinCurrentDoc() }] : []),
     { group: "Navegação", label: "Ir para tela inicial", keywords: "home inicio", run: () => showHome() },
-    { group: "Navegação", label: "Sidebar: Marcadores", requiresDoc: true, run: () => { setSidebarOpen(true); setSidebarTab("outline"); } },
+    { group: "Navegação", label: "Sidebar: Sumário / Marcadores", requiresDoc: true, run: () => { setSidebarOpen(true); setSidebarTab("outline"); } },
+    { group: "Navegação", label: "Sidebar: Favoritos", requiresDoc: true, run: () => { setSidebarOpen(true); setSidebarTab("bookmarks"); } },
     ...(!isReflow ? [{ group: "Navegação", label: "Sidebar: Miniaturas das páginas", requiresDoc: true, run: () => { setSidebarOpen(true); setSidebarTab("pages"); } }] : []),
     { group: "Modo", label: "Ler documento", shortcut: "1", requiresDoc: true, run: () => setMode("read") },
     ...(!isReflow
@@ -355,11 +357,10 @@ function syncPaperSelectors(paper) {
 }
 
 function syncReaderStatus(page, total) {
-  const pct = total > 1 ? ((page - 1) / (total - 1)) * 100 : 100;
-  const bar = $("readProgressBar");
-  if (bar) bar.style.width = `${clamp(pct, 0, 100)}%`;
-
   if (S.doc?.isReflow) {
+    const metrics = reflowReader.getReadingMetrics();
+    const bar = $("readProgressBar");
+    if (bar) bar.style.width = `${clamp(metrics.bookPct, 0, 100)}%`;
     const chLabel = $("ebookChapterLabel");
     if (chLabel) chLabel.textContent = reflowReader.getPageStatusLabel();
     if ($("rfTopPrevBtn")) $("rfTopPrevBtn").disabled = S.chapterIndex <= 0 && (S.ebookPrefs.layout !== "paged" || reflowReader.pagedIndex <= 0);
@@ -378,6 +379,7 @@ function syncReaderStatus(page, total) {
     }
 
     highlightActiveOutline(page);
+    syncBookmarkButtons();
     if (S.doc && S.mode === "read") {
       library.updateDocumentProgress(S.doc, getCurrentDocProgress());
     }
@@ -386,6 +388,10 @@ function syncReaderStatus(page, total) {
     }
     return;
   }
+
+  const pct = total > 1 ? ((page - 1) / (total - 1)) * 100 : 100;
+  const bar = $("readProgressBar");
+  if (bar) bar.style.width = `${clamp(pct, 0, 100)}%`;
 
   const input = $("readPageInput");
   if (input && document.activeElement !== input) {
@@ -405,6 +411,7 @@ function syncReaderStatus(page, total) {
 
   highlightActiveOutline(page);
   highlightActiveSidebarThumb(page);
+  syncBookmarkButtons();
   if (S.doc && S.mode === "read") {
     saveReadingPage(S.doc, page);
     library.updateDocumentProgress(S.doc, getCurrentDocProgress());
@@ -464,14 +471,137 @@ function jumpToOutlineEntry(entry, idx = -1) {
 }
 
 function setSidebarTab(tab) {
-  S.sidebarTab = tab === "pages" ? "pages" : "outline";
+  const valid = tab === "pages" || tab === "bookmarks" ? tab : "outline";
+  S.sidebarTab = valid;
   $("sidebarTabOutline")?.classList.toggle("is-active", S.sidebarTab === "outline");
   $("sidebarTabPages")?.classList.toggle("is-active", S.sidebarTab === "pages");
-  $("sidebarOutlinePane").hidden = S.sidebarTab !== "outline";
-  $("sidebarPagesPane").hidden = S.sidebarTab !== "pages";
+  $("sidebarTabBookmarks")?.classList.toggle("is-active", S.sidebarTab === "bookmarks");
+  if ($("sidebarOutlinePane")) $("sidebarOutlinePane").hidden = S.sidebarTab !== "outline";
+  if ($("sidebarPagesPane")) $("sidebarPagesPane").hidden = S.sidebarTab !== "pages";
+  if ($("sidebarBookmarksPane")) $("sidebarBookmarksPane").hidden = S.sidebarTab !== "bookmarks";
   if (S.sidebarTab === "pages") {
     highlightActiveSidebarThumb(S.readPage);
   }
+}
+
+function findCurrentBookmarkIndex() {
+  if (!S.doc) return -1;
+  if (S.doc.isReflow) {
+    const chIdx = S.chapterIndex;
+    const isPaged = S.ebookPrefs.layout === "paged";
+    const st = reflowReader.getProgressState();
+    return S.bookmarks.findIndex((bm) => {
+      if (bm.chapterIndex !== chIdx) return false;
+      if (isPaged && typeof bm.pagedIndex === "number") {
+        return bm.pagedIndex === reflowReader.pagedIndex;
+      }
+      return Math.abs((bm.scrollRatio || 0) - (st.scrollRatio || 0)) < 0.06;
+    });
+  }
+  return S.bookmarks.findIndex((bm) => !bm.isReflow && bm.page === S.readPage);
+}
+
+function syncBookmarkButtons() {
+  const active = findCurrentBookmarkIndex() !== -1;
+  for (const id of ["readBookmarkBtn", "focusBookmarkBtn"]) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+    btn.dataset.tip = active ? "Remover favorito (B)" : "Favoritar posição (B)";
+    btn.removeAttribute("title");
+  }
+}
+
+function paintSidebarBookmarks() {
+  const list = $("sidebarBookmarkList");
+  const countEl = $("sidebarBookmarkCount");
+  if (countEl) countEl.textContent = String(S.bookmarks.length);
+  if (!list) return;
+  list.replaceChildren();
+  if (!S.doc || !S.bookmarks.length) {
+    list.appendChild(
+      el("li", "outline-empty", "Nenhum favorito ainda. Clique no ícone de marcador ou pressione B."),
+    );
+    return;
+  }
+
+  for (const bm of S.bookmarks) {
+    const li = el("li", "bookmark-item");
+    const goBtn = el("button", "bookmark-jump");
+    goBtn.type = "button";
+    const pos = bm.label || (bm.isReflow ? `Capítulo ${(bm.chapterIndex ?? 0) + 1}` : `Página ${bm.page}`);
+    goBtn.append(
+      el("span", "bookmark-title", bm.title || pos),
+      el("span", "bookmark-pos", pos),
+    );
+    goBtn.onclick = () => {
+      if (!S.doc) return;
+      if (S.mode !== "read") setMode("read");
+      if (S.doc.isReflow) {
+        reflowReader.goToChapter(bm.chapterIndex ?? 0, "", { scrollRatio: bm.scrollRatio || 0 });
+      } else {
+        reader.goToPage(bm.page || 1);
+      }
+      if (isMobileViewport() || S.focusMode) setSidebarOpen(false);
+    };
+
+    const delBtn = el("button", "icon-mini-btn", "✕");
+    delBtn.type = "button";
+    delBtn.ariaLabel = "Remover favorito";
+    delBtn.onclick = async () => {
+      S.bookmarks = S.bookmarks.filter((x) => x.id !== bm.id);
+      await idbSaveBookmarks(S.doc, S.bookmarks);
+      paintSidebarBookmarks();
+      syncBookmarkButtons();
+    };
+    li.append(goBtn, delBtn);
+    list.appendChild(li);
+  }
+}
+
+async function toggleBookmarkCurrent() {
+  if (!S.doc) return;
+  const idx = findCurrentBookmarkIndex();
+  if (idx !== -1) {
+    S.bookmarks.splice(idx, 1);
+    await idbSaveBookmarks(S.doc, S.bookmarks);
+    paintSidebarBookmarks();
+    syncBookmarkButtons();
+    toast("Favorito removido.", 1600);
+    return;
+  }
+
+  const entry = S.doc.isReflow
+    ? (() => {
+        const ch = S.doc.chapters[S.chapterIndex];
+        const st = reflowReader.getProgressState();
+        return {
+          id: uid(),
+          isReflow: true,
+          chapterIndex: S.chapterIndex,
+          page: S.chapterIndex + 1,
+          pagedIndex: S.ebookPrefs.layout === "paged" ? reflowReader.pagedIndex : undefined,
+          scrollRatio: st.scrollRatio || 0,
+          title: ch?.title || `Capítulo ${S.chapterIndex + 1}`,
+          label: reflowReader.getPageStatusLabel() || `Cap. ${S.chapterIndex + 1}`,
+          createdAt: Date.now(),
+        };
+      })()
+    : {
+        id: uid(),
+        isReflow: false,
+        page: S.readPage,
+        title: `Página ${S.readPage}`,
+        label: `Pág. ${S.readPage} / ${S.doc.pageCount}`,
+        createdAt: Date.now(),
+      };
+
+  S.bookmarks.unshift(entry);
+  await idbSaveBookmarks(S.doc, S.bookmarks);
+  paintSidebarBookmarks();
+  syncBookmarkButtons();
+  toast("Posição favoritada ✓", 1800);
 }
 
 function setReadInspectorTab(tab) {
@@ -995,13 +1125,27 @@ function syncHomeCards() {
     btn.classList.toggle("selected", active);
     btn.setAttribute("aria-pressed", String(active));
   });
-  const isJoin = S.mode === "join";
-  $("dropTitle").textContent = isJoin
-    ? "Arraste PDFs ou toque para selecionar vários"
-    : "Arraste um PDF, EPUB, MD ou TXT ou toque para abrir";
-  $("dropSub").textContent = isJoin
-    ? "Combine múltiplos documentos PDF localmente, sem envio a servidores."
-    : "Leitura, anotações e edição 100% locais no seu navegador.";
+  const copyMap = {
+    read: {
+      title: "Arraste um EPUB, PDF, MD ou TXT ou toque para ler",
+      sub: "Leitura confortável, anotações de estudo e estante offline no navegador.",
+    },
+    extract: {
+      title: "Selecione um PDF para extrair páginas ou capítulos",
+      sub: "Escolha páginas específicas e salve um novo PDF localmente.",
+    },
+    ranges: {
+      title: "Selecione um PDF para dividir em partes",
+      sub: "Separe por intervalos, lotes ou marcadores sem sair do navegador.",
+    },
+    join: {
+      title: "Arraste PDFs ou toque para combinar vários arquivos",
+      sub: "Ordene e una múltiplos documentos PDF localmente.",
+    },
+  };
+  const copy = copyMap[tabMode] || copyMap.read;
+  $("dropTitle").textContent = copy.title;
+  $("dropSub").textContent = copy.sub;
 }
 
 function syncActionStates() {
@@ -1148,15 +1292,18 @@ async function openPrimaryFile(file) {
       S.showingResults = false;
 
       await annotations.loadForDoc(adapter);
+      S.bookmarks = await idbLoadBookmarks(adapter);
       search.clearForDoc();
       lastHasMarginComments = S.annotations.some((a) => a.type === "note" || !!a.comment);
       const savedReading = await idbLoadReadingState(adapter);
 
       paintSidebarOutline();
+      paintSidebarBookmarks();
       setSidebarTab("outline");
       syncDocumentKindUI();
       setMode("read");
       reflowReader.open(adapter, savedReading);
+      syncBookmarkButtons();
       await library.recordOpenedDocument(adapter, getCurrentDocProgress());
 
       if (isMobileViewport() && S.annotPrefs.mobileAutoFocus) {
@@ -1182,6 +1329,7 @@ async function openPrimaryFile(file) {
     S.showingResults = false;
 
     await annotations.loadForDoc(adapter);
+    S.bookmarks = await idbLoadBookmarks(adapter);
     search.clearForDoc();
     lastHasMarginComments = S.annotations.some((a) => a.type === "note" || !!a.comment);
     const savedReading = await idbLoadReadingState(adapter);
@@ -1190,6 +1338,7 @@ async function openPrimaryFile(file) {
     S.readPage = resumePage;
 
     paintSidebarOutline();
+    paintSidebarBookmarks();
     buildSidebarThumbs();
     setSidebarTab(adapter.outline.length ? "outline" : "pages");
     syncDocumentKindUI();
@@ -1199,6 +1348,7 @@ async function openPrimaryFile(file) {
 
     const targetMode = S.mode === "join" ? "read" : S.mode;
     setMode(targetMode);
+    syncBookmarkButtons();
     if (isMobileViewport() && S.annotPrefs.mobileAutoFocus && targetMode === "read") {
       setFocusMode(true);
     }
@@ -1484,6 +1634,9 @@ function bindEvents() {
   // Sidebar & Read Inspector Tabs
   $("sidebarTabOutline").onclick = () => setSidebarTab("outline");
   $("sidebarTabPages").onclick = () => setSidebarTab("pages");
+  if ($("sidebarTabBookmarks")) $("sidebarTabBookmarks").onclick = () => setSidebarTab("bookmarks");
+  if ($("readBookmarkBtn")) $("readBookmarkBtn").onclick = () => toggleBookmarkCurrent();
+  if ($("focusBookmarkBtn")) $("focusBookmarkBtn").onclick = () => toggleBookmarkCurrent();
   $("readInsTabSettings").onclick = () => setReadInspectorTab("settings");
   $("readInsTabAnnots").onclick = () => setReadInspectorTab("annotations");
 
@@ -1636,6 +1789,10 @@ function bindEvents() {
         library.closeModal();
         return;
       }
+      if (reflowReader.footnotePopover && !reflowReader.footnotePopover.hidden) {
+        reflowReader.closeFootnotePopover();
+        return;
+      }
       if (palette.isOpen) {
         palette.close();
         return;
@@ -1714,6 +1871,9 @@ function bindEvents() {
     } else if (key === "a" && !e.metaKey && !e.ctrlKey && S.doc) {
       e.preventDefault();
       toggleAnnotDock();
+    } else if (key === "b" && !e.metaKey && !e.ctrlKey && S.doc) {
+      e.preventDefault();
+      toggleBookmarkCurrent();
     } else if (key === "m" && !e.metaKey && !e.ctrlKey && S.doc) {
       e.preventDefault();
       ensureReadAnnotTool("pan");

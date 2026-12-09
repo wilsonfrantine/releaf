@@ -83,6 +83,11 @@ export class LibraryController {
   #bindEvents() {
     $("homeLibraryBtn")?.addEventListener("click", () => this.openModal());
     $("homeOpenLibraryLink")?.addEventListener("click", () => this.openModal());
+    $("homeRecentToggleBtn")?.addEventListener("click", () => {
+      S.libraryPrefs.recentCollapsed = !S.libraryPrefs.recentCollapsed;
+      saveLibraryPrefs(S.libraryPrefs);
+      this.renderHomeRecent();
+    });
     $("menuLibraryBtn")?.addEventListener("click", () => {
       this.onStateChanged?.();
       this.openModal();
@@ -397,9 +402,22 @@ export class LibraryController {
       return;
     }
 
+    const countEl = $("homeRecentCount");
+    const toggleBtn = $("homeRecentToggleBtn");
+    const collapsed = Boolean(S.libraryPrefs.recentCollapsed);
+    if (countEl) countEl.textContent = String(items.length);
+    sec.classList.toggle("is-collapsed", collapsed);
+    list.hidden = collapsed;
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-expanded", String(!collapsed));
+      toggleBtn.dataset.tip = collapsed ? "Mostrar recentes" : "Ocultar recentes";
+      toggleBtn.removeAttribute("title");
+    }
+
     sec.hidden = false;
+    if (collapsed) return;
     for (const item of items.slice(0, 4)) {
-      const card = el("button", "recent-card");
+      const card = el("button", `recent-card${item.hasFile ? " is-offline" : ""}`);
       card.type = "button";
       card.title = `${item.title} (${fmtSize(item.size)} · ${item.hasFile ? "Offline" : "Apenas metadados"})`;
 
@@ -407,14 +425,20 @@ export class LibraryController {
       const info = el("div", "recent-info");
       info.appendChild(el("strong", "recent-title", item.title || item.name));
 
+      const metaRow = el("div", "recent-meta-row");
       const subText = item.progressLabel
-        ? `${item.progressLabel}${item.hasFile ? "" : " · local"}`
+        ? `${item.progressLabel}${item.hasFile ? "" : " · disco"}`
         : fmtSize(item.size);
-      info.appendChild(el("span", "recent-meta", subText));
+      const pctVal = clamp(item.progressPct || 0, 0, 100);
+      metaRow.append(
+        el("span", "recent-meta", subText),
+        el("span", "recent-pct", `${pctVal}%`),
+      );
+      info.appendChild(metaRow);
 
       const bar = el("div", "recent-progress");
       const fill = el("span");
-      fill.style.width = `${clamp(item.progressPct || 0, 0, 100)}%`;
+      fill.style.width = `${pctVal}%`;
       bar.appendChild(fill);
       info.appendChild(bar);
 

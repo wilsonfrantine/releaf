@@ -608,6 +608,10 @@ export class EbookDocumentAdapter {
         node.remove();
         continue;
       }
+      const semanticNote = `${node.getAttribute("epub:type") || ""} ${node.getAttribute("role") || ""}`.trim();
+      if (/footnote|endnote|rearnote|noteref/i.test(semanticNote)) {
+        node.setAttribute("data-rf-epub-type", semanticNote);
+      }
       // Strip event handlers & inline style to enforce Releaf typography
       for (const attr of [...node.attributes]) {
         const name = attr.name.toLowerCase();
@@ -663,9 +667,15 @@ export class EbookDocumentAdapter {
         a.setAttribute("rel", "noopener noreferrer");
         continue;
       }
+      const isNoteRef =
+        /noteref/i.test(a.getAttribute("data-rf-epub-type") || "") ||
+        /footnote|endnote|noteref|fnref/i.test(a.getAttribute("class") || "") ||
+        (a.parentElement?.tagName?.toLowerCase() === "sup" && a.textContent.trim().length <= 10);
+
       if (href.startsWith("#")) {
         a.setAttribute("data-rf-chapter", String(chapterIndex));
         a.setAttribute("data-rf-anchor", href.slice(1));
+        if (isNoteRef) a.setAttribute("data-rf-noteref", "1");
         continue;
       }
       const { path, anchorId } = resolveZipPath(chapterPath, href);
@@ -674,6 +684,7 @@ export class EbookDocumentAdapter {
       if (typeof targetChapter === "number") {
         a.setAttribute("data-rf-chapter", String(targetChapter));
         if (anchorId) a.setAttribute("data-rf-anchor", anchorId);
+        if (anchorId && isNoteRef) a.setAttribute("data-rf-noteref", "1");
         a.setAttribute("href", `#rf-ch-${targetChapter}${anchorId ? `-${anchorId}` : ""}`);
       } else {
         a.removeAttribute("href");
@@ -839,6 +850,13 @@ export class EbookDocumentAdapter {
   }
 
   #buildDocObject({ meta, file, title, author, coverUrl = null, chapters, outline, dispose }) {
+    let totalWords = 0;
+    for (const ch of chapters) {
+      const wc = ch.text ? (ch.text.trim().match(/\S+/g) || []).length : 0;
+      ch.wordCount = wc;
+      ch.wordStart = totalWords;
+      totalWords += wc;
+    }
     return {
       isReflow: true,
       kind: meta.kind,
@@ -850,6 +868,7 @@ export class EbookDocumentAdapter {
       coverUrl,
       size: file.size,
       pageCount: chapters.length,
+      totalWords,
       chapters,
       outline,
       getPageText(pageNo) {

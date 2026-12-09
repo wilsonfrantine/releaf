@@ -5,13 +5,13 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
 ## Recursos
 
 - **Estante Local ("Continuar lendo")**:
-  - Tela inicial com livros recentes, capa automática (da 1ª página do PDF ou capa do EPUB) e barra de progresso.
+  - Tela inicial colapsável com persistência (modo privado para ocultar/exibir recentes), capa automática (da 1ª página do PDF ou capa do EPUB) e barra de progresso.
   - Salvamento automático offline no **IndexedDB** para ebooks (`EPUB`, `MD`, `TXT`) e PDFs até **10 MB** (limite configurável: Manual, `5`, `10`, `25`, `50` ou `100 MB`), além de opção manual *"Guardar na estante offline"* para PDFs maiores e botão de limpeza com preservação das anotações.
 - **Leitor de Ebooks & Texto Refluxível (`EPUB`, `MD`, `TXT`)**:
   - Leitura nativa em DOM integrado com suporte a **EPUB** (descompactado localmente via **JSZip**, com imagens em Blob URLs, sumário EPUB3 `nav`/EPUB2 `toc.ncx` e links internos entre capítulos), **Markdown (`.md`/`.markdown`)** e **Texto Puro (`.txt`)**.
-  - Tipografia editorial limpa com seleção de fonte (**Literata**, **Inter**, **Atkinson Hyperlegible**, **IBM Plex Mono**), tamanho (`14–28px`), entrelinha (`1.3–2.2`), largura de coluna, alinhamento e temas **Original**, **Sépia** e **Noturno**.
-  - Dois modos de leitura: **Rolagem vertical por capítulo** e **Paginação horizontal em colunas**.
-  - **Destaques, comentários e busca (`⌘F`)**: ancorados por offsets de texto no capítulo, com persistência no **IndexedDB**, notas na margem em telas largas (`>= 1280px`), agulhas táteis de seleção no mobile e exportação em **Markdown (`.md`)**.
+  - Tipografia editorial limpa com seleção de fonte (**Literata**, **Inter**, **Atkinson Hyperlegible**, **IBM Plex Mono**), tamanho (`14–28px`, inclusive no Modo Foco), entrelinha (`1.3–2.2`), largura de coluna, alinhamento e temas **Original**, **Sépia** e **Noturno**.
+  - Dois modos de leitura: **Rolagem vertical por capítulo** (com quebras virtuais de página configuráveis) e **Paginação horizontal em colunas** com folha de abertura centralizada, clique nas laterais, swipe no toque e scroll do mouse virando páginas.
+  - **Fluidez de estudo**: barra de progresso global (`% do livro`) + tempo estimado restante no capítulo, notas de rodapé em popover flutuante, aba dedicada de **Favoritos (`B`)** persistidos no IndexedDB, destaques/comentários ancorados por offsets, notas na margem (`>= 1280px`), agulhas táteis no mobile, busca (`⌘F`) e exportação em **Markdown (`.md`)**.
 - **Leitor de PDF adaptativo (`Ler`)**:
   - Layouts **Contínuo**, **Páginas conectadas (sem margens)**, **Página única** e **2 Páginas lado a lado** (ícones monocromáticos; recolhe para coluna única em telas estreitas), com corte vertical configurável de margens superior/inferior.
   - **Busca de texto (`⌘F` / `Ctrl+F`)**: pesquisa progressiva sem diferenciação de acentos em todo o PDF, com contagem e destaque direto na página.
