@@ -17,9 +17,9 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
   - **Busca de texto (`⌘F` / `Ctrl+F`)**: pesquisa progressiva sem diferenciação de acentos em todo o PDF, com contagem e destaque direto na página.
   - Controles de paginação em **overlay flutuante** (`Automático`, `Sempre visível` ou `Oculto`), ajuste rápido por **Largura** ou **Página inteira**, zoom até **400%** (incluindo `Ctrl + Scroll` e pinça no toque) com adaptação por página para PDFs de tamanhos mistos e troca rápida de cor do papel (**Original**, **Sépia**, **Noturno**).
   - **Retomada automática**: lembra a última página lida de cada PDF no **IndexedDB**.
-  - Barra lateral de navegação inicia recolhida com alça discreta próxima ao topo na borda esquerda, dedicada a **Sumário**, **Páginas** (miniaturas com contador de anotações) e **Favoritos**.
+  - Barra lateral de navegação inicia recolhida (em desktop fora do Modo Foco, acionada por uma alça singela próxima ao topo; no smartphone e no Modo Foco, direto pela pill inferior), dedicada a **Sumário**, **Páginas** (miniaturas com contador de anotações) e **Favoritos**.
   - Em telas largas (`>= 1280px`), comentários aparecem também na margem lateral da página.
-  - Em smartphones (`<= 768px`), controles proporcionais recolhíveis na barra inferior (com alça discreta na borda para reabrir) e entrada explícita no **Modo Foco** (com alças discretas nas bordas superior, esquerda e inferior para revelar controles).
+  - Em smartphones (`<= 768px`) e no **Modo Foco**, os controles se concentram em uma **pill única inferior** recolhível (com alça singela na borda para reabrir) organizada em submenus de 1–2 cliques (**Visualização** para layout/zoom/fonte/aparência e **Mais** para busca/favoritos/opções).
   - Opções organizadas em seções recolhíveis (*Visualização*, *Navegação & Foco*, *Caneta & Cores*, *Reconhecimento experimental* e *Atalhos*).
 - **Anotações e Comentários de estudo**:
   - Seleção direta de texto com **cópia rápida**, marca-texto e `+ Comentar`, além de botão na barra para ligar/desligar o menu automático de seleção durante a leitura.

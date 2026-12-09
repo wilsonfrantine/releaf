@@ -1267,8 +1267,7 @@ export class AnnotationsController {
     });
 
     $("readAnnotBtn")?.classList.toggle("is-active", S.annotBarOpen);
-    $("focusAnnotBtn")?.classList.toggle("is-active", S.annotBarOpen);
-    $("mobileAnnotBtn")?.classList.toggle("is-active", S.annotBarOpen);
+    $("pillAnnotBtn")?.classList.toggle("is-active", S.annotBarOpen);
   }
 
   undoLast() {
@@ -1541,9 +1540,12 @@ export class AnnotationsController {
     const pop = $("selectionPopover");
     const stage = $("stage");
     if (!pop || !stage) return;
-    if ($("focusTopPeek")) $("focusTopPeek").hidden = true;
-    $("viewWorkspace")?.classList.remove("is-top-peek-open");
-    $("focusTopHandle")?.setAttribute("aria-expanded", "false");
+    if ($("pillViewPopover")) $("pillViewPopover").hidden = true;
+    if ($("pillMorePopover")) $("pillMorePopover").hidden = true;
+    $("pillViewBtn")?.classList.remove("is-active");
+    $("pillViewBtn")?.setAttribute("aria-expanded", "false");
+    $("pillMoreBtn")?.classList.remove("is-active");
+    $("pillMoreBtn")?.setAttribute("aria-expanded", "false");
     pop.hidden = false;
 
     const isMobile = window.matchMedia("(max-width: 768px)").matches;
@@ -1748,9 +1750,9 @@ export class AnnotationsController {
   syncCounters() {
     const count = S.annotations.length;
     if ($("annotCountBadge")) $("annotCountBadge").textContent = String(count);
-    if ($("focusAnnotCount")) {
-      $("focusAnnotCount").textContent = String(count);
-      $("focusAnnotCount").hidden = count === 0;
+    if ($("pillAnnotCount")) {
+      $("pillAnnotCount").textContent = String(count);
+      $("pillAnnotCount").hidden = count === 0;
     }
     if ($("annotDockCount")) $("annotDockCount").textContent = String(count);
     if ($("annotUndoBtn")) $("annotUndoBtn").disabled = count === 0;

@@ -307,7 +307,7 @@ function toggleAnnotDock() {
   if (!S.doc) return;
   if (S.mode !== "read") setMode("read");
   if (!S.annotBarOpen) {
-    setFocusTopPeek(false);
+    setPillPopover(null);
   }
   annotations.setDockOpen(!S.annotBarOpen);
 }
@@ -329,7 +329,7 @@ function syncTheme(theme) {
   applyTheme(theme);
   const icon = THEME_ICONS[S.theme] || THEME_ICONS.auto;
   const label = THEME_LABELS[S.theme] || "Tema";
-  for (const id of ["themeCycleBtn", "homeThemeBtn", "peekThemeBtn"]) {
+  for (const id of ["themeCycleBtn", "homeThemeBtn", "pillThemeBtn"]) {
     const btn = $(id);
     if (btn) {
       btn.innerHTML = icon;
@@ -360,7 +360,7 @@ function setPaper(paper) {
 function syncPaperSelectors(paper) {
   const icon = PAPER_ICONS[paper] || PAPER_ICONS.original;
   const label = PAPER_LABELS[paper] || "Cor do papel";
-  for (const id of ["paperCycleBtn", "mobilePaperBtn", "focusPaperBtn", "peekPaperBtn"]) {
+  for (const id of ["paperCycleBtn"]) {
     const btn = $(id);
     if (btn) {
       btn.innerHTML = icon;
@@ -389,13 +389,8 @@ function syncReaderStatus(page, total) {
     }
 
     const statusStr = reflowReader.getPageStatusLabel();
-    const mobileLabel = $("mobilePageIndicator");
-    if (mobileLabel) mobileLabel.textContent = statusStr;
-
-    const focusLabel = $("focusStatusText");
-    if (focusLabel && S.mode === "read") {
-      focusLabel.textContent = statusStr;
-    }
+    const pillLabel = $("pillStatusText");
+    if (pillLabel && S.mode === "read") pillLabel.textContent = statusStr;
 
     highlightActiveOutline(page);
     bookmarks.syncButtons();
@@ -420,12 +415,9 @@ function syncReaderStatus(page, total) {
   const totalLabel = $("readPageTotal");
   if (totalLabel) totalLabel.textContent = `/ ${total}`;
 
-  const mobileLabel = $("mobilePageIndicator");
-  if (mobileLabel) mobileLabel.textContent = `Pág. ${page} de ${total}`;
-
-  const focusLabel = $("focusStatusText");
-  if (focusLabel && S.mode === "read") {
-    focusLabel.textContent = `${page} / ${total}`;
+  const pillLabel = $("pillStatusText");
+  if (pillLabel && S.mode === "read") {
+    pillLabel.textContent = `${page} / ${total}`;
   }
 
   highlightActiveOutline(page);
@@ -668,12 +660,19 @@ function highlightActiveSidebarThumb(currentPage) {
 
 function setSidebarOpen(open) {
   S.sidebarOpen = open;
+  if (open) setPillPopover(null);
   const ws = $("viewWorkspace");
   if (ws) ws.classList.toggle("sidebar-closed", !open);
   const handle = $("sidebarEdgeHandle");
   if (handle) {
     handle.setAttribute("aria-expanded", String(open));
     handle.setAttribute("aria-label", open ? "Fechar navegação lateral" : "Abrir navegação lateral");
+  }
+  for (const id of ["pillSidebarBtn", "pillToolSidebarBtn"]) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.classList.toggle("is-active", open);
+    btn.setAttribute("aria-expanded", String(open));
   }
   const backdrop = $("sidebarBackdrop");
   if (backdrop) backdrop.hidden = !(open && (!isDesktopWide() || S.focusMode));
@@ -684,6 +683,7 @@ function setSidebarOpen(open) {
 
 function setInspectorOpen(open) {
   S.inspectorOpen = open;
+  if (open) setPillPopover(null);
   const ws = $("viewWorkspace");
   if (ws) ws.classList.toggle("inspector-closed", !open);
   $("inspectorToggle")?.setAttribute("aria-expanded", String(open));
@@ -691,23 +691,33 @@ function setInspectorOpen(open) {
   if (backdrop) backdrop.hidden = !(open && (!isDesktopWide() || S.focusMode));
 }
 
-function setFocusTopPeek(open) {
-  const peek = $("focusTopPeek");
-  const handle = $("focusTopHandle");
-  const ws = $("viewWorkspace");
-  if (!peek) return;
-  const show = Boolean(open && S.focusMode);
-  peek.hidden = !show;
-  if (ws) ws.classList.toggle("is-top-peek-open", show);
-  if (handle) {
-    handle.setAttribute("aria-expanded", String(show));
-    handle.setAttribute("aria-label", show ? "Ocultar barra superior" : "Mostrar barra superior");
+function setPillPopover(which) {
+  const showView = which === "view";
+  const showMore = which === "more";
+  if (showView || showMore) {
+    if (S.annotBarOpen) annotations.setDockOpen(false);
+    setModeMenuOpen(false);
+  }
+  const viewPop = $("pillViewPopover");
+  const morePop = $("pillMorePopover");
+  if (viewPop) viewPop.hidden = !showView;
+  if (morePop) morePop.hidden = !showMore;
+  const viewBtn = $("pillViewBtn");
+  if (viewBtn) {
+    viewBtn.classList.toggle("is-active", showView);
+    viewBtn.setAttribute("aria-expanded", String(showView));
+  }
+  const moreBtn = $("pillMoreBtn");
+  if (moreBtn) {
+    moreBtn.classList.toggle("is-active", showMore);
+    moreBtn.setAttribute("aria-expanded", String(showMore));
   }
 }
 
 function setBottomPillHidden(hidden) {
   const ws = $("viewWorkspace");
   const isHidden = Boolean(hidden);
+  if (isHidden) setPillPopover(null);
   if (ws) ws.classList.toggle("is-pill-hidden", isHidden);
   $("bottomPillHandle")?.setAttribute("aria-expanded", String(!isHidden));
 }
@@ -718,45 +728,62 @@ function setFocusMode(active) {
   if (ws) {
     ws.classList.toggle("is-focus", active);
   }
+  setPillPopover(null);
   setBottomPillHidden(false);
   $("focusToggle")?.setAttribute("aria-pressed", String(active));
   $("focusToggle")?.classList.toggle("is-active", active);
   if (active) {
     setSidebarOpen(false);
     setInspectorOpen(false);
-    setFocusTopPeek(false);
     setModeMenuOpen(false);
-  } else {
-    setFocusTopPeek(false);
   }
-  syncFocusPill();
   syncActionStates();
 }
 
-function syncFocusPill() {
-  const prevBtn = $("focusPrevBtn");
-  const nextBtn = $("focusNextBtn");
-  const annotBtn = $("focusAnnotBtn");
-  const paperBtn = $("focusPaperBtn");
-  const status = $("focusStatusText");
-  if (!status || !prevBtn || !nextBtn) return;
+function syncBottomPill() {
+  const pill = $("bottomPill");
+  if (!pill) return;
 
-  const isRead = S.mode === "read" && !!S.doc;
-  const isReflowRead = isRead && Boolean(S.doc?.isReflow);
-  prevBtn.hidden = !isRead;
-  nextBtn.hidden = !isRead;
-  if ($("focusFontControls")) $("focusFontControls").hidden = !isReflowRead;
-  if (annotBtn) annotBtn.hidden = !isRead;
-  if (paperBtn) paperBtn.hidden = !isRead;
+  const hasDoc = Boolean(S.doc);
+  const show = !S.showingHome && !S.showingResults && !library.isOpen && (hasDoc || S.mode === "join");
+  pill.hidden = !show;
+  if (!show) {
+    setPillPopover(null);
+    return;
+  }
+
+  const isRead = S.mode === "read" && hasDoc;
+  if ($("pillReadControls")) $("pillReadControls").hidden = !isRead;
+  if ($("pillToolControls")) $("pillToolControls").hidden = isRead;
+  if ($("pillToolSidebarBtn")) $("pillToolSidebarBtn").hidden = !hasDoc;
 
   if (isRead) {
-    status.textContent = S.doc.isReflow ? reflowReader.getPageStatusLabel() : `${S.readPage} / ${S.doc.pageCount}`;
-  } else if (S.mode === "extract") {
-    status.textContent = `${S.pages.size} sel.`;
+    const status = $("pillStatusText");
+    if (status) {
+      status.textContent = S.doc.isReflow ? reflowReader.getPageStatusLabel() : `${S.readPage} / ${S.doc.pageCount}`;
+    }
+    return;
+  }
+
+  setPillPopover(null);
+  const summary = $("pillToolSummary");
+  const runBtn = $("pillRunBtn");
+  if (!summary || !runBtn) return;
+
+  if (S.mode === "extract") {
+    const count = S.pages.size;
+    summary.textContent = count ? `${count} ${count === 1 ? "pág." : "págs."}` : "Nenhuma pág.";
+    runBtn.textContent = "Extrair";
+    runBtn.disabled = !count || S.isRunning;
   } else if (CUTTING(S.mode)) {
-    status.textContent = `${segments().length} partes`;
-  } else {
-    status.textContent = `${S.join.length} arq.`;
+    const n = segments().length;
+    summary.textContent = `${n} ${n === 1 ? "parte" : "partes"}`;
+    runBtn.textContent = "Dividir";
+    runBtn.disabled = !hasDoc || !n || S.isRunning;
+  } else if (S.mode === "join") {
+    summary.textContent = `${S.join.length} ${S.join.length === 1 ? "arquivo" : "arquivos"}`;
+    runBtn.textContent = "Juntar";
+    runBtn.disabled = S.join.length < 2 || S.isRunning;
   }
 }
 
@@ -806,8 +833,9 @@ function setReadFitUI(fit) {
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", String(active));
   });
-  const fitBtn = $("readFitToggleBtn");
-  if (fitBtn) {
+  for (const id of ["readFitToggleBtn", "pillFitToggleBtn"]) {
+    const fitBtn = $(id);
+    if (!fitBtn) continue;
     fitBtn.innerHTML = fit === "page" ? FIT_ICONS.page : FIT_ICONS.width;
     fitBtn.classList.toggle("is-active", fit === "page");
     fitBtn.dataset.tip =
@@ -854,6 +882,7 @@ function syncEbookPrefsUI() {
   });
   if ($("rfFontSizeLabel")) $("rfFontSizeLabel").textContent = `${p.fontSize}px`;
   if ($("rfTopFontSize")) $("rfTopFontSize").textContent = `${p.fontSize}px`;
+  if ($("pillFontSizeLabel")) $("pillFontSizeLabel").textContent = `${p.fontSize}px`;
   if ($("rfLineHeightLabel")) $("rfLineHeightLabel").textContent = `${p.lineHeight.toFixed(1)}`;
   if ($("rfVirtualBreaksGroup")) $("rfVirtualBreaksGroup").hidden = p.layout === "paged";
   if ($("rfVirtualBreaksCheck")) $("rfVirtualBreaksCheck").checked = Boolean(p.virtualBreaks);
@@ -882,7 +911,8 @@ function syncDocumentKindUI() {
   if ($("optSectionRec")) $("optSectionRec").hidden = isReflow;
   if ($("exportAnnotatedPdfBtn")) $("exportAnnotatedPdfBtn").hidden = isReflow;
   if ($("sidebarTabPages")) $("sidebarTabPages").hidden = isReflow;
-  if ($("focusFontControls")) $("focusFontControls").hidden = !(S.mode === "read" && isReflow);
+  if ($("pillViewPdf")) $("pillViewPdf").hidden = isReflow;
+  if ($("pillViewEbook")) $("pillViewEbook").hidden = !isReflow;
   if ($("statPagesLabel")) $("statPagesLabel").textContent = isReflow ? "Cap." : "Págs.";
   if ($("searchInput")) {
     const searchPh = isReflow ? "Buscar no livro…" : "Buscar no PDF…";
@@ -1023,7 +1053,6 @@ function setMode(mode) {
   }
 
   syncActionStates();
-  syncFocusPill();
 }
 
 function syncHomeCards() {
@@ -1065,10 +1094,7 @@ function syncActionStates() {
   $("viewWorkspace").hidden = library.isOpen || S.showingHome;
   $("backToWork").hidden = !hasWork || !S.showingHome;
   if ($("sidebarEdgeHandle")) {
-    $("sidebarEdgeHandle").hidden = !hasDoc || S.showingHome || S.showingResults || library.isOpen;
-  }
-  if ($("focusTopHandle")) {
-    $("focusTopHandle").hidden = S.showingHome || S.showingResults || library.isOpen || !S.focusMode;
+    $("sidebarEdgeHandle").hidden = !hasDoc || S.showingHome || S.showingResults || library.isOpen || S.focusMode;
   }
   if ($("bottomPillHandle")) {
     $("bottomPillHandle").hidden = S.showingHome || S.showingResults || library.isOpen || (!hasDoc && S.mode !== "join");
@@ -1082,13 +1108,11 @@ function syncActionStates() {
 
   if (S.doc) {
     $("docTitle").textContent = S.doc.title;
-    if ($("peekDocTitle")) $("peekDocTitle").textContent = S.doc.title;
     $("statPages").textContent = S.doc.pageCount.toLocaleString();
     $("statSize").textContent = fmtSize(S.doc.size);
     $("statToc").textContent = S.doc.outline.length ? String(S.doc.outline.length) : "0";
   } else {
     $("docTitle").textContent = "Combinar PDFs";
-    if ($("peekDocTitle")) $("peekDocTitle").textContent = "Combinar PDFs";
   }
 
   const extractCount = S.pages.size;
@@ -1113,46 +1137,7 @@ function syncActionStates() {
     runJoin.disabled = S.join.length < 2 || S.isRunning;
   }
 
-  syncMobileActionBar();
-  syncFocusPill();
-}
-
-function syncMobileActionBar() {
-  const bar = $("mobileActionBar");
-  if (!bar) return;
-
-  const show = !S.showingHome && !S.showingResults && !S.focusMode;
-  bar.hidden = !show;
-  if (!show) return;
-
-  const isRead = S.mode === "read";
-  $("mobileReadControls").hidden = !isRead;
-  $("mobileToolControls").hidden = isRead;
-
-  if (isRead && S.doc) {
-    $("mobilePageIndicator").textContent = S.doc.isReflow
-      ? reflowReader.getPageStatusLabel()
-      : `${S.readPage} / ${S.doc.pageCount}`;
-    return;
-  }
-
-  const summary = $("mobileToolSummary");
-  const runBtn = $("mobileRunBtn");
-  if (S.mode === "extract") {
-    const count = S.pages.size;
-    summary.textContent = count ? `${count} ${count === 1 ? "pág." : "págs."}` : "Nenhuma pág.";
-    runBtn.textContent = "Extrair";
-    runBtn.disabled = !count || S.isRunning;
-  } else if (CUTTING(S.mode)) {
-    const n = segments().length;
-    summary.textContent = `${n} ${n === 1 ? "parte" : "partes"}`;
-    runBtn.textContent = "Dividir";
-    runBtn.disabled = !S.doc || !n || S.isRunning;
-  } else if (S.mode === "join") {
-    summary.textContent = `${S.join.length} ${S.join.length === 1 ? "arquivo" : "arquivos"}`;
-    runBtn.textContent = "Juntar";
-    runBtn.disabled = S.join.length < 2 || S.isRunning;
-  }
+  syncBottomPill();
 }
 
 function clearResultsState() {
@@ -1434,7 +1419,8 @@ function showResults(files) {
   $("organizerView").hidden = true;
   $("joinView").hidden = true;
   $("resultsView").hidden = false;
-  $("mobileActionBar").hidden = true;
+  setPillPopover(null);
+  syncActionStates();
 
   const list = $("resultList");
   list.replaceChildren();
@@ -1476,16 +1462,13 @@ function bindEvents() {
   syncTheme(S.theme);
   $("homeThemeBtn").onclick = () => cycleTheme();
   $("themeCycleBtn").onclick = () => cycleTheme();
-  $("peekThemeBtn").onclick = () => cycleTheme();
+  $("pillThemeBtn")?.addEventListener("click", () => cycleTheme());
   document.querySelectorAll("[data-theme-pick]").forEach((btn) => {
     btn.onclick = () => syncTheme(btn.dataset.themePick);
   });
 
   syncPaperSelectors(S.paper);
   $("paperCycleBtn").onclick = () => cyclePaper();
-  $("mobilePaperBtn").onclick = () => cyclePaper();
-  $("focusPaperBtn").onclick = () => cyclePaper();
-  $("peekPaperBtn").onclick = () => cyclePaper();
   document.querySelectorAll("[data-paper-choice]").forEach((btn) => {
     btn.onclick = () => setPaper(btn.dataset.paperChoice);
   });
@@ -1561,15 +1544,18 @@ function bindEvents() {
   $("inspectorCmdkBtn").onclick = () => palette.open();
 
   $("sidebarEdgeHandle")?.addEventListener("click", () => setSidebarOpen(!S.sidebarOpen));
-  $("focusTopHandle")?.addEventListener("click", () => setFocusTopPeek($("focusTopPeek").hidden));
-  $("focusPillHideBtn")?.addEventListener("click", () => setBottomPillHidden(true));
-  $("mobileBarHideBtn")?.addEventListener("click", () => setBottomPillHidden(true));
+  $("pillSidebarBtn")?.addEventListener("click", () => setSidebarOpen(!S.sidebarOpen));
+  $("pillToolSidebarBtn")?.addEventListener("click", () => setSidebarOpen(!S.sidebarOpen));
+  $("pillViewBtn")?.addEventListener("click", () => setPillPopover($("pillViewPopover").hidden ? "view" : null));
+  $("pillMoreBtn")?.addEventListener("click", () => setPillPopover($("pillMorePopover").hidden ? "more" : null));
+  $("pillHideBtn")?.addEventListener("click", () => setBottomPillHidden(true));
   $("bottomPillHandle")?.addEventListener("click", () => setBottomPillHidden(false));
   document.addEventListener("pointerdown", (e) => {
-    const peek = $("focusTopPeek");
-    if (!peek || peek.hidden) return;
-    if (e.target.closest("#focusTopPeek, #focusTopHandle")) return;
-    setFocusTopPeek(false);
+    const viewOpen = $("pillViewPopover") && !$("pillViewPopover").hidden;
+    const moreOpen = $("pillMorePopover") && !$("pillMorePopover").hidden;
+    if (!viewOpen && !moreOpen) return;
+    if (e.target.closest("#bottomPill, #pillViewPopover, #pillMorePopover")) return;
+    setPillPopover(null);
   });
   $("sidebarBackdrop").onclick = () => setSidebarOpen(false);
   $("inspectorToggle").onclick = () => setInspectorOpen(!S.inspectorOpen);
@@ -1578,31 +1564,23 @@ function bindEvents() {
   $("focusToggle").onclick = () => setFocusMode(!S.focusMode);
   $("exitFocusBtn").onclick = () => setFocusMode(false);
 
-  // Focus Top Peek Bar controls
-  $("peekSidebarBtn").onclick = () => {
-    setFocusTopPeek(false);
-    setSidebarOpen(!S.sidebarOpen);
-  };
-  $("peekInspectorBtn").onclick = () => {
-    setFocusTopPeek(false);
-    setInspectorOpen(!S.inspectorOpen);
-  };
-  $("peekExitFocusBtn").onclick = () => setFocusMode(false);
-
   // Sidebar & Read Inspector Tabs
   $("sidebarTabOutline").onclick = () => setSidebarTab("outline");
   $("sidebarTabPages").onclick = () => setSidebarTab("pages");
   if ($("sidebarTabBookmarks")) $("sidebarTabBookmarks").onclick = () => setSidebarTab("bookmarks");
   if ($("readBookmarkBtn")) $("readBookmarkBtn").onclick = () => bookmarks.toggleCurrent();
-  if ($("focusBookmarkBtn")) $("focusBookmarkBtn").onclick = () => bookmarks.toggleCurrent();
-  if ($("mobileBookmarkBtn")) $("mobileBookmarkBtn").onclick = () => bookmarks.toggleCurrent();
+  if ($("pillBookmarkBtn")) {
+    $("pillBookmarkBtn").onclick = () => {
+      setPillPopover(null);
+      bookmarks.toggleCurrent();
+    };
+  }
   $("readInsTabSettings").onclick = () => setReadInspectorTab("settings");
   $("readInsTabAnnots").onclick = () => setReadInspectorTab("annotations");
 
   // Annotation Dock Triggers
   $("readAnnotBtn").onclick = () => toggleAnnotDock();
-  $("focusAnnotBtn").onclick = () => toggleAnnotDock();
-  $("mobileAnnotBtn").onclick = () => toggleAnnotDock();
+  $("pillAnnotBtn").onclick = () => toggleAnnotDock();
   $("readSearchBtn").onclick = () => search.toggle();
   if ($("mobileSearchBtn")) {
     $("mobileSearchBtn").onclick = () => {
@@ -1610,21 +1588,24 @@ function bindEvents() {
       search.open();
     };
   }
-  $("peekSearchBtn").onclick = () => {
-    setFocusTopPeek(false);
+  $("pillSearchBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    if (S.mode !== "read") setMode("read");
     search.open();
-  };
+  });
+  $("pillInspectorBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    setInspectorOpen(true);
+  });
   $("homeCmdkBtn").onclick = () => palette.open();
 
-  // Reader Navigation Overlay + Mobile + Focus + Ebook controls
+  // Reader Navigation Overlay + Unified Bottom Pill + Ebook controls
   $("overlayPrevBtn").onclick = () => stepActivePage(-1);
   $("overlayNextBtn").onclick = () => stepActivePage(1);
   $("overlayPillPrevBtn").onclick = () => stepActivePage(-1);
   $("overlayPillNextBtn").onclick = () => stepActivePage(1);
-  $("mobilePrevBtn").onclick = () => stepActivePage(-1);
-  $("mobileNextBtn").onclick = () => stepActivePage(1);
-  $("focusPrevBtn").onclick = () => stepActivePage(-1);
-  $("focusNextBtn").onclick = () => stepActivePage(1);
+  $("pillPrevBtn").onclick = () => stepActivePage(-1);
+  $("pillNextBtn").onclick = () => stepActivePage(1);
   if ($("rfTopPrevBtn")) $("rfTopPrevBtn").onclick = () => stepActivePage(-1);
   if ($("rfTopNextBtn")) $("rfTopNextBtn").onclick = () => stepActivePage(1);
 
@@ -1640,16 +1621,14 @@ function bindEvents() {
   if ($("rfFontIncBtn")) {
     $("rfFontIncBtn").onclick = () => updateEbookPref("fontSize", clamp(S.ebookPrefs.fontSize + 1, 14, 28));
   }
-  if ($("focusFontDecBtn")) {
-    $("focusFontDecBtn").onclick = () => {
+  if ($("pillFontDecBtn")) {
+    $("pillFontDecBtn").onclick = () => {
       updateEbookPref("fontSize", clamp(S.ebookPrefs.fontSize - 1, 14, 28));
-      toast(`Fonte: ${S.ebookPrefs.fontSize}px`, 900);
     };
   }
-  if ($("focusFontIncBtn")) {
-    $("focusFontIncBtn").onclick = () => {
+  if ($("pillFontIncBtn")) {
+    $("pillFontIncBtn").onclick = () => {
       updateEbookPref("fontSize", clamp(S.ebookPrefs.fontSize + 1, 14, 28));
-      toast(`Fonte: ${S.ebookPrefs.fontSize}px`, 900);
     };
   }
   if ($("rfVirtualBreaksCheck")) {
@@ -1696,6 +1675,19 @@ function bindEvents() {
     const next = reader.cycleFit();
     setReadFitUI(next);
   };
+  $("pillZoomOut")?.addEventListener("click", () => {
+    reader.adjustZoom(-0.2);
+    setReadFitUI("custom");
+  });
+  $("pillZoomIn")?.addEventListener("click", () => {
+    reader.adjustZoom(0.2);
+    setReadFitUI("custom");
+  });
+  $("pillZoomLabel")?.addEventListener("click", () => setReadFit("width"));
+  $("pillFitToggleBtn")?.addEventListener("click", () => {
+    const next = reader.cycleFit();
+    setReadFitUI(next);
+  });
 
   document.querySelectorAll("[data-read-layout]").forEach((btn) => {
     btn.onclick = () => setReadLayout(btn.dataset.readLayout);
@@ -1720,9 +1712,8 @@ function bindEvents() {
   $("runExtract").onclick = () => executeJob();
   $("runSplit").onclick = () => executeJob();
   $("runJoin").onclick = () => executeJob();
-  $("mobileRunBtn").onclick = () => executeJob();
-  $("mobileOptionsBtn").onclick = () => setInspectorOpen(true);
-  $("mobileReadSettingsBtn").onclick = () => setInspectorOpen(true);
+  $("pillRunBtn").onclick = () => executeJob();
+  $("pillOptionsBtn").onclick = () => setInspectorOpen(true);
 
   $("returnToEditor").onclick = () => {
     S.showingResults = false;
@@ -1783,8 +1774,8 @@ function bindEvents() {
         annotations.setDockOpen(false);
         return;
       }
-      if (!$("focusTopPeek").hidden) {
-        setFocusTopPeek(false);
+      if (!$("pillViewPopover").hidden || !$("pillMorePopover").hidden) {
+        setPillPopover(null);
         return;
       }
       if (S.inspectorOpen && (!isDesktopWide() || S.focusMode)) {
@@ -1890,7 +1881,7 @@ function bindEvents() {
     if (isMobileViewport() && S.annotTool === "pan") {
       annotations.setTool("select");
     }
-    syncMobileActionBar();
+    syncBottomPill();
   });
 }
 

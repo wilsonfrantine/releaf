@@ -253,7 +253,7 @@ try {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/></svg>
           </button>
 
-          <div class="seg-group hide-md" role="group" aria-label="Disposição das páginas">
+          <div class="seg-group" role="group" aria-label="Disposição das páginas">
             <button type="button" class="seg-btn icon-seg is-active" data-read-layout="continuous" title="Rolagem contínua" aria-label="Rolagem contínua">
               <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="8" rx="1.5"/><rect x="6" y="13" width="12" height="8" rx="1.5"/></svg>
             </button>
@@ -286,7 +286,7 @@ try {
             <button type="button" class="icon-btn sm" id="rfTopFontInc" title="Aumentar fonte" aria-label="Aumentar fonte">A+</button>
           </div>
 
-          <div class="seg-group hide-md" role="group" aria-label="Modo de paginação do livro">
+          <div class="seg-group" role="group" aria-label="Modo de paginação do livro">
             <button type="button" class="seg-btn is-active" data-ebook-layout="scroll" title="Rolagem vertical por capítulo">Rolagem</button>
             <button type="button" class="seg-btn" data-ebook-layout="paged" title="Paginação horizontal em colunas">Páginas</button>
           </div>
@@ -398,28 +398,6 @@ try {
     <main class="stage" id="stage">
       <div class="read-progress-track" id="readProgressWrap">
         <div class="read-progress-bar" id="readProgressBar"></div>
-      </div>
-
-      <!-- Focus Mode Top Edge Ear & Peek Bar -->
-      <button type="button" class="edge-handle is-top" id="focusTopHandle" aria-label="Mostrar barra superior" aria-expanded="false" title="Controles superiores" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-      </button>
-      <div class="focus-top-peek" id="focusTopPeek" hidden>
-        <button type="button" class="icon-btn sm" id="peekSidebarBtn" aria-label="Marcadores e páginas">
-          <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
-        </button>
-        <span class="peek-title" id="peekDocTitle">Documento</span>
-        <button type="button" class="icon-btn sm" id="peekSearchBtn" aria-label="Buscar texto">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        </button>
-        <button type="button" class="icon-btn sm" id="peekPaperBtn" aria-label="Alternar cor do papel"></button>
-        <button type="button" class="icon-btn sm" id="peekThemeBtn" aria-label="Alternar tema"></button>
-        <button type="button" class="icon-btn sm" id="peekInspectorBtn" aria-label="Opções">
-          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>
-        </button>
-        <button type="button" class="icon-btn sm" id="peekExitFocusBtn" aria-label="Sair do foco" title="Sair do foco">
-          <svg viewBox="0 0 24 24"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
-        </button>
       </div>
 
       <!-- Full-Text PDF Search Bar (⌘F) -->
@@ -1070,73 +1048,131 @@ try {
     </aside>
   </div>
 
-  <!-- Mobile Bottom Bar (<= 768px only) -->
-  <div class="mobile-bar" id="mobileActionBar" hidden>
-    <div class="mobile-bar-inner" id="mobileReadControls">
-      <button type="button" class="icon-btn sm" id="mobilePrevBtn" aria-label="Página anterior">
-        <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
-      </button>
-      <span class="mobile-page-label" id="mobilePageIndicator">1 / 1</span>
-      <button type="button" class="icon-btn sm" id="mobileNextBtn" aria-label="Próxima página">
-        <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
-      </button>
-      <button type="button" class="icon-btn sm" id="mobilePaperBtn" aria-label="Alternar cor do papel" title="Cor do papel"></button>
-      <button type="button" class="icon-btn sm" id="mobileBookmarkBtn" aria-label="Favoritar posição" title="Favoritar (B)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
-      </button>
-      <button type="button" class="icon-btn sm" id="mobileAnnotBtn" aria-label="Anotar" title="Anotar">
-        <svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-      </button>
-      <button type="button" class="icon-btn sm" id="mobileReadSettingsBtn" aria-label="Opções e ajustes" title="Opções">
-        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>
-      </button>
+  <!-- Unified Bottom Pill Popovers (View & More) -->
+  <div class="pill-popover" id="pillViewPopover" role="dialog" aria-label="Visualização da página" hidden>
+    <div class="pill-pop-section" id="pillViewPdf">
+      <div class="pill-pop-row">
+        <span class="pill-pop-label">Disposição</span>
+        <div class="seg-group" role="group" aria-label="Disposição das páginas">
+          <button type="button" class="seg-btn icon-seg is-active" data-read-layout="continuous" title="Rolagem contínua" aria-label="Rolagem contínua">
+            <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="8" rx="1.5"/><rect x="6" y="13" width="12" height="8" rx="1.5"/></svg>
+          </button>
+          <button type="button" class="seg-btn icon-seg" data-read-layout="seamless" title="Páginas conectadas" aria-label="Páginas conectadas">
+            <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M6 12h12" stroke-dasharray="2 2"/></svg>
+          </button>
+          <button type="button" class="seg-btn icon-seg" data-read-layout="single" title="Página única" aria-label="Página única">
+            <svg viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="1.5"/></svg>
+          </button>
+          <button type="button" class="seg-btn icon-seg" data-read-layout="spread" title="Duas páginas lado a lado" aria-label="Duas páginas">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="8" height="15" rx="1.5"/><rect x="13" y="4.5" width="8" height="15" rx="1.5"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="pill-pop-row">
+        <span class="pill-pop-label">Zoom</span>
+        <div class="pill-pop-controls">
+          <div class="seg-group">
+            <button type="button" class="icon-btn sm" id="pillZoomOut" aria-label="Diminuir zoom" title="Diminuir zoom">−</button>
+            <button type="button" class="zoom-readout" id="pillZoomLabel" title="Ajustar à largura">100%</button>
+            <button type="button" class="icon-btn sm" id="pillZoomIn" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
+          </div>
+          <button type="button" class="icon-btn sm" id="pillFitToggleBtn" aria-label="Ajustar à tela" title="Ajustar à tela">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/></svg>
+          </button>
+        </div>
+      </div>
     </div>
 
-    <div class="mobile-bar-inner" id="mobileToolControls" hidden>
-      <span class="mobile-summary" id="mobileToolSummary">0 pág.</span>
-      <button type="button" class="btn btn-ghost sm" id="mobileOptionsBtn">Opções</button>
-      <button type="button" class="btn btn-primary sm" id="mobileRunBtn">Executar</button>
+    <div class="pill-pop-section" id="pillViewEbook" hidden>
+      <div class="pill-pop-row">
+        <span class="pill-pop-label">Paginação</span>
+        <div class="seg-group" role="group" aria-label="Modo de paginação do livro">
+          <button type="button" class="seg-btn is-active" data-ebook-layout="scroll" title="Rolagem vertical por capítulo">Rolagem</button>
+          <button type="button" class="seg-btn" data-ebook-layout="paged" title="Paginação horizontal em colunas">Páginas</button>
+        </div>
+      </div>
+      <div class="pill-pop-row">
+        <span class="pill-pop-label">Fonte</span>
+        <div class="seg-group">
+          <button type="button" class="icon-btn sm" id="pillFontDecBtn" title="Diminuir fonte" aria-label="Diminuir fonte">A−</button>
+          <span class="zoom-readout" id="pillFontSizeLabel">18px</span>
+          <button type="button" class="icon-btn sm" id="pillFontIncBtn" title="Aumentar fonte" aria-label="Aumentar fonte">A+</button>
+        </div>
+      </div>
     </div>
 
-    <button type="button" class="icon-btn sm pill-stow-btn" id="mobileBarHideBtn" aria-label="Recolher barra inferior" title="Recolher barra">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    <div class="pill-pop-section">
+      <div class="pill-pop-row">
+        <span class="pill-pop-label">Aparência</span>
+        <div class="pill-pop-controls">
+          <div class="seg-group" role="group" aria-label="Cor do papel">
+            <button type="button" class="seg-btn is-active" data-paper-choice="original">Original</button>
+            <button type="button" class="seg-btn" data-paper-choice="sepia">Sépia</button>
+            <button type="button" class="seg-btn" data-paper-choice="night">Noturno</button>
+          </div>
+          <button type="button" class="icon-btn sm" id="pillThemeBtn" aria-label="Alternar tema" title="Alternar tema"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pill-popover pill-popover-menu" id="pillMorePopover" role="menu" aria-label="Mais ações" hidden>
+    <button type="button" class="pill-menu-item" id="pillSearchBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>Buscar texto</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="pillBookmarkBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+      <span id="pillBookmarkLabel">Favoritar posição</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="pillInspectorBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>
+      <span>Opções e anotações</span>
     </button>
   </div>
 
-  <!-- Floating Focus Mode Pill -->
-  <div class="focus-pill" id="focusPill">
-    <div class="focus-pill-nav">
-      <button type="button" class="icon-btn sm" id="focusPrevBtn" aria-label="Página anterior">
-        <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+  <!-- Unified Bottom Pill (Focus Mode & <= 768px) -->
+  <div class="bottom-pill" id="bottomPill" hidden>
+    <div class="bottom-pill-group" id="pillReadControls">
+      <button type="button" class="icon-btn sm" id="pillSidebarBtn" aria-label="Navegação lateral" aria-expanded="false" title="Sumário, páginas e favoritos">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
       </button>
-      <span id="focusStatusText">1 / 1</span>
-      <button type="button" class="icon-btn sm" id="focusNextBtn" aria-label="Próxima página">
-        <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
-      </button>
-    </div>
-    <span class="pill-divider hide-sm" aria-hidden="true"></span>
-    <div class="focus-pill-actions">
-      <div class="focus-font-group" id="focusFontControls" hidden>
-        <button type="button" class="icon-btn sm" id="focusFontDecBtn" title="Diminuir fonte" aria-label="Diminuir fonte">A−</button>
-        <button type="button" class="icon-btn sm" id="focusFontIncBtn" title="Aumentar fonte" aria-label="Aumentar fonte">A+</button>
+      <div class="pill-nav-group">
+        <button type="button" class="icon-btn sm" id="pillPrevBtn" aria-label="Página anterior" title="Página anterior">
+          <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <span class="pill-status-text" id="pillStatusText">1 / 1</span>
+        <button type="button" class="icon-btn sm" id="pillNextBtn" aria-label="Próxima página" title="Próxima página">
+          <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
       </div>
-      <button type="button" class="icon-btn sm" id="focusPaperBtn" aria-label="Alternar cor do papel" title="Cor do papel"></button>
-      <button type="button" class="icon-btn sm" id="focusBookmarkBtn" aria-label="Favoritar posição (B)" title="Favoritar (B)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+      <button type="button" class="icon-btn sm" id="pillViewBtn" aria-label="Visualização e aparência" aria-expanded="false" title="Visualização de páginas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="8" height="15" rx="1.5"/><rect x="13" y="4.5" width="8" height="15" rx="1.5"/></svg>
       </button>
-      <button type="button" class="btn btn-ghost sm focus-icon-action" id="focusAnnotBtn" title="Anotar (A)" aria-label="Anotar">
+      <button type="button" class="icon-btn sm pill-annot-btn" id="pillAnnotBtn" aria-label="Anotar" title="Anotar (A)">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-        <span class="hide-sm">Anotar</span>
-        <span class="count-pill" id="focusAnnotCount" hidden>0</span>
+        <span class="count-pill" id="pillAnnotCount" hidden>0</span>
       </button>
-      <button type="button" class="btn btn-ghost sm focus-icon-action" id="exitFocusBtn" title="Sair do foco (Esc)" aria-label="Sair do foco">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
-        <span class="hide-sm">Sair do foco</span>
-      </button>
-      <button type="button" class="icon-btn sm pill-stow-btn" id="focusPillHideBtn" aria-label="Recolher barra inferior" title="Recolher barra">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      <button type="button" class="icon-btn sm" id="pillMoreBtn" aria-label="Mais opções" aria-expanded="false" title="Mais ações">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.75" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.75" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.75" fill="currentColor" stroke="none"/></svg>
       </button>
     </div>
+
+    <div class="bottom-pill-group" id="pillToolControls" hidden>
+      <button type="button" class="icon-btn sm" id="pillToolSidebarBtn" aria-label="Navegação lateral" aria-expanded="false" title="Sumário e páginas">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
+      <span class="mobile-summary" id="pillToolSummary">0 pág.</span>
+      <button type="button" class="btn btn-ghost sm" id="pillOptionsBtn">Opções</button>
+      <button type="button" class="btn btn-primary sm" id="pillRunBtn">Executar</button>
+    </div>
+
+    <button type="button" class="icon-btn sm focus-only-btn" id="exitFocusBtn" title="Sair do foco (Esc)" aria-label="Sair do foco">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
+    </button>
+    <button type="button" class="icon-btn sm pill-stow-btn" id="pillHideBtn" aria-label="Recolher barra inferior" title="Recolher barra">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
   </div>
 
   <button type="button" class="edge-handle is-bottom" id="bottomPillHandle" aria-label="Mostrar barra inferior" aria-expanded="false" title="Mostrar controles" hidden>

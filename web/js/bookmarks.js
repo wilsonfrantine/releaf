@@ -36,14 +36,18 @@ export class BookmarksController {
 
   syncButtons() {
     const active = this.findCurrentIndex() !== -1;
-    for (const id of ["readBookmarkBtn", "focusBookmarkBtn", "mobileBookmarkBtn"]) {
+    for (const id of ["readBookmarkBtn", "pillBookmarkBtn"]) {
       const btn = $(id);
       if (!btn) continue;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", String(active));
-      btn.dataset.tip = active ? "Remover favorito (B)" : "Favoritar posição (B)";
-      btn.removeAttribute("title");
+      if (id === "readBookmarkBtn") {
+        btn.dataset.tip = active ? "Remover favorito (B)" : "Favoritar posição (B)";
+        btn.removeAttribute("title");
+      }
     }
+    const pillLabel = $("pillBookmarkLabel");
+    if (pillLabel) pillLabel.textContent = active ? "Remover favorito" : "Favoritar posição";
   }
 
   paintSidebarList() {

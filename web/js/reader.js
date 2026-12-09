@@ -639,8 +639,10 @@ export class ReaderController {
   }
 
   updateZoomUI(targetW) {
-    const pct = Math.round((targetW / this.referenceWidth()) * 100);
+    const pct = `${Math.round((targetW / this.referenceWidth()) * 100)}%`;
     const label = $("readZoomLabel");
-    if (label) label.textContent = `${pct}%`;
+    if (label) label.textContent = pct;
+    const pillLabel = $("pillZoomLabel");
+    if (pillLabel) pillLabel.textContent = pct;
   }
 }
