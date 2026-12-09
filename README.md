@@ -1,9 +1,17 @@
-# Releaf PDF
+# Releaf Reader
 
-Suíte de documentos no navegador para **ler**, **extrair páginas**, **dividir** e **juntar PDFs** com interface limpa inspirada no Linear. Todo o processamento ocorre localmente no dispositivo, sem envio de arquivos a servidores e sem etapa de build.
+Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** e **TXT**), **extrair páginas**, **dividir** e **juntar PDFs** com interface limpa inspirada no Linear. Todo o processamento ocorre localmente no dispositivo, sem envio de arquivos a servidores e sem etapa de build.
 
 ## Recursos
 
+- **Estante Local ("Continuar lendo")**:
+  - Tela inicial com livros recentes, capa automática (da 1ª página do PDF ou capa do EPUB) e barra de progresso.
+  - Salvamento automático offline no **IndexedDB** para ebooks (`EPUB`, `MD`, `TXT`) e PDFs até **10 MB** (limite configurável: Manual, `5`, `10`, `25`, `50` ou `100 MB`), além de opção manual *"Guardar na estante offline"* para PDFs maiores e botão de limpeza com preservação das anotações.
+- **Leitor de Ebooks & Texto Refluxível (`EPUB`, `MD`, `TXT`)**:
+  - Leitura nativa em DOM integrado com suporte a **EPUB** (descompactado localmente via **JSZip**, com imagens em Blob URLs, sumário EPUB3 `nav`/EPUB2 `toc.ncx` e links internos entre capítulos), **Markdown (`.md`/`.markdown`)** e **Texto Puro (`.txt`)**.
+  - Tipografia editorial limpa com seleção de fonte (**Literata**, **Inter**, **Atkinson Hyperlegible**, **IBM Plex Mono**), tamanho (`14–28px`), entrelinha (`1.3–2.2`), largura de coluna, alinhamento e temas **Original**, **Sépia** e **Noturno**.
+  - Dois modos de leitura: **Rolagem vertical por capítulo** e **Paginação horizontal em colunas**.
+  - **Destaques, comentários e busca (`⌘F`)**: ancorados por offsets de texto no capítulo, com persistência no **IndexedDB**, notas na margem em telas largas (`>= 1280px`), agulhas táteis de seleção no mobile e exportação em **Markdown (`.md`)**.
 - **Leitor de PDF adaptativo (`Ler`)**:
   - Layouts **Contínuo**, **Páginas conectadas (sem margens)**, **Página única** e **2 Páginas lado a lado** (ícones monocromáticos; recolhe para coluna única em telas estreitas), com corte vertical configurável de margens superior/inferior.
   - **Busca de texto (`⌘F` / `Ctrl+F`)**: pesquisa progressiva sem diferenciação de acentos em todo o PDF, com contagem e destaque direto na página.
@@ -28,11 +36,13 @@ Suíte de documentos no navegador para **ler**, **extrair páginas**, **dividir*
 
 ## Arquitetura (`web/`)
 
-- `web/index.html` e `web/style.css` — shell responsivo (`100dvh`) para desktop wide, tablet e smartphone.
+- `web/index.html`, `web/style.css`, `web/manifest.webmanifest` e `web/sw.js` — shell responsivo (`100dvh`) e PWA instalável com cache offline (*Service Worker*).
+- `web/vendor/` — bibliotecas locais embutidas (`pdf.min.js`, `pdf.worker.min.js`, `pdf-lib.min.js` e `jszip.min.js`) para leitura e edição 100% offline.
+- `web/icons/` — ícones SVG, PNG e `maskable` do Releaf Reader.
 - `web/app.js` e `web/js/` — ES Modules puros:
   - `js/state.js` e `js/utils.js`
-  - `js/adapters/pdf-adapter.js` — abstração de leitura e manipulação via PDF.js e pdf-lib (pronta para futuros adaptadores como EPUB).
-  - `js/reader.js`, `js/search.js`, `js/annotations.js`, `js/ink-recognizer.js`, `js/storage.js`, `js/organizer.js`, `js/joiner.js`, `js/command-palette.js`, `js/main.js`.
+  - `js/adapters/pdf-adapter.js` e `js/adapters/ebook-adapter.js` — abstrações de leitura para PDF (PDF.js e pdf-lib) e livros refluxíveis (`EPUB` via JSZip, `MD` e `TXT`).
+  - `js/reader.js`, `js/reflow-reader.js`, `js/library.js`, `js/search.js`, `js/annotations.js`, `js/ink-recognizer.js`, `js/storage.js`, `js/tooltip.js`, `js/organizer.js`, `js/joiner.js`, `js/command-palette.js`, `js/main.js`.
 
 ## Executar localmente
 
@@ -48,7 +58,7 @@ Acesse <http://localhost:8000>.
 
 1. Envie o repositório ao GitHub (`master` ou `main`).
 2. Em **Settings → Pages**, em **Build and deployment**, selecione **GitHub Actions** — o workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) publica automaticamente a pasta `web/`.
-3. As bibliotecas PDF.js e pdf-lib são carregadas via CDN; os documentos permanecem exclusivamente locais no navegador do usuário.
+3. As bibliotecas PDF.js, pdf-lib e JSZip estão embutidas localmente em `web/vendor/` e em cache pelo `sw.js`, garantindo uso offline após o primeiro acesso; os documentos permanecem exclusivamente locais no navegador do usuário.
 
 ## Limitações
 

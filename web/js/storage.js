@@ -1,9 +1,11 @@
 /** IndexedDB persistence for Releaf annotations & reading state (with localStorage migration & fallback). */
 
 const DB_NAME = "releaf-db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_ANNOTS = "annotations";
 const STORE_READING = "readingState";
+const STORE_LIB_META = "libraryMeta";
+const STORE_LIB_FILES = "libraryFiles";
 
 let dbPromise = null;
 
@@ -27,6 +29,12 @@ function openDb() {
         }
         if (!db.objectStoreNames.contains(STORE_READING)) {
           db.createObjectStore(STORE_READING);
+        }
+        if (!db.objectStoreNames.contains(STORE_LIB_META)) {
+          db.createObjectStore(STORE_LIB_META);
+        }
+        if (!db.objectStoreNames.contains(STORE_LIB_FILES)) {
+          db.createObjectStore(STORE_LIB_FILES);
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -132,5 +140,145 @@ export async function idbSaveReadingState(doc, state) {
   const ok = await idbSet(STORE_READING, key, state);
   if (!ok) {
     lsWriteJson(`releaf-reading::${key}`, state);
+  }
+}
+
+async function idbDelete(storeName, key) {
+  const db = await openDb();
+  if (!db || !key) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, "readwrite");
+      tx.objectStore(storeName).delete(key);
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+async function idbGetAllValues(storeName) {
+  const db = await openDb();
+  if (!db) return [];
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, "readonly");
+      const req = tx.objectStore(storeName).getAll();
+      req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+async function idbClearStore(storeName) {
+  const db = await openDb();
+  if (!db) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, "readwrite");
+      tx.objectStore(storeName).clear();
+      tx.oncomplete = () => resolve(true);
+      tx.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function idbGetLibraryMeta(key) {
+  if (!key) return null;
+  return (await idbGet(STORE_LIB_META, key)) || null;
+}
+
+export async function idbSaveLibraryMeta(entry) {
+  if (!entry?.key) return false;
+  return idbSet(STORE_LIB_META, entry.key, entry);
+}
+
+export async function idbListLibraryMeta() {
+  const rows = await idbGetAllValues(STORE_LIB_META);
+  return rows.sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0));
+}
+
+export async function idbDeleteLibraryMeta(key) {
+  return idbDelete(STORE_LIB_META, key);
+}
+
+export async function idbSaveLibraryFile(key, file) {
+  if (!key || !file) return false;
+  return idbSet(STORE_LIB_FILES, key, {
+    blob: file,
+    name: file.name,
+    type: file.type || "application/octet-stream",
+    size: file.size || 0,
+    savedAt: Date.now(),
+  });
+}
+
+export async function idbLoadLibraryFile(key) {
+  const rec = await idbGet(STORE_LIB_FILES, key);
+  if (!rec?.blob) return null;
+  try {
+    return new File([rec.blob], rec.name || "documento", {
+      type: rec.type || "application/octet-stream",
+    });
+  } catch {
+    return rec.blob;
+  }
+}
+
+export async function idbHasLibraryFile(key) {
+  const db = await openDb();
+  if (!db || !key) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_LIB_FILES, "readonly");
+      const req = tx.objectStore(STORE_LIB_FILES).count(key);
+      req.onsuccess = () => resolve((req.result || 0) > 0);
+      req.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function idbDeleteLibraryFile(key) {
+  return idbDelete(STORE_LIB_FILES, key);
+}
+
+export async function idbClearLibrary() {
+  await Promise.all([idbClearStore(STORE_LIB_META), idbClearStore(STORE_LIB_FILES)]);
+}
+
+export async function requestPersistentStorage() {
+  try {
+    if (navigator.storage?.persisted && (await navigator.storage.persisted())) {
+      return true;
+    }
+    if (navigator.storage?.persist) {
+      return await navigator.storage.persist();
+    }
+  } catch {
+    // Ignore unsupported environments
+  }
+  return false;
+}
+
+export async function estimateStorageUsage() {
+  try {
+    const [est, persisted] = await Promise.all([
+      navigator.storage?.estimate ? navigator.storage.estimate() : Promise.resolve(null),
+      navigator.storage?.persisted ? navigator.storage.persisted() : Promise.resolve(false),
+    ]);
+    return {
+      usage: est?.usage || 0,
+      quota: est?.quota || 0,
+      persisted: Boolean(persisted),
+    };
+  } catch {
+    return { usage: 0, quota: 0, persisted: false };
   }
 }

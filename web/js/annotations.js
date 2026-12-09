@@ -89,6 +89,7 @@ function buildArrowHeadPoints(x1, y1, x2, y2, size = 24) {
 export class AnnotationsController {
   constructor({
     reader,
+    reflowReader,
     onJumpToPage,
     onOpenInspectorAnnots,
     onOpenAnnotPrefs,
@@ -96,6 +97,7 @@ export class AnnotationsController {
     onAnnotationsChanged,
   }) {
     this.reader = reader;
+    this.reflowReader = reflowReader;
     this.onJumpToPage = onJumpToPage;
     this.onOpenInspectorAnnots = onOpenInspectorAnnots;
     this.onOpenAnnotPrefs = onOpenAnnotPrefs;
@@ -119,6 +121,15 @@ export class AnnotationsController {
     this.bindStageDrawing();
     this.syncSwatchColors();
     this.syncPrefsUI();
+    window.addEventListener("releaf:open-annot", (e) => {
+      const { id, rect } = e.detail || {};
+      if (!id) return;
+      if (rect) {
+        this.openNotePopover(id, rect.right, rect.top);
+      } else {
+        this.openNotePopover(id);
+      }
+    });
   }
 
   bindDock() {
@@ -300,8 +311,123 @@ export class AnnotationsController {
     }
   }
 
+  #computeReflowOffsets(container, range) {
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    let cursor = 0;
+    let startOffset = -1;
+    let endOffset = -1;
+    let node;
+    while ((node = walker.nextNode())) {
+      const len = node.nodeValue?.length || 0;
+      if (node === range.startContainer) {
+        startOffset = cursor + range.startOffset;
+      }
+      if (node === range.endContainer) {
+        endOffset = cursor + range.endOffset;
+        break;
+      }
+      cursor += len;
+    }
+    // Handle element-boundary start/end containers gracefully
+    if (startOffset < 0 || endOffset < 0) {
+      const pre = document.createRange();
+      pre.selectNodeContents(container);
+      pre.setEnd(range.startContainer, range.startOffset);
+      startOffset = pre.toString().length;
+      endOffset = startOffset + range.toString().length;
+    }
+    return { startOffset, endOffset };
+  }
+
+  #buildSelectionFromRange(range, selText) {
+    if (S.doc?.isReflow) {
+      const content = $("reflowContent");
+      const article = $("reflowArticle");
+      if (!content || !article) return null;
+      const startNode =
+        range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+      const endNode =
+        range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
+      if (!content.contains(startNode) || !content.contains(endNode)) return null;
+
+      const articleRect = article.getBoundingClientRect();
+      if (!articleRect.width || !articleRect.height) return null;
+
+      const rawRects = [];
+      for (const cr of range.getClientRects()) {
+        if (cr.width < 2 || cr.height < 2) continue;
+        const x = clamp((cr.left - articleRect.left) / articleRect.width, 0, 1);
+        const y = clamp((cr.top - articleRect.top) / articleRect.height, 0, 1);
+        const w = clamp(cr.width / articleRect.width, 0.005, 1 - x);
+        const h = clamp(cr.height / articleRect.height, 0.006, 1 - y);
+        rawRects.push({ x, y, w, h });
+      }
+      const rects = mergeLineRects(rawRects);
+      if (!rects.length) return null;
+
+      const { startOffset, endOffset } = this.#computeReflowOffsets(content, range);
+      if (endOffset <= startOffset) return null;
+
+      const rangeRect = range.getBoundingClientRect();
+      const ch = S.doc.chapters[S.chapterIndex];
+      return {
+        isReflow: true,
+        page: S.chapterIndex + 1,
+        chapterIndex: S.chapterIndex,
+        chapterTitle: ch?.title || `Capítulo ${S.chapterIndex + 1}`,
+        startOffset,
+        endOffset,
+        rects,
+        containerEl: content,
+        quote: selText.replace(/\s+/g, " ").trim().slice(0, 600),
+        fullText: selText.trim(),
+        clientX: rangeRect.left + rangeRect.width / 2,
+        clientY: rangeRect.top,
+      };
+    }
+
+    const startNode =
+      range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+    const endNode =
+      range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
+    const startWrap = startNode?.closest?.(".reader-page-wrap");
+    const endWrap = endNode?.closest?.(".reader-page-wrap");
+    if (!startWrap || startWrap !== endWrap) return null;
+
+    const pageNo = Number(startWrap.dataset.page);
+    const inner = startWrap.querySelector(".reader-page-inner") || startWrap;
+    const slotRect = inner.getBoundingClientRect();
+    if (!slotRect.width || !slotRect.height) return null;
+
+    const rawRects = [];
+    for (const cr of range.getClientRects()) {
+      if (cr.width < 2 || cr.height < 2) continue;
+      const x = clamp((cr.left - slotRect.left) / slotRect.width, 0, 1);
+      const y = clamp((cr.top - slotRect.top) / slotRect.height, 0, 1);
+      const w = clamp(cr.width / slotRect.width, 0.005, 1 - x);
+      const h = clamp(cr.height / slotRect.height, 0.006, 1 - y);
+      rawRects.push({ x, y, w, h });
+    }
+    const rects = mergeLineRects(rawRects);
+    if (!rects.length) return null;
+
+    const rangeRect = range.getBoundingClientRect();
+    return {
+      isReflow: false,
+      page: pageNo,
+      rects,
+      wrap: startWrap,
+      containerEl: startWrap.querySelector(".textLayer"),
+      quote: selText.replace(/\s+/g, " ").trim().slice(0, 600),
+      fullText: selText.trim(),
+      clientX: rangeRect.left + rangeRect.width / 2,
+      clientY: rangeRect.top,
+    };
+  }
+
   bindSelectionPopover() {
     const pages = $("readerPages");
+    const reflowArticle = $("reflowArticle");
     if (!pages) return;
 
     const handleSelectionCheck = () => {
@@ -314,64 +440,109 @@ export class AnnotationsController {
         this.hideSelectionPopover();
         return;
       }
-      const text = sel.toString().replace(/\s+/g, " ").trim();
-      if (!text) {
+      const rawText = sel.toString();
+      if (!rawText.replace(/\s+/g, " ").trim()) {
         this.hideSelectionPopover();
         return;
       }
 
       const range = sel.getRangeAt(0);
-      const startNode =
-        range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
-      const endNode =
-        range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
-      const startWrap = startNode?.closest?.(".reader-page-wrap");
-      const endWrap = endNode?.closest?.(".reader-page-wrap");
-
-      if (!startWrap || startWrap !== endWrap) {
+      const selData = this.#buildSelectionFromRange(range, rawText);
+      if (!selData) {
         this.hideSelectionPopover();
         return;
       }
 
-      const pageNo = Number(startWrap.dataset.page);
-      const inner = startWrap.querySelector(".reader-page-inner") || startWrap;
-      const slotRect = inner.getBoundingClientRect();
-      if (!slotRect.width || !slotRect.height) return;
-
-      const rawRects = [];
-      for (const cr of range.getClientRects()) {
-        if (cr.width < 2 || cr.height < 2) continue;
-        const x = clamp((cr.left - slotRect.left) / slotRect.width, 0, 1);
-        const y = clamp((cr.top - slotRect.top) / slotRect.height, 0, 1);
-        const w = clamp(cr.width / slotRect.width, 0.005, 1 - x);
-        const h = clamp(cr.height / slotRect.height, 0.006, 1 - y);
-        rawRects.push({ x, y, w, h });
-      }
-
-      const rects = mergeLineRects(rawRects);
-      if (!rects.length) {
-        this.hideSelectionPopover();
-        return;
-      }
-
-      const rangeRect = range.getBoundingClientRect();
       this.activeSelectionRange = range.cloneRange();
-      this.pendingSelection = {
-        page: pageNo,
-        rects,
-        quote: text.slice(0, 600),
-        fullText: sel.toString().trim(),
-        clientX: rangeRect.left + rangeRect.width / 2,
-        clientY: rangeRect.top,
-      };
-      this.renderSelectionHandles(pageNo, rects);
-      this.showSelectionPopover(this.pendingSelection.clientX, this.pendingSelection.clientY);
+      this.pendingSelection = selData;
+      this.renderSelectionHandles(selData.page, selData.rects, selData.isReflow);
+      this.showSelectionPopover(selData.clientX, selData.clientY);
     };
 
-    pages.addEventListener("mouseup", () => setTimeout(handleSelectionCheck, 20));
-    pages.addEventListener("touchend", () => {
-      if (!this.handleDragState) setTimeout(handleSelectionCheck, 120);
-    });
+    const bindHost = (host) => {
+      if (!host) return;
+      host.addEventListener("mouseup", () => setTimeout(handleSelectionCheck, 20));
+      host.addEventListener("touchend", () => {
+        if (!this.handleDragState) setTimeout(handleSelectionCheck, 120);
+      });
+      host.addEventListener("pointerdown", (e) => {
+        const handle = e.target.closest(".sel-handle");
+        if (!handle || !this.activeSelectionRange || !this.pendingSelection) return;
+        e.preventDefault();
+        e.stopPropagation();
+
+        const container = this.pendingSelection.isReflow
+          ? $("reflowContent")
+          : this.reader.getSlot(this.pendingSelection.page)?.querySelector(".textLayer");
+        if (!container) return;
+
+        handle.setPointerCapture(e.pointerId);
+        const isStart = handle.dataset.handle === "start";
+        const r = this.activeSelectionRange;
+        const anchor = {
+          node: isStart ? r.endContainer : r.startContainer,
+          offset: isStart ? r.endOffset : r.startOffset,
+        };
+        this.handleDragState = {
+          pointerId: e.pointerId,
+          handle,
+          pageNo: this.pendingSelection.page,
+          isReflow: Boolean(this.pendingSelection.isReflow),
+          wrap: this.pendingSelection.wrap || $("reflowArticle"),
+          textLayer: container,
+          anchor,
+        };
+      });
+
+      host.addEventListener("pointermove", (e) => {
+        const st = this.handleDragState;
+        if (!st || e.pointerId !== st.pointerId) return;
+        e.preventDefault();
+        const pt = this.resolveCaretInTextLayer(st.textLayer, e.clientX, e.clientY - 14);
+        if (!pt) return;
+
+        const nextRange = document.createRange();
+        const cmp = this.compareDomPoints(pt.node, pt.offset, st.anchor.node, st.anchor.offset);
+        if (cmp <= 0) {
+          nextRange.setStart(pt.node, pt.offset);
+          nextRange.setEnd(st.anchor.node, st.anchor.offset);
+        } else {
+          nextRange.setStart(st.anchor.node, st.anchor.offset);
+          nextRange.setEnd(pt.node, pt.offset);
+        }
+        if (nextRange.toString().trim()) {
+          const sel = window.getSelection();
+          if (sel) {
+            sel.removeAllRanges();
+            sel.addRange(nextRange);
+          }
+          const updated = this.#buildSelectionFromRange(nextRange, nextRange.toString());
+          if (updated) {
+            this.activeSelectionRange = nextRange.cloneRange();
+            this.pendingSelection = updated;
+            this.renderSelectionHandles(updated.page, updated.rects, updated.isReflow);
+            this.showSelectionPopover(updated.clientX, updated.clientY);
+          }
+        }
+      });
+
+      const endHandleDrag = (e) => {
+        const st = this.handleDragState;
+        if (!st || e.pointerId !== st.pointerId) return;
+        try {
+          st.handle.releasePointerCapture(e.pointerId);
+        } catch {
+          // Ignore.
+        }
+        this.handleDragState = null;
+      };
+      host.addEventListener("pointerup", endHandleDrag);
+      host.addEventListener("pointercancel", endHandleDrag);
+    };
+
+    bindHost(pages);
+    bindHost(reflowArticle);
+
     document.addEventListener(
       "selectionchange",
       debounce(() => {
@@ -389,73 +560,6 @@ export class AnnotationsController {
       selPop.addEventListener("pointerdown", (e) => e.preventDefault());
       selPop.addEventListener("mousedown", (e) => e.preventDefault());
     }
-
-    // Touch Selection Needles ("Agulhas") drag interaction
-    pages.addEventListener("pointerdown", (e) => {
-      const handle = e.target.closest(".sel-handle");
-      if (!handle || !this.activeSelectionRange || !this.pendingSelection) return;
-      e.preventDefault();
-      e.stopPropagation();
-
-      const wrap = this.reader.getSlot(this.pendingSelection.page);
-      const textLayer = wrap?.querySelector(".textLayer");
-      if (!wrap || !textLayer) return;
-
-      handle.setPointerCapture(e.pointerId);
-      const isStart = handle.dataset.handle === "start";
-      const r = this.activeSelectionRange;
-      const anchor = {
-        node: isStart ? r.endContainer : r.startContainer,
-        offset: isStart ? r.endOffset : r.startOffset,
-      };
-      this.handleDragState = {
-        pointerId: e.pointerId,
-        handle,
-        pageNo: this.pendingSelection.page,
-        wrap,
-        textLayer,
-        anchor,
-      };
-    });
-
-    pages.addEventListener("pointermove", (e) => {
-      const st = this.handleDragState;
-      if (!st || e.pointerId !== st.pointerId) return;
-      e.preventDefault();
-      const pt = this.resolveCaretInTextLayer(st.textLayer, e.clientX, e.clientY - 14);
-      if (!pt) return;
-
-      const nextRange = document.createRange();
-      const cmp = this.compareDomPoints(pt.node, pt.offset, st.anchor.node, st.anchor.offset);
-      if (cmp <= 0) {
-        nextRange.setStart(pt.node, pt.offset);
-        nextRange.setEnd(st.anchor.node, st.anchor.offset);
-      } else {
-        nextRange.setStart(st.anchor.node, st.anchor.offset);
-        nextRange.setEnd(pt.node, pt.offset);
-      }
-      if (nextRange.toString().trim()) {
-        const sel = window.getSelection();
-        if (sel) {
-          sel.removeAllRanges();
-          sel.addRange(nextRange);
-        }
-        this.applyUpdatedSelectionRange(nextRange, st.pageNo, st.wrap);
-      }
-    });
-
-    const endHandleDrag = (e) => {
-      const st = this.handleDragState;
-      if (!st || e.pointerId !== st.pointerId) return;
-      try {
-        st.handle.releasePointerCapture(e.pointerId);
-      } catch {
-        // Ignore.
-      }
-      this.handleDragState = null;
-    };
-    pages.addEventListener("pointerup", endHandleDrag);
-    pages.addEventListener("pointercancel", endHandleDrag);
 
     $("selCopyBtn").onclick = async (e) => {
       e.stopPropagation();
@@ -494,12 +598,22 @@ export class AnnotationsController {
       color: slot,
       hex: getSlotColor(slot),
       alpha: S.annotPrefs.alpha,
-      rects: selData.rects,
       quote: selData.quote,
       comment: "",
       createdAt: Date.now(),
     };
 
+    if (selData.isReflow) {
+      item.chapterIndex = selData.chapterIndex;
+      item.chapterTitle = selData.chapterTitle;
+      item.startOffset = selData.startOffset;
+      item.endOffset = selData.endOffset;
+    } else {
+      item.rects = selData.rects;
+    }
+
+    const clientX = selData.clientX;
+    const clientY = selData.clientY;
     S.annotations.push(item);
     window.getSelection()?.removeAllRanges();
     this.hideSelectionPopover();
@@ -507,14 +621,20 @@ export class AnnotationsController {
     this.renderPage(item.page);
 
     if (openComment) {
-      const first = item.rects[0];
-      const wrapEl = this.reader.getSlot(item.page);
-      const innerEl = wrapEl?.querySelector(".reader-page-inner") || wrapEl;
-      if (innerEl && first) {
-        const sr = innerEl.getBoundingClientRect();
-        this.openNotePopover(item.id, sr.left + (first.x + first.w) * sr.width, sr.top + first.y * sr.height);
+      if (selData.isReflow) {
+        const mark = $("reflowContent")?.querySelector(`mark.rf-highlight[data-annot-id="${CSS.escape(item.id)}"]`);
+        const mr = mark?.getBoundingClientRect();
+        this.openNotePopover(item.id, mr ? mr.right : clientX, mr ? mr.top : clientY);
       } else {
-        this.openNotePopover(item.id);
+        const first = item.rects[0];
+        const wrapEl = this.reader.getSlot(item.page);
+        const innerEl = wrapEl?.querySelector(".reader-page-inner") || wrapEl;
+        if (innerEl && first) {
+          const sr = innerEl.getBoundingClientRect();
+          this.openNotePopover(item.id, sr.left + (first.x + first.w) * sr.width, sr.top + first.y * sr.height);
+        } else {
+          this.openNotePopover(item.id);
+        }
       }
     }
   }
@@ -1097,14 +1217,25 @@ export class AnnotationsController {
     const dock = $("annotDock");
     if (dock) dock.hidden = !S.annotBarOpen || S.mode !== "read" || !S.doc;
 
-    const shapeBar = $("shapeKindBar");
-    if (shapeBar) shapeBar.hidden = S.annotTool !== "shape";
+    const isReflow = Boolean(S.doc?.isReflow);
+    if (isReflow && S.annotTool !== "select") {
+      S.annotTool = "select";
+    }
 
     document.querySelectorAll("[data-annot-tool]").forEach((btn) => {
-      const active = btn.dataset.annotTool === S.annotTool;
+      const tool = btn.dataset.annotTool;
+      if (isReflow && tool !== "select") {
+        btn.hidden = true;
+      } else {
+        btn.hidden = false;
+      }
+      const active = tool === S.annotTool;
       btn.classList.toggle("is-active", active);
       btn.setAttribute("aria-pressed", String(active));
     });
+
+    const shapeBar = $("shapeKindBar");
+    if (shapeBar) shapeBar.hidden = isReflow || S.annotTool !== "shape";
 
     document.querySelectorAll("[data-shape-kind]").forEach((btn) => {
       const active = btn.dataset.shapeKind === S.shapeKind;
@@ -1178,11 +1309,19 @@ export class AnnotationsController {
   }
 
   renderPage(pageNo) {
+    if (S.doc?.isReflow) {
+      this.reflowReader?.renderChapterAnnotations();
+      return;
+    }
     const slot = this.reader.getSlot(pageNo);
     if (slot) this.renderSlotOverlays(pageNo, slot);
   }
 
   renderAllMounted() {
+    if (S.doc?.isReflow) {
+      this.reflowReader?.renderChapterAnnotations();
+      return;
+    }
     document.querySelectorAll(".reader-page-wrap").forEach((wrap) => {
       this.renderSlotOverlays(Number(wrap.dataset.page), wrap);
     });
@@ -1424,6 +1563,36 @@ export class AnnotationsController {
       }
     }
 
+    // Fallback: closest text span/node in container by bounding box
+    if (!textLayer.classList.contains("textLayer")) {
+      const walker = document.createTreeWalker(textLayer, NodeFilter.SHOW_TEXT);
+      let bestNode = null;
+      let bestDist = Infinity;
+      let node;
+      while ((node = walker.nextNode())) {
+        if (!node.nodeValue?.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const r = range.getBoundingClientRect();
+        if (!r.width || !r.height) continue;
+        const dx = clientX < r.left ? r.left - clientX : clientX > r.right ? clientX - r.right : 0;
+        const dy = clientY < r.top ? r.top - clientY : clientY > r.bottom ? clientY - r.bottom : 0;
+        const d = Math.hypot(dx, dy * 1.8);
+        if (d < bestDist) {
+          bestDist = d;
+          bestNode = node;
+        }
+      }
+      if (!bestNode) return null;
+      const r = (() => {
+        const range = document.createRange();
+        range.selectNodeContents(bestNode);
+        return range.getBoundingClientRect();
+      })();
+      const frac = clamp((clientX - r.left) / Math.max(1, r.width), 0, 1);
+      return { node: bestNode, offset: Math.round(frac * bestNode.nodeValue.length) };
+    }
+
     // Fallback: closest span in textLayer by bounding box
     let bestSpan = null;
     let bestDist = Infinity;
@@ -1479,27 +1648,35 @@ export class AnnotationsController {
     this.showSelectionPopover(this.pendingSelection.clientX, this.pendingSelection.clientY);
   }
 
-  renderSelectionHandles(pageNo, rects) {
+  renderSelectionHandles(pageNo, rects, isReflow = false) {
     this.clearSelectionHandles();
     if (!window.matchMedia("(max-width: 768px), (pointer: coarse)").matches) return;
     if (!rects?.length) return;
 
-    const wrap = this.reader.getSlot(pageNo);
-    const pinsLayer = wrap?.querySelector(".annot-pins-layer");
-    const svg = wrap?.querySelector(".annot-svg");
-    if (!pinsLayer || !svg) return;
+    let pinsLayer = null;
+    let svg = null;
+    if (isReflow) {
+      pinsLayer = $("reflowPinsLayer");
+    } else {
+      const wrap = this.reader.getSlot(pageNo);
+      pinsLayer = wrap?.querySelector(".annot-pins-layer");
+      svg = wrap?.querySelector(".annot-svg");
+    }
+    if (!pinsLayer) return;
 
-    for (const r of rects) {
-      svg.appendChild(
-        svgEl("rect", {
-          x: (r.x * 1000).toFixed(1),
-          y: (r.y * 1000).toFixed(1),
-          width: Math.max(4, r.w * 1000).toFixed(1),
-          height: Math.max(4, r.h * 1000).toFixed(1),
-          class: "sel-live-rect",
-          rx: 4,
-        })
-      );
+    if (svg) {
+      for (const r of rects) {
+        svg.appendChild(
+          svgEl("rect", {
+            x: (r.x * 1000).toFixed(1),
+            y: (r.y * 1000).toFixed(1),
+            width: Math.max(4, r.w * 1000).toFixed(1),
+            height: Math.max(4, r.h * 1000).toFixed(1),
+            class: "sel-live-rect",
+            rx: 4,
+          })
+        );
+      }
     }
 
     const first = rects[0];
@@ -1565,7 +1742,10 @@ export class AnnotationsController {
     if (!item || !pop || !stage) return;
 
     this.activePopoverId = id;
-    $("annotPopoverPage").textContent = `Página ${item.page}`;
+    $("annotPopoverPage").textContent =
+      S.doc?.isReflow || typeof item.chapterIndex === "number"
+        ? `Capítulo ${(item.chapterIndex ?? item.page - 1) + 1}`
+        : `Página ${item.page}`;
     $("annotNoteInput").value = item.comment || "";
     this.syncPopoverColors(item.color);
 
@@ -1641,7 +1821,7 @@ export class AnnotationsController {
     }
     if ($("annotDockCount")) $("annotDockCount").textContent = String(count);
     if ($("annotUndoBtn")) $("annotUndoBtn").disabled = count === 0;
-    if ($("exportAnnotatedPdfBtn")) $("exportAnnotatedPdfBtn").disabled = !S.doc || count === 0;
+    if ($("exportAnnotatedPdfBtn")) $("exportAnnotatedPdfBtn").disabled = !S.doc || S.doc.isReflow || count === 0;
     if ($("exportMarkdownBtn")) $("exportMarkdownBtn").disabled = !S.doc || count === 0;
     if ($("clearAllAnnotsBtn")) $("clearAllAnnotsBtn").disabled = count === 0;
   }
@@ -1695,7 +1875,11 @@ export class AnnotationsController {
           : item.type === "glyph"
           ? `Texto "${item.text}"`
           : typeLabels[item.type] || item.type;
-      meta.append(dot, el("span", "annot-card-page", `Pág. ${item.page}`), el("span", "annot-card-kind", kindLabel));
+      const pageLabel =
+        S.doc?.isReflow || typeof item.chapterIndex === "number"
+          ? `Cap. ${(item.chapterIndex ?? item.page - 1) + 1}`
+          : `Pág. ${item.page}`;
+      meta.append(dot, el("span", "annot-card-page", pageLabel), el("span", "annot-card-kind", kindLabel));
 
       const actions = el("div", "annot-card-actions");
       const editBtn = el("button", "icon-mini-btn", "✎");
@@ -1730,7 +1914,11 @@ export class AnnotationsController {
 
       li.onclick = () => {
         this.onJumpToPage?.(item.page);
-        this.reader.pulsePage(item.page);
+        if (S.doc?.isReflow) {
+          requestAnimationFrame(() => this.reflowReader?.scrollToAnnotation(item.id));
+        } else {
+          this.reader.pulsePage(item.page);
+        }
       };
       list.appendChild(li);
     }
@@ -1745,7 +1933,12 @@ export class AnnotationsController {
     for (const item of sorted) {
       if (item.page !== currentPage) {
         currentPage = item.page;
-        lines.push(`## Página ${currentPage}`, "");
+        if (S.doc.isReflow || typeof item.chapterIndex === "number") {
+          const chTitle = item.chapterTitle || S.doc.chapters?.[currentPage - 1]?.title || `Capítulo ${currentPage}`;
+          lines.push(`## ${chTitle}`, "");
+        } else {
+          lines.push(`## Página ${currentPage}`, "");
+        }
       }
       if (item.quote) {
         lines.push(`> ${item.quote}`, "");

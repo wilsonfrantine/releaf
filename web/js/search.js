@@ -11,8 +11,9 @@ function foldText(str) {
 }
 
 export class SearchController {
-  constructor({ reader }) {
+  constructor({ reader, reflowReader }) {
     this.reader = reader;
+    this.reflowReader = reflowReader;
     this.isOpen = false;
     this.query = "";
     this.matches = []; // [{ page, count }]
@@ -115,10 +116,18 @@ export class SearchController {
     if (this.totalHits > 0) {
       this.currentHit = 0;
       const firstPage = this.pageForHit(0);
-      if (firstPage) this.reader.goToPage(firstPage);
+      if (firstPage) this.#jumpToPage(firstPage);
     }
     this.updateCountUI();
     this.highlightAllMounted();
+  }
+
+  #jumpToPage(pageNo) {
+    if (S.doc?.isReflow) {
+      this.reflowReader?.goToPage(pageNo);
+    } else {
+      this.reader.goToPage(pageNo);
+    }
   }
 
   pageForHit(hitIndex) {
@@ -143,7 +152,7 @@ export class SearchController {
     if (!this.totalHits) return;
     this.currentHit = (this.currentHit + 1) % this.totalHits;
     const page = this.pageForHit(this.currentHit);
-    if (page) this.reader.goToPage(page);
+    if (page) this.#jumpToPage(page);
     this.updateCountUI();
     this.highlightAllMounted();
   }
@@ -152,7 +161,7 @@ export class SearchController {
     if (!this.totalHits) return;
     this.currentHit = (this.currentHit - 1 + this.totalHits) % this.totalHits;
     const page = this.pageForHit(this.currentHit);
-    if (page) this.reader.goToPage(page);
+    if (page) this.#jumpToPage(page);
     this.updateCountUI();
     this.highlightAllMounted();
   }
@@ -177,14 +186,94 @@ export class SearchController {
       span.textContent = span.dataset.origText;
       delete span.dataset.origText;
     });
+    const reflowContent = $("reflowContent");
+    if (reflowContent) {
+      reflowContent.querySelectorAll("mark.search-hit").forEach((m) => {
+        const p = m.parentNode;
+        if (!p) return;
+        while (m.firstChild) p.insertBefore(m.firstChild, m);
+        p.removeChild(m);
+      });
+      reflowContent.normalize();
+    }
   }
 
   highlightAllMounted() {
+    if (S.doc?.isReflow) {
+      this.highlightReflowContent();
+      return;
+    }
     document.querySelectorAll(".reader-page-wrap").forEach((wrap) => {
       const pageNo = Number(wrap.dataset.page);
       const tl = wrap.querySelector(".textLayer");
       if (tl) this.highlightTextLayer(pageNo, tl);
     });
+  }
+
+  highlightReflowContent() {
+    const container = $("reflowContent");
+    if (!container) return;
+    container.querySelectorAll("mark.search-hit").forEach((m) => {
+      const p = m.parentNode;
+      if (!p) return;
+      while (m.firstChild) p.insertBefore(m.firstChild, m);
+      p.removeChild(m);
+    });
+    container.normalize();
+
+    if (!this.isOpen || !this.query || !S.doc?.isReflow) return;
+    const q = this.query;
+    const pageNo = S.chapterIndex + 1;
+    const pageOffset = this.pageHitOffset(pageNo);
+    let localHit = 0;
+
+    const walker = document.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeValue && foldText(n.nodeValue).includes(q)) {
+        nodes.push(n);
+      }
+    }
+
+    for (const textNode of nodes) {
+      const orig = textNode.nodeValue;
+      const folded = foldText(orig);
+      const frag = document.createDocumentFragment();
+      let cursor = 0;
+      let pos = 0;
+      while ((pos = folded.indexOf(q, cursor)) !== -1) {
+        if (pos > cursor) {
+          frag.appendChild(document.createTextNode(orig.slice(cursor, pos)));
+        }
+        const mark = el("mark", "search-hit", orig.slice(pos, pos + q.length));
+        if (pageOffset >= 0 && pageOffset + localHit === this.currentHit) {
+          mark.classList.add("is-current");
+        }
+        localHit++;
+        frag.appendChild(mark);
+        cursor = pos + q.length;
+      }
+      if (cursor < orig.length) {
+        frag.appendChild(document.createTextNode(orig.slice(cursor)));
+      }
+      textNode.parentNode?.replaceChild(frag, textNode);
+    }
+
+    const activeMark = container.querySelector("mark.search-hit.is-current");
+    if (activeMark) {
+      if (S.ebookPrefs.layout === "paged" && this.reflowReader?.viewport) {
+        const vp = this.reflowReader.viewport;
+        const stride = Math.max(1, vp.clientWidth);
+        const vpRect = vp.getBoundingClientRect();
+        const mRect = activeMark.getBoundingClientRect();
+        const absLeft = mRect.left - vpRect.left + vp.scrollLeft;
+        const col = Math.floor(Math.max(0, absLeft) / stride);
+        this.reflowReader.goToPagedColumn(col, true);
+      } else {
+        activeMark.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
   }
 
   highlightTextLayer(pageNo, textLayer) {

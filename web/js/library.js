@@ -1,0 +1,512 @@
+/** Local bookshelf & offline document cache controller ("Estante"). */
+
+import { S, saveLibraryPrefs } from "./state.js";
+import {
+  docKey,
+  estimateStorageUsage,
+  idbClearLibrary,
+  idbDeleteLibraryFile,
+  idbDeleteLibraryMeta,
+  idbGetLibraryMeta,
+  idbHasLibraryFile,
+  idbListLibraryMeta,
+  idbLoadLibraryFile,
+  idbSaveLibraryFile,
+  idbSaveLibraryMeta,
+  requestPersistentStorage,
+} from "./storage.js";
+import { $, clamp, debounce, el, fmtSize, toast } from "./utils.js";
+
+function imageUrlToThumb(src, maxW = 200, maxH = 290) {
+  return new Promise((resolve) => {
+    if (!src) {
+      resolve(null);
+      return;
+    }
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const scale = Math.min(maxW / Math.max(1, img.width), maxH / Math.max(1, img.height), 1);
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d", { alpha: false });
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.78));
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function relativeTimeLabel(ts) {
+  if (!ts) return "";
+  const diffMin = Math.floor((Date.now() - ts) / 60000);
+  if (diffMin < 1) return "agora";
+  if (diffMin < 60) return `${diffMin}m`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 30) return `${diffDays}d`;
+  return new Date(ts).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
+}
+
+export class LibraryController {
+  constructor({ onOpenFile, onRequestReopen, onStateChanged } = {}) {
+    this.onOpenFile = onOpenFile;
+    this.onRequestReopen = onRequestReopen;
+    this.onStateChanged = onStateChanged;
+
+    this.filter = "all";
+    this.query = "";
+    this.isOpen = false;
+    this._currentHasFile = false;
+
+    this._debouncedProgress = debounce((doc, stats) => {
+      this.#flushProgress(doc, stats);
+    }, 550);
+  }
+
+  async init() {
+    this.#bindEvents();
+    this.syncPrefsUI();
+    await this.refresh();
+  }
+
+  #bindEvents() {
+    $("homeLibraryBtn")?.addEventListener("click", () => this.openModal());
+    $("homeOpenLibraryLink")?.addEventListener("click", () => this.openModal());
+    $("menuLibraryBtn")?.addEventListener("click", () => {
+      this.onStateChanged?.();
+      this.openModal();
+    });
+    $("libCloseBtn")?.addEventListener("click", () => this.closeModal());
+    $("libraryModal")?.addEventListener("click", (e) => {
+      if (e.target === $("libraryModal")) this.closeModal();
+    });
+
+    $("libSearchInput")?.addEventListener("input", (e) => {
+      this.query = e.target.value.trim().toLowerCase();
+      this.renderModalGrid();
+    });
+
+    document.querySelectorAll("[data-lib-filter]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.filter = btn.dataset.libFilter || "all";
+        document.querySelectorAll("[data-lib-filter]").forEach((b) => {
+          const active = b.dataset.libFilter === this.filter;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+        this.renderModalGrid();
+      });
+    });
+
+    $("libAutoSaveCheck")?.addEventListener("change", (e) => {
+      S.libraryPrefs.autoSave = Boolean(e.target.checked);
+      saveLibraryPrefs(S.libraryPrefs);
+      this.syncPrefsUI();
+    });
+
+    $("libPdfLimitSelect")?.addEventListener("change", (e) => {
+      S.libraryPrefs.pdfMaxMb = Number(e.target.value) || 0;
+      saveLibraryPrefs(S.libraryPrefs);
+      this.syncPrefsUI();
+    });
+
+    $("libClearAllBtn")?.addEventListener("click", async () => {
+      if (!S.libraryItems.length) return;
+      await idbClearLibrary();
+      this._currentHasFile = false;
+      await this.refresh();
+      this.updateStorageBanner();
+      toast("Estante local limpa (anotações mantidas).", 2600);
+    });
+
+    $("pinDocOfflineBtn")?.addEventListener("click", () => this.togglePinCurrentDoc());
+  }
+
+  syncPrefsUI() {
+    const autoCheck = $("libAutoSaveCheck");
+    const limitSel = $("libPdfLimitSelect");
+    if (autoCheck) autoCheck.checked = Boolean(S.libraryPrefs.autoSave);
+    if (limitSel) {
+      limitSel.value = String(S.libraryPrefs.pdfMaxMb);
+      limitSel.disabled = !S.libraryPrefs.autoSave;
+    }
+  }
+
+  async refresh() {
+    S.libraryItems = await idbListLibraryMeta();
+    const currentKey = docKey(S.doc);
+    const activeMeta = currentKey ? S.libraryItems.find((x) => x.key === currentKey) : null;
+    this._currentHasFile = Boolean(activeMeta?.hasFile);
+
+    this.renderHomeRecent();
+    this.syncCurrentDocPinUI();
+    if (this.isOpen) {
+      this.renderModalGrid();
+    }
+  }
+
+  syncCurrentDocPinUI() {
+    const btn = $("pinDocOfflineBtn");
+    if (!btn) return;
+    btn.hidden = !S.doc;
+    if (!S.doc) return;
+    btn.textContent = this._currentHasFile
+      ? "Salvo na estante offline ✓ (remover)"
+      : "Guardar na estante offline";
+    btn.classList.toggle("is-active", this._currentHasFile);
+  }
+
+  async updateStorageBanner() {
+    const elInfo = $("libStorageInfo");
+    if (!elInfo) return;
+    const est = await estimateStorageUsage();
+    const cachedBytes = S.libraryItems.reduce((acc, it) => acc + (it.hasFile ? it.size || 0 : 0), 0);
+    const parts = [`${S.libraryItems.length} ${S.libraryItems.length === 1 ? "item" : "itens"}`];
+    if (cachedBytes > 0) parts.push(`${fmtSize(cachedBytes)} offline`);
+    else if (est.usage > 0) parts.push(`${fmtSize(est.usage)} em uso`);
+    if (est.persisted) parts.push("armazenamento protegido");
+    elInfo.textContent = parts.join(" · ");
+  }
+
+  async openModal() {
+    const modal = $("libraryModal");
+    if (!modal) return;
+    this.isOpen = true;
+    modal.hidden = false;
+    this.syncPrefsUI();
+    await this.refresh();
+    await this.updateStorageBanner();
+    requestAnimationFrame(() => $("libSearchInput")?.focus());
+  }
+
+  closeModal() {
+    const modal = $("libraryModal");
+    if (!modal) return;
+    this.isOpen = false;
+    modal.hidden = true;
+  }
+
+  async recordOpenedDocument(doc, { progressPct = 0, progressLabel = "", annotCount = 0 } = {}) {
+    const key = docKey(doc);
+    if (!key) return { skippedLargePdf: false };
+
+    const existing = await idbGetLibraryMeta(key);
+    let coverDataUrl = existing?.coverDataUrl || null;
+    if (!coverDataUrl) {
+      if (doc.isReflow && doc.coverUrl) {
+        coverDataUrl = await imageUrlToThumb(doc.coverUrl);
+      } else if (!doc.isReflow && typeof doc.renderThumbnail === "function") {
+        try {
+          coverDataUrl = await doc.renderThumbnail(1, 200);
+        } catch {
+          coverDataUrl = null;
+        }
+      }
+    }
+
+    let hasFile = await idbHasLibraryFile(key);
+    let skippedLargePdf = false;
+    const maxPdfBytes = (Number(S.libraryPrefs.pdfMaxMb) || 0) * 1024 * 1024;
+    const maxEbookBytes = 50 * 1024 * 1024;
+
+    if (!hasFile && doc.file && S.libraryPrefs.autoSave) {
+      const canSave = doc.isReflow
+        ? doc.size <= maxEbookBytes
+        : maxPdfBytes > 0 && doc.size <= maxPdfBytes;
+
+      if (canSave) {
+        const ok = await idbSaveLibraryFile(key, doc.file);
+        if (ok) {
+          hasFile = true;
+          requestPersistentStorage();
+        }
+      } else if (!doc.isReflow && maxPdfBytes > 0) {
+        skippedLargePdf = true;
+      }
+    }
+
+    const entry = {
+      key,
+      name: doc.name,
+      title: doc.title || doc.name,
+      author: doc.author || "",
+      kind: doc.isReflow ? doc.kind : "pdf",
+      formatLabel: doc.formatLabel || (doc.isReflow ? doc.kind.toUpperCase() : "PDF"),
+      size: doc.size || 0,
+      pageCount: doc.pageCount || 1,
+      coverDataUrl,
+      hasFile,
+      progressPct: clamp(Math.round(progressPct || 0), 0, 100),
+      progressLabel: progressLabel || (doc.isReflow ? `Cap. 1/${doc.pageCount}` : `1/${doc.pageCount}`),
+      annotCount: annotCount || 0,
+      lastOpenedAt: Date.now(),
+    };
+
+    await idbSaveLibraryMeta(entry);
+    await this.refresh();
+    return { skippedLargePdf, limitMb: S.libraryPrefs.pdfMaxMb, hasFile };
+  }
+
+  updateDocumentProgress(doc, stats) {
+    if (!doc) return;
+    this._debouncedProgress(doc, stats);
+  }
+
+  async #flushProgress(doc, { progressPct, progressLabel, annotCount } = {}) {
+    const key = docKey(doc);
+    if (!key) return;
+    const existing = await idbGetLibraryMeta(key);
+    if (!existing) return;
+
+    const updated = {
+      ...existing,
+      progressPct: typeof progressPct === "number" ? clamp(Math.round(progressPct), 0, 100) : existing.progressPct,
+      progressLabel: progressLabel ?? existing.progressLabel,
+      annotCount: typeof annotCount === "number" ? annotCount : existing.annotCount,
+      lastOpenedAt: Date.now(),
+    };
+    await idbSaveLibraryMeta(updated);
+    await this.refresh();
+  }
+
+  async togglePinCurrentDoc() {
+    if (!S.doc) return;
+    const key = docKey(S.doc);
+    if (!key) return;
+    const existing = await idbGetLibraryMeta(key);
+    const hasFile = await idbHasLibraryFile(key);
+
+    if (hasFile) {
+      await idbDeleteLibraryFile(key);
+      if (existing) {
+        await idbSaveLibraryMeta({ ...existing, hasFile: false });
+      }
+      this._currentHasFile = false;
+      await this.refresh();
+      toast("Removido do cache offline (progresso e notas mantidos).", 2400);
+      return;
+    }
+
+    if (!S.doc.file) return;
+    const ok = await idbSaveLibraryFile(key, S.doc.file);
+    if (!ok) {
+      toast("Não foi possível salvar no armazenamento local (espaço insuficiente).");
+      return;
+    }
+    requestPersistentStorage();
+    if (existing) {
+      await idbSaveLibraryMeta({ ...existing, hasFile: true, lastOpenedAt: Date.now() });
+    }
+    this._currentHasFile = true;
+    await this.refresh();
+    toast("Documento salvo na estante offline ✓", 2400);
+  }
+
+  async openLibraryEntry(key) {
+    const meta = S.libraryItems.find((it) => it.key === key) || (await idbGetLibraryMeta(key));
+    if (!meta) return;
+
+    const file = await idbLoadLibraryFile(key);
+    if (file) {
+      this.closeModal();
+      await this.onOpenFile?.(file);
+      return;
+    }
+
+    this.closeModal();
+    toast(`"${meta.name}" não está em cache offline — selecione o arquivo para retomar.`, 3400);
+    this.onRequestReopen?.(meta);
+  }
+
+  async toggleEntryFileCache(meta) {
+    if (meta.hasFile) {
+      await idbDeleteLibraryFile(meta.key);
+      await idbSaveLibraryMeta({ ...meta, hasFile: false });
+      await this.refresh();
+      await this.updateStorageBanner();
+      toast("Arquivo offline removido (notas mantidas).", 2200);
+      return;
+    }
+
+    if (docKey(S.doc) === meta.key && S.doc?.file) {
+      await this.togglePinCurrentDoc();
+      await this.updateStorageBanner();
+      return;
+    }
+
+    this.closeModal();
+    toast(`Selecione "${meta.name}" para salvá-lo na estante offline.`, 3200);
+    this.onRequestReopen?.(meta);
+  }
+
+  async deleteLibraryEntry(key) {
+    await Promise.all([idbDeleteLibraryMeta(key), idbDeleteLibraryFile(key)]);
+    await this.refresh();
+    await this.updateStorageBanner();
+    toast("Removido da estante.", 1800);
+  }
+
+  #buildCoverNode(item) {
+    const wrap = el("div", "lib-cover");
+    wrap.dataset.kind = item.kind || "pdf";
+    if (item.coverDataUrl) {
+      const img = document.createElement("img");
+      img.src = item.coverDataUrl;
+      img.alt = "";
+      img.loading = "lazy";
+      wrap.appendChild(img);
+    } else {
+      const ph = el("div", "cover-placeholder");
+      ph.append(
+        el("span", "cover-ph-fmt", item.formatLabel || "DOC"),
+        el("span", "cover-ph-title", (item.title || item.name).slice(0, 46)),
+      );
+      wrap.appendChild(ph);
+    }
+    const badge = el("span", "lib-fmt-badge", item.formatLabel || "PDF");
+    badge.dataset.kind = item.kind || "pdf";
+    wrap.appendChild(badge);
+    return wrap;
+  }
+
+  renderHomeRecent() {
+    const sec = $("homeRecentSection");
+    const list = $("homeRecentList");
+    const topBtn = $("homeLibraryBtn");
+    const countPill = $("homeLibraryCount");
+
+    const items = S.libraryItems;
+    if (countPill) countPill.textContent = String(items.length);
+    if (topBtn) topBtn.hidden = items.length === 0;
+    if (!sec || !list) return;
+
+    list.replaceChildren();
+    if (!items.length) {
+      sec.hidden = true;
+      return;
+    }
+
+    sec.hidden = false;
+    for (const item of items.slice(0, 4)) {
+      const card = el("button", "recent-card");
+      card.type = "button";
+      card.title = `${item.title} (${fmtSize(item.size)} · ${item.hasFile ? "Offline" : "Apenas metadados"})`;
+
+      const cover = this.#buildCoverNode(item);
+      const info = el("div", "recent-info");
+      info.appendChild(el("strong", "recent-title", item.title || item.name));
+
+      const subText = item.progressLabel
+        ? `${item.progressLabel}${item.hasFile ? "" : " · local"}`
+        : fmtSize(item.size);
+      info.appendChild(el("span", "recent-meta", subText));
+
+      const bar = el("div", "recent-progress");
+      const fill = el("span");
+      fill.style.width = `${clamp(item.progressPct || 0, 0, 100)}%`;
+      bar.appendChild(fill);
+      info.appendChild(bar);
+
+      card.append(cover, info);
+      card.addEventListener("click", () => this.openLibraryEntry(item.key));
+      list.appendChild(card);
+    }
+  }
+
+  renderModalGrid() {
+    const grid = $("libGrid");
+    const empty = $("libEmptyState");
+    const clearBtn = $("libClearAllBtn");
+    if (!grid) return;
+
+    if (clearBtn) clearBtn.disabled = S.libraryItems.length === 0;
+    grid.replaceChildren();
+
+    const filtered = S.libraryItems.filter((item) => {
+      if (this.filter !== "all" && item.kind !== this.filter) return false;
+      if (this.query) {
+        const hay = `${item.title || ""} ${item.author || ""} ${item.name || ""}`.toLowerCase();
+        if (!hay.includes(this.query)) return false;
+      }
+      return true;
+    });
+
+    if (empty) {
+      empty.hidden = filtered.length > 0;
+      empty.textContent = S.libraryItems.length
+        ? "Nenhum livro corresponde a este filtro."
+        : "Sua estante local está vazia. Abra um PDF, EPUB, MD ou TXT para salvá-lo aqui.";
+    }
+
+    for (const item of filtered) {
+      const card = el("article", "lib-card");
+      const openBtn = el("button", "lib-card-main");
+      openBtn.type = "button";
+      openBtn.addEventListener("click", () => this.openLibraryEntry(item.key));
+
+      const cover = this.#buildCoverNode(item);
+      const body = el("div", "lib-card-body");
+      body.appendChild(el("h3", "lib-card-title", item.title || item.name));
+      if (item.author) {
+        body.appendChild(el("p", "lib-card-author", item.author));
+      }
+
+      const stats = [];
+      if (item.progressLabel) stats.push(item.progressLabel);
+      stats.push(fmtSize(item.size));
+      if (item.annotCount > 0) stats.push(`${item.annotCount} notas`);
+      body.appendChild(el("div", "lib-card-meta", stats.join(" · ")));
+
+      const prog = el("div", "recent-progress");
+      const fill = el("span");
+      fill.style.width = `${clamp(item.progressPct || 0, 0, 100)}%`;
+      prog.appendChild(fill);
+      body.appendChild(prog);
+
+      openBtn.append(cover, body);
+
+      const foot = el("div", "lib-card-foot");
+      const statusTag = el(
+        "button",
+        `lib-cache-pill${item.hasFile ? " is-cached" : ""}`,
+        item.hasFile ? "Offline ✓" : "Reabrir do disco",
+      );
+      statusTag.type = "button";
+      statusTag.title = item.hasFile
+        ? "Salvo no cache offline (clique para remover arquivo e liberar espaço)"
+        : "Somente histórico salvo — clique para salvar arquivo offline";
+      statusTag.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.toggleEntryFileCache(item);
+      });
+
+      const rightFoot = el("div", "lib-card-actions");
+      rightFoot.appendChild(el("span", "lib-time", relativeTimeLabel(item.lastOpenedAt)));
+
+      const delBtn = el("button", "icon-mini-btn", "✕");
+      delBtn.type = "button";
+      delBtn.title = "Remover da estante";
+      delBtn.ariaLabel = "Remover da estante";
+      delBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.deleteLibraryEntry(item.key);
+      });
+
+      rightFoot.appendChild(delBtn);
+      foot.append(statusTag, rightFoot);
+      card.append(openBtn, foot);
+      grid.appendChild(card);
+    }
+  }
+}

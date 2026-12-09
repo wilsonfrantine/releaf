@@ -1,0 +1,625 @@
+import { S, resolveAnnotStyle } from "./state.js";
+import { $, clamp, el } from "./utils.js";
+
+const FONT_STACKS = {
+  serif: "'Literata', Georgia, Cambria, 'Times New Roman', serif",
+  sans: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+  dyslexic: "'Atkinson Hyperlegible', 'Inter', sans-serif",
+  mono: "'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace",
+};
+
+const WIDTH_MAP = {
+  narrow: "560px",
+  comfort: "680px",
+  wide: "840px",
+};
+
+export class ReflowReaderController {
+  constructor({ onChapterChange, onProgressSave, onAfterRender, onFocusTap } = {}) {
+    this.onChapterChange = onChapterChange;
+    this.onProgressSave = onProgressSave;
+    this.onAfterRender = onAfterRender;
+    this.onFocusTap = onFocusTap;
+
+    this.reflowView = $("reflowView");
+    this.viewport = $("reflowViewport");
+    this.article = $("reflowArticle");
+    this.chapterMeta = $("reflowChapterMeta");
+    this.content = $("reflowContent");
+    this.pageBreaksLayer = $("reflowPageBreaks");
+    this.marginComments = $("reflowMarginComments");
+    this.pinsLayer = $("reflowPinsLayer");
+    this.pagedSentinel = $("reflowPagedSentinel");
+    this.edgePrevBtn = $("rfPagedEdgePrev");
+    this.edgeNextBtn = $("rfPagedEdgeNext");
+    this.footerNav = $("reflowFooterNav");
+    this.prevBtn = $("rfPrevChapterBtn");
+    this.nextBtn = $("rfNextChapterBtn");
+    this.posLabel = $("rfChapterPosLabel");
+
+    this.pagedIndex = 0;
+    this.pagedTotal = 1;
+    this._scrollTimer = null;
+
+    this.#bindEvents();
+  }
+
+  #bindEvents() {
+    this.content?.addEventListener("click", (e) => {
+      const link = e.target.closest("a[data-rf-chapter], a[data-rf-anchor]");
+      if (link) {
+        e.preventDefault();
+        const chAttr = link.getAttribute("data-rf-chapter");
+        const anchorId = link.getAttribute("data-rf-anchor") || "";
+        const targetCh = chAttr != null && chAttr !== "" ? Number(chAttr) : S.chapterIndex;
+        if (Number.isFinite(targetCh)) {
+          this.goToChapter(targetCh, anchorId);
+        }
+        return;
+      }
+
+      const mark = e.target.closest("mark.rf-highlight");
+      if (mark?.dataset.annotId && !window.getSelection()?.toString().trim()) {
+        window.dispatchEvent(
+          new CustomEvent("releaf:open-annot", { detail: { id: mark.dataset.annotId, rect: mark.getBoundingClientRect() } }),
+        );
+      }
+    });
+
+    this.prevBtn?.addEventListener("click", () => this.prev());
+    this.nextBtn?.addEventListener("click", () => this.next());
+    this.edgePrevBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.prev();
+    });
+    this.edgeNextBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.next();
+    });
+
+    this.content?.addEventListener(
+      "load",
+      (e) => {
+        if (e.target?.tagName === "IMG" && S.doc?.isReflow) {
+          if (S.ebookPrefs.layout === "paged") {
+            this.measurePagedColumns();
+            this.#syncEdgeButtons();
+          } else {
+            this.renderVirtualPageBreaks();
+            this.renderMarginComments();
+          }
+        }
+      },
+      true,
+    );
+
+    this.viewport?.addEventListener(
+      "scroll",
+      () => {
+        if (!S.doc?.isReflow) return;
+        if (S.ebookPrefs.layout === "paged") {
+          const stride = Math.max(1, this.viewport.clientWidth);
+          this.pagedIndex = Math.max(0, Math.round(this.viewport.scrollLeft / stride));
+          this.#syncEdgeButtons();
+          this.onChapterChange?.(S.chapterIndex);
+        }
+        clearTimeout(this._scrollTimer);
+        this._scrollTimer = setTimeout(() => {
+          this.onProgressSave?.(this.getProgressState());
+        }, 250);
+      },
+      { passive: true },
+    );
+
+    this.viewport?.addEventListener("click", (e) => {
+      if (!S.doc?.isReflow) return;
+      const ws = document.getElementById("viewWorkspace");
+      const isFocus = Boolean(ws?.classList.contains("is-focus"));
+      const isPaged = S.ebookPrefs.layout === "paged";
+      if (!isFocus && !isPaged) return;
+      if (window.getSelection()?.toString().trim()) return;
+      if (e.target.closest("a, button, mark.rf-highlight, .sel-handle, .reflow-margin-card, input, select")) return;
+      const rect = this.viewport.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+      if (relX < 0.22) {
+        this.prev();
+      } else if (relX > 0.78) {
+        this.next();
+      } else if (isFocus) {
+        this.onFocusTap?.();
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      if (!S.doc?.isReflow) return;
+      if (S.ebookPrefs.layout === "paged") {
+        this.measurePagedColumns();
+        this.#syncEdgeButtons();
+      } else {
+        this.renderVirtualPageBreaks();
+      }
+      this.renderMarginComments();
+    });
+  }
+
+  open(doc, savedState = null) {
+    const rawIdx =
+      typeof savedState?.chapterIndex === "number"
+        ? savedState.chapterIndex
+        : typeof savedState?.page === "number"
+          ? savedState.page - 1
+          : 0;
+    const chIdx = clamp(rawIdx, 0, Math.max(0, doc.chapters.length - 1));
+    this.applyPreferences();
+    this.renderChapter(chIdx, {
+      scrollRatio: typeof savedState?.scrollRatio === "number" ? savedState.scrollRatio : 0,
+    });
+  }
+
+  clear() {
+    if (this.content) this.content.innerHTML = "";
+    if (this.chapterMeta) {
+      this.chapterMeta.replaceChildren();
+      this.chapterMeta.hidden = false;
+    }
+    if (this.pageBreaksLayer) this.pageBreaksLayer.replaceChildren();
+    if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
+    if (this.marginComments) {
+      this.marginComments.innerHTML = "";
+      this.marginComments.hidden = true;
+    }
+    if (this.pinsLayer) this.pinsLayer.innerHTML = "";
+    this.reflowView?.classList.remove("has-margin-comments", "is-paged-mode");
+    if (this.edgePrevBtn) this.edgePrevBtn.hidden = true;
+    if (this.edgeNextBtn) this.edgeNextBtn.hidden = true;
+    this.pagedIndex = 0;
+    this.pagedTotal = 1;
+  }
+
+  applyPreferences() {
+    if (!this.reflowView) return;
+    const p = S.ebookPrefs;
+    this.reflowView.style.setProperty("--rf-font-family", FONT_STACKS[p.font] || FONT_STACKS.serif);
+    this.reflowView.style.setProperty("--rf-font-size", `${clamp(Number(p.fontSize) || 18, 14, 28)}px`);
+    this.reflowView.style.setProperty("--rf-line-height", String(clamp(Number(p.lineHeight) || 1.7, 1.3, 2.2)));
+    this.reflowView.style.setProperty("--rf-max-width", WIDTH_MAP[p.width] || WIDTH_MAP.comfort);
+    this.reflowView.style.setProperty("--rf-text-align", p.align === "justify" ? "justify" : "left");
+
+    const isPaged = p.layout === "paged";
+    this.reflowView.classList.toggle("is-paged-mode", isPaged);
+    this.viewport?.classList.toggle("is-paged", isPaged);
+    if (this.footerNav) {
+      this.footerNav.hidden = isPaged;
+    }
+    if (this.edgePrevBtn) this.edgePrevBtn.hidden = !isPaged;
+    if (this.edgeNextBtn) this.edgeNextBtn.hidden = !isPaged;
+
+    if (S.doc?.isReflow) {
+      requestAnimationFrame(() => {
+        if (isPaged) {
+          if (this.pageBreaksLayer) this.pageBreaksLayer.replaceChildren();
+          this.measurePagedColumns();
+        } else {
+          this.pagedIndex = 0;
+          this.pagedTotal = 1;
+          if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
+          if (this.viewport) this.viewport.scrollLeft = 0;
+          this.renderVirtualPageBreaks();
+        }
+        this.#syncEdgeButtons();
+        this.renderMarginComments();
+        this.onChapterChange?.(S.chapterIndex);
+      });
+    }
+  }
+
+  renderChapter(index, opts = {}) {
+    if (!S.doc?.isReflow || !this.content) return;
+    const chapters = S.doc.chapters;
+    const chIdx = clamp(Number(index) || 0, 0, Math.max(0, chapters.length - 1));
+    S.chapterIndex = chIdx;
+    S.readPage = chIdx + 1;
+
+    const chapter = chapters[chIdx];
+    this.#renderChapterMeta(chapter, chIdx, chapters.length);
+    this.content.innerHTML = chapter?.html || "";
+    if (this.pinsLayer) this.pinsLayer.innerHTML = "";
+    if (this.pageBreaksLayer) this.pageBreaksLayer.replaceChildren();
+
+    this.#syncFooterButtons(chIdx, chapters.length);
+    this.renderChapterAnnotations();
+    this.onAfterRender?.();
+
+    const isPaged = S.ebookPrefs.layout === "paged";
+    requestAnimationFrame(() => {
+      if (!this.viewport) return;
+      if (isPaged) {
+        this.measurePagedColumns({ keepIndex: false });
+        if (opts.anchorId) {
+          this.scrollToAnchor(opts.anchorId);
+        } else if (opts.atEnd) {
+          this.goToPagedColumn(this.pagedTotal - 1, false);
+        } else if (typeof opts.scrollRatio === "number" && opts.scrollRatio > 0) {
+          const targetCol = Math.round(opts.scrollRatio * Math.max(0, this.pagedTotal - 1));
+          this.goToPagedColumn(targetCol, false);
+        } else {
+          this.goToPagedColumn(0, false);
+        }
+      } else {
+        if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
+        if (opts.anchorId) {
+          this.scrollToAnchor(opts.anchorId);
+        } else if (typeof opts.scrollRatio === "number" && opts.scrollRatio > 0) {
+          const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
+          this.viewport.scrollTop = Math.round(maxScroll * clamp(opts.scrollRatio, 0, 1));
+        } else {
+          this.viewport.scrollTop = 0;
+        }
+        this.renderVirtualPageBreaks();
+        this.renderMarginComments();
+      }
+      this.#syncEdgeButtons();
+      this.onChapterChange?.(chIdx);
+      this.onProgressSave?.(this.getProgressState());
+    });
+  }
+
+  #renderChapterMeta(chapter, chIdx, total) {
+    if (!this.chapterMeta) return;
+    this.chapterMeta.replaceChildren();
+    const isCoverOnly = !chapter?.text?.trim() && /<img|<image/i.test(chapter?.html || "");
+    if (isCoverOnly) {
+      this.chapterMeta.hidden = true;
+      return;
+    }
+    this.chapterMeta.hidden = false;
+    const bookLabel = (S.doc?.title || "").trim();
+    const chLabel = (chapter?.title || `Capítulo ${chIdx + 1}`).trim();
+    if (bookLabel && bookLabel !== chLabel) {
+      this.chapterMeta.append(
+        el("span", "rf-meta-book", bookLabel),
+        el("span", "rf-meta-sep", "•"),
+        el("span", "rf-meta-chapter", chLabel),
+      );
+    } else {
+      this.chapterMeta.append(
+        el("span", "rf-meta-book", chLabel),
+        el("span", "rf-meta-sep", "•"),
+      );
+    }
+    this.chapterMeta.append(el("span", "rf-meta-count", `Capítulo ${chIdx + 1} de ${total}`));
+  }
+
+  renderVirtualPageBreaks() {
+    if (!this.pageBreaksLayer) return;
+    this.pageBreaksLayer.replaceChildren();
+    if (
+      !S.doc?.isReflow ||
+      S.ebookPrefs.layout === "paged" ||
+      !S.ebookPrefs.virtualBreaks ||
+      !this.content ||
+      !this.article
+    ) {
+      return;
+    }
+
+    const step = clamp(Number(S.ebookPrefs.virtualBreakHeight) || 900, 550, 1400);
+    const contentTop = this.content.offsetTop;
+    const contentBottom = contentTop + this.content.offsetHeight;
+    if (contentBottom - contentTop < step * 1.15) return;
+
+    const artRect = this.article.getBoundingClientRect();
+    const blockBottoms = [];
+    for (const blk of this.content.querySelectorAll("p, h1, h2, h3, h4, blockquote, pre, ul, ol, table, hr, figure")) {
+      const bRect = blk.getBoundingClientRect();
+      if (!bRect.height) continue;
+      blockBottoms.push(bRect.bottom - artRect.top);
+    }
+
+    let cursorY = contentTop;
+    let pageNum = 2;
+    const tolerance = 140;
+    const tailMargin = 120;
+
+    while (cursorY + step < contentBottom - tailMargin) {
+      const target = cursorY + step;
+      let bestY = null;
+      let bestDist = Infinity;
+      for (const b of blockBottoms) {
+        if (b <= cursorY + step * 0.55 || b >= contentBottom - tailMargin) continue;
+        const d = Math.abs(b - target);
+        if (d <= tolerance && d < bestDist) {
+          bestDist = d;
+          bestY = b;
+        }
+      }
+      const breakY = bestY ?? target;
+      const line = el("div", "rf-vpage-break");
+      line.style.top = `${Math.round(breakY)}px`;
+      line.appendChild(el("span", "rf-vpage-label", `Pág. ${pageNum++}`));
+      this.pageBreaksLayer.appendChild(line);
+      cursorY = breakY;
+    }
+  }
+
+  #syncFooterButtons(chIdx, total) {
+    if (this.prevBtn) this.prevBtn.disabled = chIdx <= 0;
+    if (this.nextBtn) this.nextBtn.disabled = chIdx >= total - 1;
+    if (this.posLabel) this.posLabel.textContent = `Capítulo ${chIdx + 1} de ${total}`;
+  }
+
+  #syncEdgeButtons() {
+    const chTotal = S.doc?.chapters?.length || 1;
+    const atStart = S.chapterIndex <= 0 && this.pagedIndex <= 0;
+    const atEnd = S.chapterIndex >= chTotal - 1 && this.pagedIndex >= this.pagedTotal - 1;
+    if (this.edgePrevBtn) this.edgePrevBtn.disabled = atStart;
+    if (this.edgeNextBtn) this.edgeNextBtn.disabled = atEnd;
+  }
+
+  goToChapter(index, anchorId = "", opts = {}) {
+    if (!S.doc?.isReflow) return;
+    const chIdx = clamp(Number(index) || 0, 0, S.doc.chapters.length - 1);
+    if (chIdx === S.chapterIndex && anchorId && !opts.forceRender) {
+      this.scrollToAnchor(anchorId);
+      return;
+    }
+    this.renderChapter(chIdx, { ...opts, anchorId });
+  }
+
+  goToPage(pageNo) {
+    this.goToChapter((Number(pageNo) || 1) - 1);
+  }
+
+  next() {
+    if (!S.doc?.isReflow) return;
+    if (S.ebookPrefs.layout === "paged") {
+      if (this.pagedIndex < this.pagedTotal - 1) {
+        this.goToPagedColumn(this.pagedIndex + 1, true);
+        return;
+      }
+    }
+    if (S.chapterIndex < S.doc.chapters.length - 1) {
+      this.renderChapter(S.chapterIndex + 1);
+    }
+  }
+
+  prev() {
+    if (!S.doc?.isReflow) return;
+    if (S.ebookPrefs.layout === "paged") {
+      if (this.pagedIndex > 0) {
+        this.goToPagedColumn(this.pagedIndex - 1, true);
+        return;
+      }
+    }
+    if (S.chapterIndex > 0) {
+      this.renderChapter(S.chapterIndex - 1, { atEnd: S.ebookPrefs.layout === "paged" });
+    }
+  }
+
+  measurePagedColumns({ keepIndex = true } = {}) {
+    if (!this.viewport || S.ebookPrefs.layout !== "paged") return;
+    if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
+    const stride = Math.max(1, this.viewport.clientWidth);
+    const total = Math.max(1, Math.ceil((this.viewport.scrollWidth - 4) / stride));
+    if (this.pagedSentinel) {
+      this.pagedSentinel.style.left = `${total * stride - 1}px`;
+    }
+    this.pagedTotal = total;
+    if (keepIndex) {
+      this.pagedIndex = clamp(this.pagedIndex, 0, total - 1);
+      this.viewport.scrollLeft = this.pagedIndex * stride;
+    } else {
+      this.pagedIndex = clamp(this.pagedIndex, 0, total - 1);
+    }
+    this.#syncEdgeButtons();
+  }
+
+  goToPagedColumn(colIndex, smooth = true) {
+    if (!this.viewport) return;
+    const stride = Math.max(1, this.viewport.clientWidth);
+    this.pagedIndex = clamp(colIndex, 0, Math.max(0, this.pagedTotal - 1));
+    this.viewport.scrollTo({
+      left: this.pagedIndex * stride,
+      behavior: smooth ? "smooth" : "auto",
+    });
+    this.#syncEdgeButtons();
+    this.onChapterChange?.(S.chapterIndex);
+  }
+
+  scrollToAnchor(anchorId) {
+    if (!anchorId || !this.content) return;
+    const clean = anchorId.replace(/^#/, "");
+    const target =
+      this.content.querySelector(`[id="${CSS.escape(clean)}"]`) ||
+      this.content.querySelector(`a[name="${CSS.escape(clean)}"]`);
+    if (!target) return;
+    if (S.ebookPrefs.layout === "paged" && this.viewport) {
+      const stride = Math.max(1, this.viewport.clientWidth);
+      const vpRect = this.viewport.getBoundingClientRect();
+      const tRect = target.getBoundingClientRect();
+      const absLeft = tRect.left - vpRect.left + this.viewport.scrollLeft;
+      const col = Math.floor(Math.max(0, absLeft) / stride);
+      this.goToPagedColumn(col, true);
+    } else {
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  scrollToAnnotation(annotId) {
+    if (!this.content) return;
+    const mark = this.content.querySelector(`mark.rf-highlight[data-annot-id="${CSS.escape(annotId)}"]`);
+    if (!mark) return;
+    if (S.ebookPrefs.layout === "paged" && this.viewport) {
+      const stride = Math.max(1, this.viewport.clientWidth);
+      const vpRect = this.viewport.getBoundingClientRect();
+      const mRect = mark.getBoundingClientRect();
+      const absLeft = mRect.left - vpRect.left + this.viewport.scrollLeft;
+      const col = Math.floor(Math.max(0, absLeft) / stride);
+      this.goToPagedColumn(col, true);
+    } else {
+      mark.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+    mark.classList.add("is-flash");
+    setTimeout(() => mark.classList.remove("is-flash"), 1100);
+  }
+
+  getProgressState() {
+    if (!S.doc?.isReflow || !this.viewport) {
+      return { chapterIndex: 0, page: 1, scrollRatio: 0 };
+    }
+    let scrollRatio = 0;
+    if (S.ebookPrefs.layout === "paged") {
+      scrollRatio = this.pagedTotal > 1 ? this.pagedIndex / (this.pagedTotal - 1) : 0;
+    } else {
+      const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
+      scrollRatio = maxScroll > 0 ? this.viewport.scrollTop / maxScroll : 0;
+    }
+    return {
+      chapterIndex: S.chapterIndex,
+      page: S.chapterIndex + 1,
+      scrollRatio: Number(scrollRatio.toFixed(4)),
+    };
+  }
+
+  getPageStatusLabel() {
+    if (!S.doc?.isReflow) return "";
+    const chTotal = S.doc.chapters.length;
+    const base = `Cap. ${S.chapterIndex + 1} / ${chTotal}`;
+    if (S.ebookPrefs.layout === "paged" && this.pagedTotal > 1) {
+      return `${base} · ${this.pagedIndex + 1}/${this.pagedTotal}`;
+    }
+    return base;
+  }
+
+  renderChapterAnnotations() {
+    if (!this.content || !S.doc?.isReflow) return;
+    // Unwrap existing rf-highlight marks
+    for (const mark of [...this.content.querySelectorAll("mark.rf-highlight")]) {
+      const parent = mark.parentNode;
+      if (!parent) continue;
+      while (mark.firstChild) {
+        parent.insertBefore(mark.firstChild, mark);
+      }
+      parent.removeChild(mark);
+    }
+    this.content.normalize();
+
+    const list = S.annotations
+      .filter(
+        (a) =>
+          a.chapterIndex === S.chapterIndex &&
+          typeof a.startOffset === "number" &&
+          typeof a.endOffset === "number" &&
+          a.endOffset > a.startOffset,
+      )
+      .sort((a, b) => b.startOffset - a.startOffset);
+
+    if (!list.length) {
+      this.renderMarginComments();
+      return;
+    }
+
+    // Apply highlights in reverse offset order so earlier offsets never shift before processing
+    for (const annot of list) {
+      this.#wrapOffsetRange(annot.startOffset, annot.endOffset, annot);
+    }
+
+    this.renderMarginComments();
+  }
+
+  #wrapOffsetRange(startOffset, endOffset, annot) {
+    const walker = document.createTreeWalker(this.content, NodeFilter.SHOW_TEXT);
+    const segments = [];
+    let cursor = 0;
+    let node;
+    while ((node = walker.nextNode())) {
+      const len = node.nodeValue?.length || 0;
+      const next = cursor + len;
+      if (next > startOffset && cursor < endOffset) {
+        segments.push({
+          node,
+          localStart: Math.max(0, startOffset - cursor),
+          localEnd: Math.min(len, endOffset - cursor),
+        });
+      }
+      cursor = next;
+      if (cursor >= endOffset) break;
+    }
+
+    for (let i = segments.length - 1; i >= 0; i--) {
+      const { node: textNode, localStart, localEnd } = segments[i];
+      if (localEnd <= localStart) continue;
+      const range = document.createRange();
+      range.setStart(textNode, localStart);
+      range.setEnd(textNode, localEnd);
+      const style = resolveAnnotStyle(annot);
+      const mark = document.createElement("mark");
+      mark.className = "rf-highlight";
+      mark.dataset.annotId = annot.id;
+      mark.dataset.color = annot.color || "yellow";
+      mark.style.setProperty("--rf-hl-bg", style.fill);
+      mark.style.setProperty("--rf-hl-border", style.stroke);
+      if (annot.comment || annot.note) {
+        mark.classList.add("has-note");
+        mark.title = annot.comment || annot.note;
+      }
+      try {
+        range.surroundContents(mark);
+      } catch {
+        // Fallback if partial node split fails
+        const frag = range.extractContents();
+        mark.appendChild(frag);
+        range.insertNode(mark);
+      }
+    }
+  }
+
+  renderMarginComments() {
+    if (!this.marginComments || !this.reflowView || !this.content || !S.doc?.isReflow) return;
+    const isWide = window.innerWidth >= 1280 && S.ebookPrefs.layout !== "paged";
+    const commented = S.annotations
+      .filter((a) => a.chapterIndex === S.chapterIndex && (a.comment || a.note)?.trim())
+      .sort((a, b) => (a.startOffset ?? 0) - (b.startOffset ?? 0));
+
+    if (!isWide || !commented.length) {
+      this.marginComments.innerHTML = "";
+      this.marginComments.hidden = true;
+      this.reflowView.classList.remove("has-margin-comments");
+      return;
+    }
+
+    this.marginComments.hidden = false;
+    this.reflowView.classList.add("has-margin-comments");
+    this.marginComments.innerHTML = "";
+
+    const articleRect = this.article.getBoundingClientRect();
+    let minNextTop = 0;
+
+    for (const annot of commented) {
+      const firstMark = this.content.querySelector(`mark.rf-highlight[data-annot-id="${CSS.escape(annot.id)}"]`);
+      let desiredTop = minNextTop;
+      if (firstMark) {
+        desiredTop = Math.max(minNextTop, firstMark.getBoundingClientRect().top - articleRect.top);
+      }
+      const style = resolveAnnotStyle(annot);
+      const card = el("div", "reflow-margin-card");
+      card.dataset.annotId = annot.id;
+      card.dataset.color = annot.color || "yellow";
+      card.style.setProperty("--annot-color", style.stroke);
+      card.style.top = `${Math.round(desiredTop)}px`;
+      const qText = annot.quote
+        ? `“${annot.quote.slice(0, 72)}${annot.quote.length > 72 ? "…" : ""}”`
+        : "Nota";
+      card.append(
+        el("div", "margin-card-quote", qText),
+        el("div", "margin-card-note", annot.comment || annot.note),
+      );
+      card.addEventListener("click", () => {
+        const rect = firstMark?.getBoundingClientRect() || card.getBoundingClientRect();
+        window.dispatchEvent(new CustomEvent("releaf:open-annot", { detail: { id: annot.id, rect } }));
+      });
+      this.marginComments.appendChild(card);
+      minNextTop = desiredTop + 76;
+    }
+  }
+}

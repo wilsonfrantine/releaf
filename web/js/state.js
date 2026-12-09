@@ -82,6 +82,92 @@ export const DEFAULT_ANNOT_PREFS = {
   holdToSnap: true,
 };
 
+export const DEFAULT_EBOOK_PREFS = {
+  layout: "scroll", // "scroll" | "paged"
+  font: "serif", // "serif" | "sans" | "dyslexic" | "mono"
+  fontSize: 18, // 14..28
+  lineHeight: 1.7, // 1.3..2.2
+  width: "comfort", // "narrow" | "comfort" | "wide"
+  align: "left", // "left" | "justify"
+  virtualBreaks: true,
+  virtualBreakHeight: 900, // 550..1400
+};
+
+const EBOOK_FONTS = ["serif", "sans", "dyslexic", "mono"];
+const EBOOK_WIDTHS = ["narrow", "comfort", "wide"];
+const EBOOK_LAYOUTS = ["scroll", "paged"];
+const EBOOK_ALIGNS = ["left", "justify"];
+
+export function loadEbookPrefs() {
+  try {
+    const raw = localStorage.getItem("releaf-ebook-prefs");
+    if (!raw) return { ...DEFAULT_EBOOK_PREFS };
+    const parsed = JSON.parse(raw);
+    return {
+      layout: EBOOK_LAYOUTS.includes(parsed?.layout) ? parsed.layout : DEFAULT_EBOOK_PREFS.layout,
+      font: EBOOK_FONTS.includes(parsed?.font) ? parsed.font : DEFAULT_EBOOK_PREFS.font,
+      fontSize: typeof parsed?.fontSize === "number"
+        ? Math.min(28, Math.max(14, Math.round(parsed.fontSize)))
+        : DEFAULT_EBOOK_PREFS.fontSize,
+      lineHeight: typeof parsed?.lineHeight === "number"
+        ? Math.min(2.2, Math.max(1.3, Number(parsed.lineHeight.toFixed(2))))
+        : DEFAULT_EBOOK_PREFS.lineHeight,
+      width: EBOOK_WIDTHS.includes(parsed?.width) ? parsed.width : DEFAULT_EBOOK_PREFS.width,
+      align: EBOOK_ALIGNS.includes(parsed?.align) ? parsed.align : DEFAULT_EBOOK_PREFS.align,
+      virtualBreaks: typeof parsed?.virtualBreaks === "boolean"
+        ? parsed.virtualBreaks
+        : DEFAULT_EBOOK_PREFS.virtualBreaks,
+      virtualBreakHeight: typeof parsed?.virtualBreakHeight === "number"
+        ? Math.min(1400, Math.max(550, Math.round(parsed.virtualBreakHeight / 50) * 50))
+        : DEFAULT_EBOOK_PREFS.virtualBreakHeight,
+    };
+  } catch {
+    return { ...DEFAULT_EBOOK_PREFS };
+  }
+}
+
+export function saveEbookPrefs(prefs) {
+  try {
+    localStorage.setItem("releaf-ebook-prefs", JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export const DEFAULT_LIBRARY_PREFS = {
+  autoSave: true,
+  pdfMaxMb: 10, // 0 | 5 | 10 | 25 | 50 | 100
+};
+
+const LIB_PDF_LIMITS = [0, 5, 10, 25, 50, 100];
+
+export function loadLibraryPrefs() {
+  try {
+    const raw = localStorage.getItem("releaf-library-prefs");
+    if (!raw) return { ...DEFAULT_LIBRARY_PREFS };
+    const parsed = JSON.parse(raw);
+    return {
+      autoSave:
+        typeof parsed?.autoSave === "boolean"
+          ? parsed.autoSave
+          : DEFAULT_LIBRARY_PREFS.autoSave,
+      pdfMaxMb: LIB_PDF_LIMITS.includes(Number(parsed?.pdfMaxMb))
+        ? Number(parsed.pdfMaxMb)
+        : DEFAULT_LIBRARY_PREFS.pdfMaxMb,
+    };
+  } catch {
+    return { ...DEFAULT_LIBRARY_PREFS };
+  }
+}
+
+export function saveLibraryPrefs(prefs) {
+  try {
+    localStorage.setItem("releaf-library-prefs", JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 function normalizeHex(hex, fallback = "#eab308") {
   return /^#[0-9a-f]{6}$/i.test(hex || "") ? hex.toLowerCase() : fallback;
 }
@@ -211,6 +297,10 @@ export const S = {
   readFit: "width", // "width" | "page" | "custom"
   readZoom: 1.0,
   readPage: 1,
+  chapterIndex: 0,
+  ebookPrefs: loadEbookPrefs(),
+  libraryPrefs: loadLibraryPrefs(),
+  libraryItems: [],
 
   sidebarTab: "outline", // "outline" | "pages"
   readInspectorTab: "settings", // "settings" | "annotations"

@@ -39,7 +39,7 @@ export function pdfFilename(name, fallback = "documento") {
 }
 
 export function fileStem(name) {
-  return (name || "documento").replace(/\.pdf$/i, "");
+  return (name || "documento").replace(/\.(pdf|epub|md|markdown|txt)$/i, "");
 }
 
 export function fillTemplate(template, seg, index, total, bookName) {

@@ -3,6 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#15171c" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Releaf">
 <script>
 try {
   const theme = localStorage.getItem("releaf-theme") ?? localStorage.getItem("folio-theme");
@@ -11,16 +17,18 @@ try {
   document.documentElement.dataset.theme = "auto";
 }
 </script>
-<title>Releaf PDF — Leitor e editor de documentos local</title>
+<title>Releaf Reader — Leitor e editor de documentos local</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&family=Literata:ital,opsz,wght@0,7..72,400..700;1,7..72,400..700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="./style.css">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2315171c'/><rect x='.5' y='.5' width='31' height='31' rx='7.5' fill='none' stroke='%23ffffff' stroke-opacity='.12'/><path d='M7.5 24.5v-8.4c0-5 3.8-8.6 8.8-8.6H24.5L7.5 24.5z' fill='%23a5b4fc' fill-opacity='.45'/><path d='M24.5 7.5v8.4c0 5-3.8 8.6-8.8 8.6H7.5L24.5 7.5z' fill='%236e7bf2'/><path d='M7.5 24.5l12.2-12.2' stroke='%2315171c' stroke-width='1.8' stroke-linecap='round' fill='none'/></svg>">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
 </head>
 <body>
 
-<input type="file" id="fileInput" accept="application/pdf" hidden>
+<input type="file" id="fileInput" accept=".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain" hidden>
 
 <!-- ── Home / Launchpad View ────────────────────────────────────────── -->
 <div id="viewHome" class="home-shell">
@@ -32,10 +40,14 @@ try {
         <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
       </svg>
       <span class="brand-name">Releaf</span>
-      <span class="brand-sub">PDF</span>
+      <span class="brand-sub">Reader</span>
       <span class="brand-badge">Local</span>
     </div>
     <div class="topbar-right">
+      <button type="button" class="btn btn-ghost sm" id="homeLibraryBtn" title="Abrir estante local" hidden>
+        <span>Estante</span>
+        <span class="count-pill" id="homeLibraryCount">0</span>
+      </button>
       <button type="button" class="cmdk-trigger" id="homeCmdkBtn" title="Paleta de comandos (⌘K)">
         <span>Comandos</span>
         <kbd>⌘K</kbd>
@@ -58,7 +70,7 @@ try {
         <button type="button" class="task-choice selected" data-task="read" aria-pressed="true">
           <div class="task-choice-top">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
-            <span class="pill-tag">PDF · Anotações</span>
+            <span class="pill-tag">PDF · EPUB · MD · TXT</span>
           </div>
           <strong>Ler</strong>
           <span>Leitura confortável, foco e anotações de estudo</span>
@@ -107,6 +119,14 @@ try {
           <button type="button" class="btn btn-primary" id="continueLarge">Continuar</button>
         </div>
       </div>
+
+      <section class="home-recent" id="homeRecentSection" aria-label="Continuar lendo" hidden>
+        <div class="home-recent-head">
+          <span class="eyebrow">CONTINUAR LENDO</span>
+          <button type="button" class="link-reset-btn" id="homeOpenLibraryLink">Ver estante completa →</button>
+        </div>
+        <div class="home-recent-grid" id="homeRecentList"></div>
+      </section>
 
       <footer class="home-foot">
         <span class="privacy-pill"><span class="dot"></span> Processamento local · Sem conta · Grátis</span>
@@ -163,7 +183,11 @@ try {
           <div class="mode-menu-divider"></div>
           <button type="button" class="mode-menu-item" id="menuOpenFileBtn" role="menuitem">
             <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Abrir outro PDF…</span>
+            <span>Abrir arquivo…</span>
+          </button>
+          <button type="button" class="mode-menu-item" id="menuLibraryBtn" role="menuitem">
+            <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <span>Estante local</span>
           </button>
           <button type="button" class="mode-menu-item" id="menuHomeBtn" role="menuitem">
             <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
@@ -174,37 +198,63 @@ try {
 
       <span class="crumb-sep" aria-hidden="true">/</span>
       <span class="doc-title" id="docTitle">Documento</span>
+      <span class="doc-format-badge" id="docFormatBadge" hidden>PDF</span>
     </div>
 
     <div class="topbar-center">
       <!-- Read Mode Contextual Controls (hidden on mobile) -->
       <div class="ctx-toolbar" id="readToolbar">
-        <div class="seg-group">
-          <button type="button" class="icon-btn sm" id="readZoomOut" aria-label="Diminuir zoom" title="Diminuir zoom">−</button>
-          <button type="button" class="zoom-readout" id="readZoomLabel" title="Ajustar à largura">100%</button>
-          <button type="button" class="icon-btn sm" id="readZoomIn" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
+        <div class="ctx-group" id="pdfTopControls">
+          <div class="seg-group">
+            <button type="button" class="icon-btn sm" id="readZoomOut" aria-label="Diminuir zoom" title="Diminuir zoom">−</button>
+            <button type="button" class="zoom-readout" id="readZoomLabel" title="Ajustar à largura">100%</button>
+            <button type="button" class="icon-btn sm" id="readZoomIn" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
+          </div>
+
+          <button type="button" class="icon-btn sm" id="readFitToggleBtn" title="Ajustar à tela (largura / página inteira)" aria-label="Ajustar à tela">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/></svg>
+          </button>
+
+          <div class="seg-group hide-md" role="group" aria-label="Disposição das páginas">
+            <button type="button" class="seg-btn icon-seg is-active" data-read-layout="continuous" title="Rolagem contínua" aria-label="Rolagem contínua">
+              <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="8" rx="1.5"/><rect x="6" y="13" width="12" height="8" rx="1.5"/></svg>
+            </button>
+            <button type="button" class="seg-btn icon-seg" data-read-layout="seamless" title="Páginas conectadas (sem margens)" aria-label="Páginas conectadas">
+              <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M6 12h12" stroke-dasharray="2 2"/></svg>
+            </button>
+            <button type="button" class="seg-btn icon-seg" data-read-layout="single" title="Página única" aria-label="Página única">
+              <svg viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="1.5"/></svg>
+            </button>
+            <button type="button" class="seg-btn icon-seg" data-read-layout="spread" title="Duas páginas lado a lado" aria-label="Duas páginas">
+              <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="8" height="15" rx="1.5"/><rect x="13" y="4.5" width="8" height="15" rx="1.5"/></svg>
+            </button>
+          </div>
         </div>
 
-        <button type="button" class="icon-btn sm" id="readFitToggleBtn" title="Ajustar à tela (largura / página inteira)" aria-label="Ajustar à tela">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/></svg>
-        </button>
+        <div class="ctx-group" id="ebookTopControls" hidden>
+          <div class="seg-group">
+            <button type="button" class="icon-btn sm" id="rfTopPrevBtn" title="Capítulo / página anterior" aria-label="Capítulo anterior">
+              <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+            </button>
+            <span class="zoom-readout ebook-pos-readout" id="ebookChapterLabel">Cap. 1 / 1</span>
+            <button type="button" class="icon-btn sm" id="rfTopNextBtn" title="Próximo capítulo / página" aria-label="Próximo capítulo">
+              <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+            </button>
+          </div>
 
-        <div class="seg-group hide-md" role="group" aria-label="Disposição das páginas">
-          <button type="button" class="seg-btn icon-seg is-active" data-read-layout="continuous" title="Rolagem contínua" aria-label="Rolagem contínua">
-            <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="8" rx="1.5"/><rect x="6" y="13" width="12" height="8" rx="1.5"/></svg>
-          </button>
-          <button type="button" class="seg-btn icon-seg" data-read-layout="seamless" title="Páginas conectadas (sem margens)" aria-label="Páginas conectadas">
-            <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M6 12h12" stroke-dasharray="2 2"/></svg>
-          </button>
-          <button type="button" class="seg-btn icon-seg" data-read-layout="single" title="Página única" aria-label="Página única">
-            <svg viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="1.5"/></svg>
-          </button>
-          <button type="button" class="seg-btn icon-seg" data-read-layout="spread" title="Duas páginas lado a lado" aria-label="Duas páginas">
-            <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="8" height="15" rx="1.5"/><rect x="13" y="4.5" width="8" height="15" rx="1.5"/></svg>
-          </button>
+          <div class="seg-group">
+            <button type="button" class="icon-btn sm" id="rfTopFontDec" title="Diminuir fonte" aria-label="Diminuir fonte">A−</button>
+            <span class="zoom-readout" id="rfTopFontSize">18px</span>
+            <button type="button" class="icon-btn sm" id="rfTopFontInc" title="Aumentar fonte" aria-label="Aumentar fonte">A+</button>
+          </div>
+
+          <div class="seg-group hide-md" role="group" aria-label="Modo de paginação do livro">
+            <button type="button" class="seg-btn is-active" data-ebook-layout="scroll" title="Rolagem vertical por capítulo">Rolagem</button>
+            <button type="button" class="seg-btn" data-ebook-layout="paged" title="Paginação horizontal em colunas">Páginas</button>
+          </div>
         </div>
 
-        <button type="button" class="icon-btn sm" id="readSearchBtn" title="Buscar texto no PDF (⌘F)" aria-label="Buscar texto no PDF">
+        <button type="button" class="icon-btn sm" id="readSearchBtn" title="Buscar texto (⌘F)" aria-label="Buscar texto">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         </button>
 
@@ -455,6 +505,31 @@ try {
         </div>
       </section>
 
+      <!-- Reflowable Ebook Reader View (EPUB / MD / TXT) -->
+      <section class="stage-view reflow-view" id="reflowView" data-paper="original" hidden>
+        <div class="reflow-viewport" id="reflowViewport">
+          <article class="reflow-article" id="reflowArticle">
+            <div class="reflow-chapter-meta" id="reflowChapterMeta"></div>
+            <div class="reflow-content" id="reflowContent"></div>
+            <div class="reflow-page-breaks" id="reflowPageBreaks" aria-hidden="true"></div>
+            <div class="reflow-margin-comments" id="reflowMarginComments" hidden></div>
+            <div class="reflow-pins-layer" id="reflowPinsLayer"></div>
+            <footer class="reflow-footer-nav" id="reflowFooterNav">
+              <button type="button" class="btn btn-ghost sm" id="rfPrevChapterBtn">← Capítulo anterior</button>
+              <span class="rf-chapter-pos" id="rfChapterPosLabel">Capítulo 1 de 1</span>
+              <button type="button" class="btn btn-ghost sm" id="rfNextChapterBtn">Próximo capítulo →</button>
+            </footer>
+          </article>
+          <div class="reflow-paged-sentinel" id="reflowPagedSentinel" aria-hidden="true"></div>
+        </div>
+        <button type="button" class="rf-edge-nav rf-edge-prev" id="rfPagedEdgePrev" aria-label="Página anterior" title="Página anterior (←)" hidden>
+          <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button type="button" class="rf-edge-nav rf-edge-next" id="rfPagedEdgeNext" aria-label="Próxima página" title="Próxima página (→)" hidden>
+          <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </section>
+
       <!-- Organizer View (Extract & Split) -->
       <section class="stage-view organizer-view" id="organizerView" hidden>
         <div class="organizer-scroll" id="organizerScroll">
@@ -530,35 +605,117 @@ try {
             <details class="opt-section" open>
               <summary class="opt-summary">Visualização</summary>
               <div class="opt-body">
-                <div class="ins-group">
-                  <span class="ins-label">Disposição</span>
-                  <div class="choice-row icon-choice-row" role="group" aria-label="Disposição das páginas">
-                    <button type="button" class="choice-chip icon-chip is-active" data-read-layout="continuous" title="Rolagem contínua" aria-label="Rolagem contínua">
-                      <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="8" rx="1.5"/><rect x="6" y="13" width="12" height="8" rx="1.5"/></svg>
-                    </button>
-                    <button type="button" class="choice-chip icon-chip" data-read-layout="seamless" title="Páginas conectadas (sem margens)" aria-label="Páginas conectadas">
-                      <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M6 12h12" stroke-dasharray="2 2"/></svg>
-                    </button>
-                    <button type="button" class="choice-chip icon-chip" data-read-layout="single" title="Página única" aria-label="Página única">
-                      <svg viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="1.5"/></svg>
-                    </button>
-                    <button type="button" class="choice-chip icon-chip" data-read-layout="spread" title="Duas páginas" aria-label="Duas páginas">
-                      <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="8" height="15" rx="1.5"/><rect x="13" y="4.5" width="8" height="15" rx="1.5"/></svg>
-                    </button>
+                <div id="pdfViewOpts">
+                  <div class="ins-group">
+                    <span class="ins-label">Disposição</span>
+                    <div class="choice-row icon-choice-row" role="group" aria-label="Disposição das páginas">
+                      <button type="button" class="choice-chip icon-chip is-active" data-read-layout="continuous" title="Rolagem contínua" aria-label="Rolagem contínua">
+                        <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="8" rx="1.5"/><rect x="6" y="13" width="12" height="8" rx="1.5"/></svg>
+                      </button>
+                      <button type="button" class="choice-chip icon-chip" data-read-layout="seamless" title="Páginas conectadas (sem margens)" aria-label="Páginas conectadas">
+                        <svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M6 12h12" stroke-dasharray="2 2"/></svg>
+                      </button>
+                      <button type="button" class="choice-chip icon-chip" data-read-layout="single" title="Página única" aria-label="Página única">
+                        <svg viewBox="0 0 24 24"><rect x="6" y="3.5" width="12" height="17" rx="1.5"/></svg>
+                      </button>
+                      <button type="button" class="choice-chip icon-chip" data-read-layout="spread" title="Duas páginas" aria-label="Duas páginas">
+                        <svg viewBox="0 0 24 24"><rect x="3" y="4.5" width="8" height="15" rx="1.5"/><rect x="13" y="4.5" width="8" height="15" rx="1.5"/></svg>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="ins-group">
+                    <span class="ins-label">Ajuste de tela</span>
+                    <div class="choice-row icon-choice-row" role="group" aria-label="Ajuste de zoom">
+                      <button type="button" class="choice-chip icon-chip is-active" data-read-fit="width" title="Ajustar à largura">
+                        <svg viewBox="0 0 24 24"><path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/></svg>
+                        <span>Largura</span>
+                      </button>
+                      <button type="button" class="choice-chip icon-chip" data-read-fit="page" title="Ajustar à página inteira">
+                        <svg viewBox="0 0 24 24"><path d="M5 3h14M5 21h14M12 7v10M9 10l3-3 3 3M9 14l3 3 3-3"/></svg>
+                        <span>Página</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="ins-group">
+                    <label class="pref-toggle">
+                      <span>Conectar páginas (sem margens)</span>
+                      <input type="checkbox" id="prefSeamlessPages">
+                    </label>
+                    <label class="pref-slider-row">
+                      <span>Corte superior/inferior</span>
+                      <input type="range" id="prefTrimVertical" min="0" max="20" value="8">
+                      <output id="prefTrimVerticalVal" for="prefTrimVertical">8%</output>
+                    </label>
                   </div>
                 </div>
 
-                <div class="ins-group">
-                  <span class="ins-label">Ajuste de tela</span>
-                  <div class="choice-row icon-choice-row" role="group" aria-label="Ajuste de zoom">
-                    <button type="button" class="choice-chip icon-chip is-active" data-read-fit="width" title="Ajustar à largura">
-                      <svg viewBox="0 0 24 24"><path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/></svg>
-                      <span>Largura</span>
-                    </button>
-                    <button type="button" class="choice-chip icon-chip" data-read-fit="page" title="Ajustar à página inteira">
-                      <svg viewBox="0 0 24 24"><path d="M5 3h14M5 21h14M12 7v10M9 10l3-3 3 3M9 14l3 3 3-3"/></svg>
-                      <span>Página</span>
-                    </button>
+                <div id="ebookViewOpts" hidden>
+                  <div class="ins-group">
+                    <span class="ins-label">Paginação</span>
+                    <div class="choice-row" role="group" aria-label="Paginação do livro">
+                      <button type="button" class="choice-chip is-active" data-ebook-layout="scroll">Rolagem</button>
+                      <button type="button" class="choice-chip" data-ebook-layout="paged">Páginas</button>
+                    </div>
+                  </div>
+
+                  <div class="ins-group">
+                    <span class="ins-label">Fonte</span>
+                    <div class="choice-row" role="group" aria-label="Família da fonte">
+                      <button type="button" class="choice-chip is-active" data-ebook-font="serif">Literata</button>
+                      <button type="button" class="choice-chip" data-ebook-font="sans">Inter</button>
+                      <button type="button" class="choice-chip" data-ebook-font="dyslexic">Atkinson</button>
+                      <button type="button" class="choice-chip" data-ebook-font="mono">Mono</button>
+                    </div>
+                  </div>
+
+                  <div class="ins-group">
+                    <div class="pref-stepper-row">
+                      <span class="ins-label">Tamanho</span>
+                      <div class="seg-group">
+                        <button type="button" class="icon-btn sm" id="rfFontDecBtn" aria-label="Diminuir fonte">A−</button>
+                        <span class="zoom-readout" id="rfFontSizeLabel">18px</span>
+                        <button type="button" class="icon-btn sm" id="rfFontIncBtn" aria-label="Aumentar fonte">A+</button>
+                      </div>
+                    </div>
+                    <div class="pref-stepper-row">
+                      <span class="ins-label">Entrelinha</span>
+                      <div class="seg-group">
+                        <button type="button" class="icon-btn sm" id="rfLineDecBtn" aria-label="Diminuir entrelinha">−</button>
+                        <span class="zoom-readout" id="rfLineHeightLabel">1.7</span>
+                        <button type="button" class="icon-btn sm" id="rfLineIncBtn" aria-label="Aumentar entrelinha">+</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="ins-group">
+                    <span class="ins-label">Largura da coluna</span>
+                    <div class="choice-row" role="group" aria-label="Largura do texto">
+                      <button type="button" class="choice-chip" data-ebook-width="narrow">Estreita</button>
+                      <button type="button" class="choice-chip is-active" data-ebook-width="comfort">Média</button>
+                      <button type="button" class="choice-chip" data-ebook-width="wide">Larga</button>
+                    </div>
+                  </div>
+
+                  <div class="ins-group">
+                    <span class="ins-label">Alinhamento</span>
+                    <div class="choice-row" role="group" aria-label="Alinhamento do texto">
+                      <button type="button" class="choice-chip is-active" data-ebook-align="left">Esquerda</button>
+                      <button type="button" class="choice-chip" data-ebook-align="justify">Justificado</button>
+                    </div>
+                  </div>
+
+                  <div class="ins-group" id="rfVirtualBreaksGroup">
+                    <label class="pref-toggle">
+                      <span>Quebras de página virtuais</span>
+                      <input type="checkbox" id="rfVirtualBreaksCheck" checked>
+                    </label>
+                    <label class="pref-slider-row" id="rfVirtualBreakHeightWrap">
+                      <span>Altura da página</span>
+                      <input type="range" id="rfVirtualBreakHeight" min="550" max="1400" step="50" value="900">
+                      <output id="rfVirtualBreakHeightVal" for="rfVirtualBreakHeight">900px</output>
+                    </label>
                   </div>
                 </div>
 
@@ -597,18 +754,6 @@ try {
                     </button>
                   </div>
                 </div>
-
-                <div class="ins-group">
-                  <label class="pref-toggle">
-                    <span>Conectar páginas (sem margens)</span>
-                    <input type="checkbox" id="prefSeamlessPages">
-                  </label>
-                  <label class="pref-slider-row">
-                    <span>Corte superior/inferior</span>
-                    <input type="range" id="prefTrimVertical" min="0" max="20" value="8">
-                    <output id="prefTrimVerticalVal" for="prefTrimVertical">8%</output>
-                  </label>
-                </div>
               </div>
             </details>
 
@@ -631,6 +776,9 @@ try {
                   <span>Menu ao selecionar texto</span>
                   <input type="checkbox" id="prefSelPopover" checked>
                 </label>
+                <div class="ins-group">
+                  <button type="button" class="btn btn-ghost full sm" id="pinDocOfflineBtn" hidden>Guardar na estante offline</button>
+                </div>
               </div>
             </details>
 
@@ -656,32 +804,34 @@ try {
                   <output id="annotAlphaValue" for="annotAlphaInput">36%</output>
                 </label>
 
-                <label class="pref-slider-row">
-                  <span>Espessura da caneta</span>
-                  <input type="range" id="inkWidthInput" min="20" max="80" value="40">
-                  <output id="inkWidthValue" for="inkWidthInput">4px</output>
-                </label>
-
-                <div class="pref-toggle-group">
-                  <label class="pref-toggle">
-                    <span>Suavizar curvas</span>
-                    <input type="checkbox" id="prefInkSmooth" checked>
+                <div id="pdfPenOnlyOpts">
+                  <label class="pref-slider-row">
+                    <span>Espessura da caneta</span>
+                    <input type="range" id="inkWidthInput" min="20" max="80" value="40">
+                    <output id="inkWidthValue" for="inkWidthInput">4px</output>
                   </label>
-                  <select id="prefSmoothLevel" class="select-input compact-select" aria-label="Nível de suavização">
-                    <option value="1">Suave</option>
-                    <option value="2" selected>Médio</option>
-                    <option value="3">Alto</option>
-                  </select>
-                </div>
 
-                <label class="pref-toggle">
-                  <span>Segurar para ajustar forma</span>
-                  <input type="checkbox" id="prefHoldToSnap" checked>
-                </label>
+                  <div class="pref-toggle-group">
+                    <label class="pref-toggle">
+                      <span>Suavizar curvas</span>
+                      <input type="checkbox" id="prefInkSmooth" checked>
+                    </label>
+                    <select id="prefSmoothLevel" class="select-input compact-select" aria-label="Nível de suavização">
+                      <option value="1">Suave</option>
+                      <option value="2" selected>Médio</option>
+                      <option value="3">Alto</option>
+                    </select>
+                  </div>
+
+                  <label class="pref-toggle">
+                    <span>Segurar para ajustar forma</span>
+                    <input type="checkbox" id="prefHoldToSnap" checked>
+                  </label>
+                </div>
               </div>
             </details>
 
-            <details class="opt-section">
+            <details class="opt-section" id="optSectionRec">
               <summary class="opt-summary">Reconhecimento experimental</summary>
               <div class="opt-body">
                 <label class="pref-toggle">
@@ -884,6 +1034,10 @@ try {
     </div>
     <span class="pill-divider hide-sm" aria-hidden="true"></span>
     <div class="focus-pill-actions">
+      <div class="focus-font-group" id="focusFontControls" hidden>
+        <button type="button" class="icon-btn sm" id="focusFontDecBtn" title="Diminuir fonte" aria-label="Diminuir fonte">A−</button>
+        <button type="button" class="icon-btn sm" id="focusFontIncBtn" title="Aumentar fonte" aria-label="Aumentar fonte">A+</button>
+      </div>
       <button type="button" class="icon-btn sm" id="focusPaperBtn" aria-label="Alternar cor do papel" title="Cor do papel"></button>
       <button type="button" class="btn btn-ghost sm focus-icon-action" id="focusAnnotBtn" title="Anotar (A)" aria-label="Anotar">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
@@ -894,6 +1048,59 @@ try {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
         <span class="hide-sm">Sair do foco</span>
       </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Local Library / Bookshelf Modal ─────────────────────────────── -->
+<div class="lib-backdrop" id="libraryModal" hidden>
+  <div class="lib-dialog" role="dialog" aria-modal="true" aria-label="Estante local">
+    <div class="lib-head">
+      <div>
+        <h2>Estante local</h2>
+        <p class="lib-storage-info" id="libStorageInfo">0 itens</p>
+      </div>
+      <button type="button" class="icon-btn sm" id="libCloseBtn" aria-label="Fechar estante">✕</button>
+    </div>
+
+    <div class="lib-toolbar">
+      <div class="lib-search-wrap">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input type="search" id="libSearchInput" placeholder="Buscar título, autor ou arquivo…" autocomplete="off">
+      </div>
+      <div class="seg-group" role="group" aria-label="Filtrar por formato">
+        <button type="button" class="seg-btn is-active" data-lib-filter="all" aria-pressed="true">Todos</button>
+        <button type="button" class="seg-btn" data-lib-filter="epub" aria-pressed="false">EPUB</button>
+        <button type="button" class="seg-btn" data-lib-filter="pdf" aria-pressed="false">PDF</button>
+        <button type="button" class="seg-btn" data-lib-filter="md" aria-pressed="false">MD</button>
+        <button type="button" class="seg-btn" data-lib-filter="txt" aria-pressed="false">TXT</button>
+      </div>
+    </div>
+
+    <div class="lib-body">
+      <div class="lib-grid" id="libGrid"></div>
+      <p class="lib-empty" id="libEmptyState" hidden></p>
+    </div>
+
+    <div class="lib-foot">
+      <label class="pref-toggle lib-autosave-toggle">
+        <span>Salvar livros e PDFs automaticamente offline</span>
+        <input type="checkbox" id="libAutoSaveCheck" checked>
+      </label>
+      <div class="lib-foot-right">
+        <label class="lib-limit-wrap">
+          <span>Limite PDF</span>
+          <select id="libPdfLimitSelect" class="select-input compact-select" aria-label="Limite de tamanho automático para PDFs">
+            <option value="0">Manual</option>
+            <option value="5">5 MB</option>
+            <option value="10" selected>10 MB</option>
+            <option value="25">25 MB</option>
+            <option value="50">50 MB</option>
+            <option value="100">100 MB</option>
+          </select>
+        </label>
+        <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar estante</button>
+      </div>
     </div>
   </div>
 </div>
@@ -913,9 +1120,10 @@ try {
 <div class="app-tooltip" id="appTooltip" role="tooltip" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script>pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";</script>
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+<script src="./vendor/pdf.min.js"></script>
+<script>pdfjsLib.GlobalWorkerOptions.workerSrc = new URL("./vendor/pdf.worker.min.js", window.location.href).href;</script>
+<script src="./vendor/pdf-lib.min.js"></script>
+<script src="./vendor/jszip.min.js"></script>
 <script type="module" src="./app.js"></script>
 </body>
 </html>
