@@ -17,9 +17,9 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
   - **Busca de texto (`⌘F` / `Ctrl+F`)**: pesquisa progressiva sem diferenciação de acentos em todo o PDF, com contagem e destaque direto na página.
   - Controles de paginação em **overlay flutuante** (`Automático`, `Sempre visível` ou `Oculto`), ajuste rápido por **Largura** ou **Página inteira**, zoom até **400%** (incluindo `Ctrl + Scroll` e pinça no toque) com adaptação por página para PDFs de tamanhos mistos e troca rápida de cor do papel (**Original**, **Sépia**, **Noturno**).
   - **Retomada automática**: lembra a última página lida de cada PDF no **IndexedDB**.
-  - Barra lateral de navegação inicia recolhida com alça discreta na borda esquerda, dedicada a **Sumário**, **Páginas** (miniaturas com contador de anotações) e **Favoritos**.
+  - Barra lateral de navegação inicia recolhida com alça discreta próxima ao topo na borda esquerda, dedicada a **Sumário**, **Páginas** (miniaturas com contador de anotações) e **Favoritos**.
   - Em telas largas (`>= 1280px`), comentários aparecem também na margem lateral da página.
-  - Em smartphones (`<= 768px`), controles proporcionais na barra inferior e entrada explícita no **Modo Foco** (com dica rápida na 1ª abertura e toque na borda superior para revelar menus).
+  - Em smartphones (`<= 768px`), controles proporcionais recolhíveis na barra inferior (com alça discreta na borda para reabrir) e entrada explícita no **Modo Foco** (com alças discretas nas bordas superior, esquerda e inferior para revelar controles).
   - Opções organizadas em seções recolhíveis (*Visualização*, *Navegação & Foco*, *Caneta & Cores*, *Reconhecimento experimental* e *Atalhos*).
 - **Anotações e Comentários de estudo**:
   - Seleção direta de texto com **cópia rápida**, marca-texto e `+ Comentar`, além de botão na barra para ligar/desligar o menu automático de seleção durante a leitura.

@@ -183,10 +183,6 @@ try {
   <!-- Minimal 48px Topbar -->
   <header class="topbar ws-topbar" id="workspaceTopbar">
     <div class="topbar-left">
-      <button type="button" class="icon-btn" id="sidebarToggle" aria-label="Navegação lateral" aria-expanded="true" title="Marcadores e Páginas ([)">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
-      </button>
-
       <div class="mode-menu-wrap" id="modeMenuWrap">
         <button type="button" class="mode-menu-btn" id="modeMenuBtn" aria-expanded="false" aria-haspopup="menu" title="Releaf · Trocar modo ou arquivo">
           <svg class="brand-glyph" viewBox="0 0 24 24" aria-hidden="true">
@@ -394,7 +390,7 @@ try {
       </footer>
     </aside>
 
-    <button type="button" class="sidebar-edge-handle" id="sidebarEdgeHandle" aria-label="Abrir navegação lateral" aria-expanded="false" title="Navegação lateral ([)" hidden>
+    <button type="button" class="edge-handle is-left sidebar-edge-handle" id="sidebarEdgeHandle" aria-label="Abrir navegação lateral" aria-expanded="false" title="Navegação lateral ([)" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
     </button>
 
@@ -404,7 +400,10 @@ try {
         <div class="read-progress-bar" id="readProgressBar"></div>
       </div>
 
-      <!-- Simplified Top Peek Bar (Focus Mode top-edge tap) -->
+      <!-- Focus Mode Top Edge Ear & Peek Bar -->
+      <button type="button" class="edge-handle is-top" id="focusTopHandle" aria-label="Mostrar barra superior" aria-expanded="false" title="Controles superiores" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
       <div class="focus-top-peek" id="focusTopPeek" hidden>
         <button type="button" class="icon-btn sm" id="peekSidebarBtn" aria-label="Marcadores e páginas">
           <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
@@ -1098,12 +1097,10 @@ try {
       <button type="button" class="btn btn-ghost sm" id="mobileOptionsBtn">Opções</button>
       <button type="button" class="btn btn-primary sm" id="mobileRunBtn">Executar</button>
     </div>
-  </div>
 
-  <!-- Mobile Focus First-Run Edge Hint -->
-  <div class="focus-edge-hint" id="focusEdgeHint" hidden>
-    <span>Dica: toque na borda superior para abrir os controles no modo foco.</span>
-    <button type="button" class="icon-mini-btn" id="focusEdgeHintClose" aria-label="Dispensar dica">✕</button>
+    <button type="button" class="icon-btn sm pill-stow-btn" id="mobileBarHideBtn" aria-label="Recolher barra inferior" title="Recolher barra">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
   </div>
 
   <!-- Floating Focus Mode Pill -->
@@ -1136,8 +1133,15 @@ try {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3v3a2 2 0 0 1-2 2H3m18 0h-3a2 2 0 0 1-2-2V3m0 18v-3a2 2 0 0 1 2-2h3M3 16h3a2 2 0 0 1 2 2v3"/></svg>
         <span class="hide-sm">Sair do foco</span>
       </button>
+      <button type="button" class="icon-btn sm pill-stow-btn" id="focusPillHideBtn" aria-label="Recolher barra inferior" title="Recolher barra">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+      </button>
     </div>
   </div>
+
+  <button type="button" class="edge-handle is-bottom" id="bottomPillHandle" aria-label="Mostrar barra inferior" aria-expanded="false" title="Mostrar controles" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 15 12 9 18 15"/></svg>
+  </button>
 </div>
 
 <!-- ── Local Library Page ("Biblioteca") ─────────────────────────────── -->

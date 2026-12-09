@@ -15,12 +15,10 @@ const WIDTH_MAP = {
 };
 
 export class ReflowReaderController {
-  constructor({ onChapterChange, onProgressSave, onAfterRender, onFocusTap, onEdgeTap } = {}) {
+  constructor({ onChapterChange, onProgressSave, onAfterRender } = {}) {
     this.onChapterChange = onChapterChange;
     this.onProgressSave = onProgressSave;
     this.onAfterRender = onAfterRender;
-    this.onFocusTap = onFocusTap;
-    this.onEdgeTap = onEdgeTap;
 
     this.reflowView = $("reflowView");
     this.viewport = $("reflowViewport");
@@ -207,33 +205,16 @@ export class ReflowReaderController {
 
     this.viewport?.addEventListener("click", (e) => {
       if (!S.doc?.isReflow) return;
-      const ws = document.getElementById("viewWorkspace");
-      const isFocus = Boolean(ws?.classList.contains("is-focus"));
-      const isPaged = S.ebookPrefs.layout === "paged";
-      if (!isFocus && !isPaged) return;
+      if (S.ebookPrefs.layout !== "paged") return;
       if (window.getSelection()?.toString().trim()) return;
       if (e.target.closest("a, button, mark.rf-highlight, .reflow-margin-card, .footnote-popover, input, select")) return;
 
-      if (isFocus && e.clientY <= 64 && this.onEdgeTap) {
-        this.onEdgeTap("top");
-        return;
-      }
-
-      if (isPaged) {
-        const rect = this.viewport.getBoundingClientRect();
-        const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-        if (relX < 0.22) {
-          this.prev();
-          return;
-        }
-        if (relX > 0.78) {
-          this.next();
-          return;
-        }
-      }
-
-      if (isFocus) {
-        (this.onEdgeTap ? () => this.onEdgeTap("center") : this.onFocusTap)?.();
+      const rect = this.viewport.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
+      if (relX < 0.22) {
+        this.prev();
+      } else if (relX > 0.78) {
+        this.next();
       }
     });
 

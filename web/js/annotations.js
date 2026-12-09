@@ -1542,6 +1542,8 @@ export class AnnotationsController {
     const stage = $("stage");
     if (!pop || !stage) return;
     if ($("focusTopPeek")) $("focusTopPeek").hidden = true;
+    $("viewWorkspace")?.classList.remove("is-top-peek-open");
+    $("focusTopHandle")?.setAttribute("aria-expanded", "false");
     pop.hidden = false;
 
     const isMobile = window.matchMedia("(max-width: 768px)").matches;

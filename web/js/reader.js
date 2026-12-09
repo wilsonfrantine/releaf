@@ -7,10 +7,9 @@ const EVICT_DISTANCE = 10;
 const SPREAD_MIN_WIDTH = 900;
 
 export class ReaderController {
-  constructor({ onPageChange, onPaperChange, onEdgeTap, onSlotMounted, onTextLayerReady }) {
+  constructor({ onPageChange, onPaperChange, onSlotMounted, onTextLayerReady }) {
     this.onPageChange = onPageChange;
     this.onPaperChange = onPaperChange;
-    this.onEdgeTap = onEdgeTap;
     this.onSlotMounted = onSlotMounted;
     this.onTextLayerReady = onTextLayerReady;
     this.observer = null;
@@ -128,17 +127,6 @@ export class ReaderController {
       if (S.annotTool !== "select") return;
       const sel = window.getSelection()?.toString().trim();
       if (sel) return;
-
-      if (S.focusMode && this.onEdgeTap) {
-        const w = window.innerWidth;
-        const x = e.clientX;
-        const y = e.clientY;
-        if (y <= 64) this.onEdgeTap("top");
-        else if (x <= 48) this.onEdgeTap("left");
-        else if (x >= w - 48) this.onEdgeTap("right");
-        else this.onEdgeTap("center");
-        return;
-      }
 
       this.revealNavOverlay();
     });

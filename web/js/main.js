@@ -83,9 +83,7 @@ let pickerPurpose = "default"; // "default" | "join"
 let sidebarThumbObserver = null;
 let sidebarThumbsBuiltForDoc = null;
 let activeResultUrls = [];
-let peekTimer = null;
 let lastHasMarginComments = false;
-let focusHintTimer = null;
 
 const saveReadingPage = debounce((doc, page) => {
   if (doc) idbSaveReadingState(doc, { page, updatedAt: Date.now() });
@@ -100,7 +98,6 @@ const saveEbookReadingState = debounce((doc, state) => {
 const reader = new ReaderController({
   onPageChange: (page, total) => syncReaderStatus(page, total),
   onPaperChange: (paper) => syncPaperSelectors(paper),
-  onEdgeTap: (zone) => handleFocusEdgeTap(zone),
   onSlotMounted: (pageNo, slot) => annotations.renderSlotOverlays(pageNo, slot),
   onTextLayerReady: (pageNo, tl) => search.highlightTextLayer(pageNo, tl),
 });
@@ -115,8 +112,6 @@ const reflowReader = new ReflowReaderController({
   onAfterRender: () => {
     if (search.isOpen) search.highlightAllMounted();
   },
-  onFocusTap: () => handleFocusEdgeTap("center"),
-  onEdgeTap: (zone) => handleFocusEdgeTap(zone),
 });
 
 function getCurrentDocProgress() {
@@ -675,7 +670,6 @@ function setSidebarOpen(open) {
   S.sidebarOpen = open;
   const ws = $("viewWorkspace");
   if (ws) ws.classList.toggle("sidebar-closed", !open);
-  $("sidebarToggle")?.setAttribute("aria-expanded", String(open));
   const handle = $("sidebarEdgeHandle");
   if (handle) {
     handle.setAttribute("aria-expanded", String(open));
@@ -699,58 +693,23 @@ function setInspectorOpen(open) {
 
 function setFocusTopPeek(open) {
   const peek = $("focusTopPeek");
-  if (!peek) return;
-  clearTimeout(peekTimer);
-  peek.hidden = !open || !S.focusMode;
-  if (!peek.hidden) {
-    peekTimer = setTimeout(() => {
-      if (!peek.matches(":hover")) peek.hidden = true;
-    }, 4000);
-  }
-}
-
-function handleFocusEdgeTap(zone) {
-  if (!S.focusMode) return;
+  const handle = $("focusTopHandle");
   const ws = $("viewWorkspace");
-  if (zone === "top") {
-    setFocusTopPeek($("focusTopPeek").hidden);
-  } else if (zone === "left") {
-    setFocusTopPeek(false);
-    setSidebarOpen(!S.sidebarOpen);
-  } else if (zone === "right") {
-    setFocusTopPeek(false);
-    setInspectorOpen(!S.inspectorOpen);
-  } else if (zone === "center") {
-    if (!$("focusTopPeek").hidden) {
-      setFocusTopPeek(false);
-    } else if (ws) {
-      ws.classList.toggle("is-pill-hidden");
-    }
+  if (!peek) return;
+  const show = Boolean(open && S.focusMode);
+  peek.hidden = !show;
+  if (ws) ws.classList.toggle("is-top-peek-open", show);
+  if (handle) {
+    handle.setAttribute("aria-expanded", String(show));
+    handle.setAttribute("aria-label", show ? "Ocultar barra superior" : "Mostrar barra superior");
   }
 }
 
-function dismissFocusHint() {
-  const hint = $("focusEdgeHint");
-  if (!hint) return;
-  clearTimeout(focusHintTimer);
-  hint.hidden = true;
-}
-
-function maybeShowFocusHint() {
-  if (!isMobileViewport()) return;
-  try {
-    if (localStorage.getItem("releaf-focus-hint-seen")) return;
-    localStorage.setItem("releaf-focus-hint-seen", "1");
-  } catch {
-    return;
-  }
-  const hint = $("focusEdgeHint");
-  if (!hint) return;
-  hint.hidden = false;
-  clearTimeout(focusHintTimer);
-  focusHintTimer = setTimeout(() => {
-    hint.hidden = true;
-  }, 5500);
+function setBottomPillHidden(hidden) {
+  const ws = $("viewWorkspace");
+  const isHidden = Boolean(hidden);
+  if (ws) ws.classList.toggle("is-pill-hidden", isHidden);
+  $("bottomPillHandle")?.setAttribute("aria-expanded", String(!isHidden));
 }
 
 function setFocusMode(active) {
@@ -758,8 +717,8 @@ function setFocusMode(active) {
   const ws = $("viewWorkspace");
   if (ws) {
     ws.classList.toggle("is-focus", active);
-    ws.classList.remove("is-pill-hidden");
   }
+  setBottomPillHidden(false);
   $("focusToggle")?.setAttribute("aria-pressed", String(active));
   $("focusToggle")?.classList.toggle("is-active", active);
   if (active) {
@@ -767,13 +726,11 @@ function setFocusMode(active) {
     setInspectorOpen(false);
     setFocusTopPeek(false);
     setModeMenuOpen(false);
-    maybeShowFocusHint();
   } else {
-    dismissFocusHint();
     setFocusTopPeek(false);
   }
   syncFocusPill();
-  syncMobileActionBar();
+  syncActionStates();
 }
 
 function syncFocusPill() {
@@ -1110,6 +1067,12 @@ function syncActionStates() {
   if ($("sidebarEdgeHandle")) {
     $("sidebarEdgeHandle").hidden = !hasDoc || S.showingHome || S.showingResults || library.isOpen;
   }
+  if ($("focusTopHandle")) {
+    $("focusTopHandle").hidden = S.showingHome || S.showingResults || library.isOpen || !S.focusMode;
+  }
+  if ($("bottomPillHandle")) {
+    $("bottomPillHandle").hidden = S.showingHome || S.showingResults || library.isOpen || (!hasDoc && S.mode !== "join");
+  }
 
   document.querySelectorAll(".mode-menu-item[data-mode]").forEach((btn) => {
     const m = btn.dataset.mode;
@@ -1210,6 +1173,7 @@ function showHome() {
   S.showingResults = false;
   clearResultsState();
   setModeMenuOpen(false);
+  setBottomPillHidden(false);
   setFocusMode(false);
   library.renderHomeRecent();
   syncActionStates();
@@ -1596,8 +1560,17 @@ function bindEvents() {
   $("inspectorHomeBtn").onclick = () => showHome();
   $("inspectorCmdkBtn").onclick = () => palette.open();
 
-  $("sidebarToggle").onclick = () => setSidebarOpen(!S.sidebarOpen);
   $("sidebarEdgeHandle")?.addEventListener("click", () => setSidebarOpen(!S.sidebarOpen));
+  $("focusTopHandle")?.addEventListener("click", () => setFocusTopPeek($("focusTopPeek").hidden));
+  $("focusPillHideBtn")?.addEventListener("click", () => setBottomPillHidden(true));
+  $("mobileBarHideBtn")?.addEventListener("click", () => setBottomPillHidden(true));
+  $("bottomPillHandle")?.addEventListener("click", () => setBottomPillHidden(false));
+  document.addEventListener("pointerdown", (e) => {
+    const peek = $("focusTopPeek");
+    if (!peek || peek.hidden) return;
+    if (e.target.closest("#focusTopPeek, #focusTopHandle")) return;
+    setFocusTopPeek(false);
+  });
   $("sidebarBackdrop").onclick = () => setSidebarOpen(false);
   $("inspectorToggle").onclick = () => setInspectorOpen(!S.inspectorOpen);
   $("inspectorClose").onclick = () => setInspectorOpen(false);
@@ -1641,7 +1614,6 @@ function bindEvents() {
     setFocusTopPeek(false);
     search.open();
   };
-  $("focusEdgeHintClose").onclick = () => dismissFocusHint();
   $("homeCmdkBtn").onclick = () => palette.open();
 
   // Reader Navigation Overlay + Mobile + Focus + Ebook controls
