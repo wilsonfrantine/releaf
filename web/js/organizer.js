@@ -15,6 +15,11 @@ export class OrganizerController {
     this.moved = false;
     this.observer = null;
     this.builtForDoc = null;
+    this._cardByPage = new Map();
+    this._lastSelSet = new Set();
+    this._lastSelFirst = null;
+    this._lastSelLast = null;
+    this._lastPaintedMode = null;
   }
 
   init() {
@@ -171,6 +176,11 @@ export class OrganizerController {
     this.observer?.disconnect();
     $("pageGrid")?.replaceChildren();
     this.builtForDoc = null;
+    this._cardByPage.clear();
+    this._lastSelSet.clear();
+    this._lastSelFirst = null;
+    this._lastSelLast = null;
+    this._lastPaintedMode = null;
   }
 
   ensureBuilt() {
@@ -185,6 +195,11 @@ export class OrganizerController {
 
     this.observer?.disconnect();
     grid.replaceChildren();
+    this._cardByPage.clear();
+    this._lastSelSet.clear();
+    this._lastSelFirst = null;
+    this._lastSelLast = null;
+    this._lastPaintedMode = null;
     this.builtForDoc = S.doc;
     this.syncThumbSize();
 
@@ -234,6 +249,7 @@ export class OrganizerController {
 
       card.append(frame, meta);
       frag.appendChild(card);
+      this._cardByPage.set(p, card);
       this.observer?.observe(card);
     }
 
@@ -367,13 +383,10 @@ export class OrganizerController {
     const grid = $("pageGrid");
     if (!grid) return;
     const ordered = selectedPages();
-    const first = ordered[0];
-    const last = ordered.at(-1);
+    const first = ordered[0] ?? null;
+    const last = ordered.at(-1) ?? null;
 
-    for (const node of grid.children) {
-      if (!node.classList.contains("page-card")) continue;
-      const p = Number(node.dataset.page);
-      const inside = S.pages.has(p);
+    const applyCardSelection = (node, p, inside) => {
       node.classList.toggle("in-sel", inside);
       node.classList.toggle("sel-start", inside && p === first);
       node.classList.toggle("sel-end", inside && p === last);
@@ -381,7 +394,38 @@ export class OrganizerController {
       node.querySelector(".page-tag")?.remove();
       const check = node.querySelector(".page-check");
       if (check) check.setAttribute("aria-checked", String(inside));
+    };
+
+    if (this._lastPaintedMode === "extract" && this._cardByPage.size > 0) {
+      const dirty = new Set();
+      for (const p of this._lastSelSet) {
+        if (!S.pages.has(p)) dirty.add(p);
+      }
+      for (const p of S.pages) {
+        if (!this._lastSelSet.has(p)) dirty.add(p);
+      }
+      if (this._lastSelFirst !== first) {
+        if (this._lastSelFirst != null) dirty.add(this._lastSelFirst);
+        if (first != null) dirty.add(first);
+      }
+      if (this._lastSelLast !== last) {
+        if (this._lastSelLast != null) dirty.add(this._lastSelLast);
+        if (last != null) dirty.add(last);
+      }
+      for (const p of dirty) {
+        const node = this._cardByPage.get(p);
+        if (node) applyCardSelection(node, p, S.pages.has(p));
+      }
+    } else {
+      for (const [p, node] of this._cardByPage.entries()) {
+        applyCardSelection(node, p, S.pages.has(p));
+      }
+      this._lastPaintedMode = "extract";
     }
+
+    this._lastSelSet = new Set(S.pages);
+    this._lastSelFirst = first;
+    this._lastSelLast = last;
   }
 
   syncExtractControls() {
@@ -407,6 +451,10 @@ export class OrganizerController {
   paintCuts() {
     const grid = $("pageGrid");
     if (!grid) return;
+    this._lastPaintedMode = "cuts";
+    this._lastSelSet.clear();
+    this._lastSelFirst = null;
+    this._lastSelLast = null;
     const segs = segments();
     const starts = new Map(segs.map((s, idx) => [s.start, idx]));
     let idx = 0;

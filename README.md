@@ -62,6 +62,6 @@ Acesse <http://localhost:8000>.
 
 ## Limitações
 
-- Documentos inteiros são mantidos em memória durante leitura e edição. Arquivos com 700 MiB ou mais exibem um aviso preventivo antes de abrir.
+- PDFs maiores que `8 MB` são lidos sob demanda por faixas de bytes (`FileRangeTransport`), e EPUBs descompactam capítulos e imagens sob demanda em cache LRU; operações de edição (`pdf-lib`) ainda processam o arquivo inteiro em memória e arquivos com `700 MiB` ou mais exibem um aviso preventivo antes de abrir.
 - Os níveis hierárquicos dos marcadores são achatados nos PDFs exportados devido à API de escrita do `pdf-lib`.
 - PDFs protegidos por senha podem falhar ao abrir ou salvar.

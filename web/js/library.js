@@ -13,9 +13,12 @@ import {
   idbLoadLibraryFile,
   idbSaveLibraryFile,
   idbSaveLibraryMeta,
+  legacyDocKey,
   requestPersistentStorage,
 } from "./storage.js";
 import { $, clamp, debounce, el, fmtSize, toast } from "./utils.js";
+
+const AUTO_CACHE_MAX_BYTES = 250 * 1024 * 1024;
 
 function imageUrlToThumb(src, maxW = 200, maxH = 290) {
   return new Promise((resolve) => {
@@ -202,11 +205,61 @@ export class LibraryController {
     modal.hidden = true;
   }
 
+  async #ensureAutoCacheSpace(neededBytes, excludeKey) {
+    const est = await estimateStorageUsage();
+    const cap =
+      est.quota > 0
+        ? Math.min(AUTO_CACHE_MAX_BYTES, Math.floor(est.quota * 0.65))
+        : AUTO_CACHE_MAX_BYTES;
+
+    let cachedBytes = S.libraryItems.reduce(
+      (acc, it) => acc + (it.hasFile && it.key !== excludeKey ? it.size || 0 : 0),
+      0
+    );
+    if (cachedBytes + neededBytes <= cap) {
+      return { ok: true, evicted: 0 };
+    }
+
+    const candidates = S.libraryItems
+      .filter((it) => it.hasFile && !it.pinned && it.key !== excludeKey)
+      .sort((a, b) => (a.lastOpenedAt || 0) - (b.lastOpenedAt || 0));
+
+    let evicted = 0;
+    for (const cand of candidates) {
+      if (cachedBytes + neededBytes <= cap) break;
+      await idbDeleteLibraryFile(cand.key);
+      await idbSaveLibraryMeta({ ...cand, hasFile: false });
+      cand.hasFile = false;
+      cachedBytes -= cand.size || 0;
+      evicted++;
+    }
+
+    return { ok: cachedBytes + neededBytes <= cap, evicted };
+  }
+
   async recordOpenedDocument(doc, { progressPct = 0, progressLabel = "", annotCount = 0 } = {}) {
     const key = docKey(doc);
     if (!key) return { skippedLargePdf: false };
 
-    const existing = await idbGetLibraryMeta(key);
+    let existing = await idbGetLibraryMeta(key);
+    if (!existing) {
+      const legacy = legacyDocKey(doc);
+      if (legacy && legacy !== key) {
+        const oldMeta = await idbGetLibraryMeta(legacy);
+        if (oldMeta) {
+          existing = { ...oldMeta, key };
+          if (await idbHasLibraryFile(legacy)) {
+            const oldFile = await idbLoadLibraryFile(legacy);
+            if (oldFile) {
+              await idbSaveLibraryFile(key, oldFile);
+            }
+            await idbDeleteLibraryFile(legacy);
+          }
+          await idbDeleteLibraryMeta(legacy);
+        }
+      }
+    }
+
     let coverDataUrl = existing?.coverDataUrl || null;
     if (!coverDataUrl) {
       if (doc.isReflow && doc.coverUrl) {
@@ -231,10 +284,13 @@ export class LibraryController {
         : maxPdfBytes > 0 && doc.size <= maxPdfBytes;
 
       if (canSave) {
-        const ok = await idbSaveLibraryFile(key, doc.file);
-        if (ok) {
-          hasFile = true;
-          requestPersistentStorage();
+        const space = await this.#ensureAutoCacheSpace(doc.size || 0, key);
+        if (space.ok) {
+          const ok = await idbSaveLibraryFile(key, doc.file);
+          if (ok) {
+            hasFile = true;
+            requestPersistentStorage();
+          }
         }
       } else if (!doc.isReflow && maxPdfBytes > 0) {
         skippedLargePdf = true;
@@ -252,6 +308,7 @@ export class LibraryController {
       pageCount: doc.pageCount || 1,
       coverDataUrl,
       hasFile,
+      pinned: Boolean(existing?.pinned),
       progressPct: clamp(Math.round(progressPct || 0), 0, 100),
       progressLabel: progressLabel || (doc.isReflow ? `Cap. 1/${doc.pageCount}` : `1/${doc.pageCount}`),
       annotCount: annotCount || 0,
@@ -307,7 +364,7 @@ export class LibraryController {
     if (hasFile) {
       await idbDeleteLibraryFile(key);
       if (existing) {
-        await idbSaveLibraryMeta({ ...existing, hasFile: false });
+        await idbSaveLibraryMeta({ ...existing, hasFile: false, pinned: false });
       }
       this._currentHasFile = false;
       await this.refresh();
@@ -323,7 +380,7 @@ export class LibraryController {
     }
     requestPersistentStorage();
     if (existing) {
-      await idbSaveLibraryMeta({ ...existing, hasFile: true, lastOpenedAt: Date.now() });
+      await idbSaveLibraryMeta({ ...existing, hasFile: true, pinned: true, lastOpenedAt: Date.now() });
     }
     this._currentHasFile = true;
     await this.refresh();
@@ -349,7 +406,7 @@ export class LibraryController {
   async toggleEntryFileCache(meta) {
     if (meta.hasFile) {
       await idbDeleteLibraryFile(meta.key);
-      await idbSaveLibraryMeta({ ...meta, hasFile: false });
+      await idbSaveLibraryMeta({ ...meta, hasFile: false, pinned: false });
       await this.refresh();
       await this.updateStorageBanner();
       toast("Arquivo offline removido (notas mantidas).", 2200);

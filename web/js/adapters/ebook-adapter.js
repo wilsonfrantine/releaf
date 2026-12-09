@@ -1,3 +1,4 @@
+import { computeFileFingerprint } from "../storage.js";
 import { fileStem } from "../utils.js";
 import { ensureJsZip } from "../vendor-loader.js";
 
@@ -304,13 +305,17 @@ export class EbookDocumentAdapter {
     if (!meta) {
       throw new Error(`Formato não suportado: .${ext || "?"}`);
     }
+    const contentIdPromise = computeFileFingerprint(file);
+    let doc;
     if (meta.kind === "epub") {
-      return this.#openEpub(file, meta);
+      doc = await this.#openEpub(file, meta);
+    } else if (meta.kind === "md") {
+      doc = await this.#openMarkdown(file, meta);
+    } else {
+      doc = await this.#openText(file, meta);
     }
-    if (meta.kind === "md") {
-      return this.#openMarkdown(file, meta);
-    }
-    return this.#openText(file, meta);
+    doc.contentId = (await contentIdPromise) || null;
+    return doc;
   }
 
   async #openEpub(file, meta) {

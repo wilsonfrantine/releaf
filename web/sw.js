@@ -1,4 +1,4 @@
-const SHELL_CACHE = "releaf-shell-v4";
+const SHELL_CACHE = "releaf-shell-v5";
 const VENDOR_CACHE = "releaf-vendor-v1";
 const FONT_CACHE = "releaf-fonts-v1";
 const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, FONT_CACHE]);
@@ -15,7 +15,9 @@ const SHELL_ASSETS = [
   "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon.png",
   "./js/annotations.js",
+  "./js/bookmarks.js",
   "./js/command-palette.js",
+  "./js/exporters.js",
   "./js/ink-recognizer.js",
   "./js/joiner.js",
   "./js/library.js",

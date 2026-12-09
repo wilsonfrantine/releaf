@@ -10,18 +10,11 @@ import {
   resolveAnnotStyle,
   saveAnnotPrefs,
 } from "./state.js";
+import { SHAPE_NAMES, exportAnnotatedPdf, exportAnnotationsMarkdown } from "./exporters.js";
 import { idbLoadAnnotations, idbSaveAnnotations } from "./storage.js";
-import { $, clamp, debounce, downloadBytes, downloadText, el, fileStem, toast, uid } from "./utils.js";
+import { $, clamp, debounce, el, toast, uid } from "./utils.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
-
-const SHAPE_NAMES = {
-  rect: "Retângulo",
-  ellipse: "Círculo/Elipse",
-  line: "Linha reta",
-  arrow: "Seta",
-  triangle: "Triângulo",
-};
 
 function svgEl(tag, attrs = {}) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -1925,52 +1918,10 @@ export class AnnotationsController {
   }
 
   exportMarkdown() {
-    if (!S.doc || !S.annotations.length) return;
-    const sorted = [...S.annotations].sort((a, b) => a.page - b.page || a.createdAt - b.createdAt);
-    const lines = [`# Anotações — ${S.doc.title}`, ""];
-
-    let currentPage = null;
-    for (const item of sorted) {
-      if (item.page !== currentPage) {
-        currentPage = item.page;
-        if (S.doc.isReflow || typeof item.chapterIndex === "number") {
-          const chTitle = item.chapterTitle || S.doc.chapters?.[currentPage - 1]?.title || `Capítulo ${currentPage}`;
-          lines.push(`## ${chTitle}`, "");
-        } else {
-          lines.push(`## Página ${currentPage}`, "");
-        }
-      }
-      if (item.quote) {
-        lines.push(`> ${item.quote}`, "");
-      }
-      if (item.comment) {
-        lines.push(`- **Comentário:** ${item.comment}`, "");
-      } else if (item.type === "glyph") {
-        lines.push(`- **Texto desenhado:** \`${item.text}\``, "");
-      } else if (item.type === "shape") {
-        lines.push(`- **Forma:** ${SHAPE_NAMES[item.shape] || item.shape}`, "");
-      } else if (!item.quote) {
-        const label = item.type === "ink" ? "Traço livre" : "Destaque de área";
-        lines.push(`- **${label}**`, "");
-      }
-    }
-
-    downloadText(lines.join("\n"), `${fileStem(S.doc.name)}_anotacoes.md`);
-    toast("Notas exportadas em Markdown (.md).");
+    exportAnnotationsMarkdown(S.doc, S.annotations);
   }
 
   async exportAnnotatedPdf() {
-    if (!S.doc || !S.annotations.length) return;
-    try {
-      toast("Gerando PDF com anotações…", 0);
-      const result = await S.doc.exportWithAnnotations(
-        S.annotations,
-        `${fileStem(S.doc.name)}_anotado.pdf`
-      );
-      downloadBytes(result.bytes, result.name);
-      toast(`PDF anotado salvo (${result.pages} págs.).`);
-    } catch (err) {
-      toast(`Erro ao exportar PDF anotado: ${err.message}`);
-    }
+    return exportAnnotatedPdf(S.doc, S.annotations);
   }
 }

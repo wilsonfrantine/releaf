@@ -2,6 +2,7 @@
 
 import { sampleSmoothCurve } from "../ink-recognizer.js";
 import { resolveAnnotStyle } from "../state.js";
+import { computeFileFingerprint } from "../storage.js";
 import { fileStem, fillTemplate, pdfFilename, toWinAnsi } from "../utils.js";
 import { ensurePdfJs, ensurePdfLib } from "../vendor-loader.js";
 
@@ -221,10 +222,11 @@ function appendNotesSummaryPages(doc, entries, font, bold, rgb) {
 }
 
 export class PdfDocumentAdapter {
-  constructor({ file, task, pdf, name, title, pageCount, outline }) {
+  constructor({ file, contentId, task, pdf, name, title, pageCount, outline }) {
     this.kind = "pdf";
     this.isReflow = false;
     this.file = file;
+    this.contentId = contentId || null;
     this.loadingTask = task;
     this.pdf = pdf;
     this.name = name;
@@ -249,7 +251,10 @@ export class PdfDocumentAdapter {
       throw new Error(`${file.name} não é um arquivo PDF.`);
     }
     const pdfjsLib = await ensurePdfJs();
-    const { task, pdf } = await openPdfJsDocument(file, pdfjsLib);
+    const [{ task, pdf }, contentId] = await Promise.all([
+      openPdfJsDocument(file, pdfjsLib),
+      computeFileFingerprint(file),
+    ]);
     const outline = await readOutline(pdf);
     let title = file.name;
     try {
@@ -261,6 +266,7 @@ export class PdfDocumentAdapter {
     }
     return new PdfDocumentAdapter({
       file,
+      contentId,
       task,
       pdf,
       name: file.name,
