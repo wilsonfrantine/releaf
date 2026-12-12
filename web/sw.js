@@ -1,4 +1,12 @@
-const SHELL_CACHE = "releaf-shell-v10";
+/*
+ * Política de versionamento de cache (SemVer: releaf-shell-vMAJOR.MINOR.PATCH):
+ * - PATCH (0.1.x): correções de bug, ajustes de CSS, textos ou ícones sem novo fluxo.
+ * - MINOR (0.x.0): novas funcionalidades, controles, redesenhos de UI ou alteração em SHELL_ASSETS.
+ * - MAJOR (x.0.0): lançamento público (1.0.0) ou mudança incompatível de storage/SW.
+ * - Incrementar no máximo 1 vez por entrega que altere arquivos em web/ (nunca por docs/scripts).
+ * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
+ */
+const SHELL_CACHE = "releaf-shell-v0.2.1";
 const VENDOR_CACHE = "releaf-vendor-v1";
 const FONT_CACHE = "releaf-fonts-v1";
 const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, FONT_CACHE]);

@@ -38,7 +38,6 @@ export const DEFAULT_ANNOT_PREFS = {
   recognizeDigits: false,
   recognizeLetters: false,
   readNavOverlay: "auto", // "auto" | "always" | "hidden"
-  mobileAutoFocus: false,
   seamlessPages: false,
   trimVerticalPct: 8,
   holdToSnap: true,
@@ -172,10 +171,6 @@ export function loadAnnotPrefs() {
       readNavOverlay: ["auto", "always", "hidden"].includes(parsed?.readNavOverlay)
         ? parsed.readNavOverlay
         : DEFAULT_ANNOT_PREFS.readNavOverlay,
-      mobileAutoFocus:
-        typeof parsed?.mobileAutoFocus === "boolean"
-          ? parsed.mobileAutoFocus
-          : DEFAULT_ANNOT_PREFS.mobileAutoFocus,
       seamlessPages:
         typeof parsed?.seamlessPages === "boolean"
           ? parsed.seamlessPages

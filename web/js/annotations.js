@@ -168,14 +168,20 @@ export class AnnotationsController {
     });
 
     document.querySelectorAll("[data-shape-kind]").forEach((btn) => {
-      btn.onclick = () => this.setShapeKind(btn.dataset.shapeKind);
+      btn.onclick = () => {
+        this.setShapeKind(btn.dataset.shapeKind);
+        this.setStylePopoverOpen(false);
+      };
     });
 
     document.querySelectorAll("[data-annot-color]").forEach((btn) => {
-      btn.onclick = () => this.setColor(btn.dataset.annotColor);
+      btn.onclick = () => {
+        this.setColor(btn.dataset.annotColor);
+        this.setStylePopoverOpen(false);
+      };
     });
 
-    $("toggleSelPopoverBtn").onclick = () => {
+    const toggleSelMenu = () => {
       this.setSelectionPopoverEnabled(!S.annotPrefs.selectionPopover);
       toast(
         S.annotPrefs.selectionPopover
@@ -183,8 +189,26 @@ export class AnnotationsController {
           : "Menu rápido ao selecionar texto: desativado."
       );
     };
+    if ($("mobileSelPopoverBtn")) $("mobileSelPopoverBtn").onclick = toggleSelMenu;
 
-    $("annotPrefsBtn").onclick = () => this.onOpenAnnotPrefs?.();
+    $("annotStyleBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const pop = $("annotStylePopover");
+      this.setStylePopoverOpen(Boolean(pop?.hidden));
+    });
+    if ($("mobileAnnotPrefsBtn")) {
+      $("mobileAnnotPrefsBtn").onclick = () => {
+        this.setStylePopoverOpen(false);
+        this.onOpenAnnotPrefs?.();
+      };
+    }
+    document.addEventListener("pointerdown", (e) => {
+      const pop = $("annotStylePopover");
+      if (!pop || pop.hidden) return;
+      if (e.target.closest("#annotStylePopover, #annotStyleBtn")) return;
+      this.setStylePopoverOpen(false);
+    });
+
     $("annotUndoBtn").onclick = () => this.undoLast();
     $("annotOpenListBtn").onclick = () => this.onOpenInspectorAnnots?.();
     $("annotDockClose").onclick = () => this.setDockOpen(false);
@@ -268,11 +292,6 @@ export class AnnotationsController {
       this.onPrefsChanged?.();
     };
 
-    $("prefMobileAutoFocus").onchange = (e) => {
-      S.annotPrefs.mobileAutoFocus = e.target.checked;
-      saveAnnotPrefs(S.annotPrefs);
-    };
-
     $("prefSeamlessPages").onchange = (e) => {
       S.annotPrefs.seamlessPages = e.target.checked;
       saveAnnotPrefs(S.annotPrefs);
@@ -311,6 +330,8 @@ export class AnnotationsController {
       const picker = $(`annotColorPick${idx}`);
       if (picker) picker.value = hex;
     });
+    const swatch = $("annotActiveSwatch");
+    if (swatch) swatch.style.setProperty("--active-swatch", getSlotColor(S.annotColor));
   }
 
   syncPrefsUI() {
@@ -330,7 +351,6 @@ export class AnnotationsController {
     if ($("prefRecDigits")) $("prefRecDigits").checked = p.recognizeDigits;
     if ($("prefRecLetters")) $("prefRecLetters").checked = p.recognizeLetters;
     if ($("prefNavOverlay")) $("prefNavOverlay").value = p.readNavOverlay;
-    if ($("prefMobileAutoFocus")) $("prefMobileAutoFocus").checked = p.mobileAutoFocus;
     if ($("prefSeamlessPages")) $("prefSeamlessPages").checked = p.seamlessPages;
     if ($("prefTrimVertical")) {
       $("prefTrimVertical").value = String(p.trimVerticalPct);
@@ -1204,6 +1224,17 @@ export class AnnotationsController {
     this.syncDockUI();
   }
 
+  setStylePopoverOpen(open) {
+    const pop = $("annotStylePopover");
+    const btn = $("annotStyleBtn");
+    const next = Boolean(open) && S.annotBarOpen;
+    if (pop) pop.hidden = !next;
+    if (btn) {
+      btn.classList.toggle("is-active", next);
+      btn.setAttribute("aria-expanded", String(next));
+    }
+  }
+
   setColor(color) {
     if (!ANNOT_SLOT_KEYS.includes(color)) return;
     S.annotColor = color;
@@ -1215,6 +1246,11 @@ export class AnnotationsController {
     const dockVisible = S.annotBarOpen && S.mode === "read" && Boolean(S.doc);
     if (dock) dock.hidden = !dockVisible;
     $("viewWorkspace")?.classList.toggle("has-annot-dock", dockVisible);
+    if (!dockVisible) {
+      this.setStylePopoverOpen(false);
+    }
+    const swatch = $("annotActiveSwatch");
+    if (swatch) swatch.style.setProperty("--active-swatch", getSlotColor(S.annotColor));
 
     const isReflow = Boolean(S.doc?.isReflow);
     if (isReflow && S.annotTool !== "select") {
@@ -1232,8 +1268,8 @@ export class AnnotationsController {
       btn.setAttribute("aria-pressed", String(active));
     });
 
-    const shapeBar = $("shapeKindBar");
-    if (shapeBar) shapeBar.hidden = isReflow || S.annotTool !== "shape";
+    const mobileShapeRow = $("mobileShapeKindRow");
+    if (mobileShapeRow) mobileShapeRow.hidden = isReflow || S.annotTool !== "shape";
 
     document.querySelectorAll("[data-shape-kind]").forEach((btn) => {
       const active = btn.dataset.shapeKind === S.shapeKind;
@@ -1247,15 +1283,12 @@ export class AnnotationsController {
       btn.setAttribute("aria-pressed", String(active));
     });
 
-    const selToggle = $("toggleSelPopoverBtn");
-    if (selToggle) {
+    const mobileSelBtn = $("mobileSelPopoverBtn");
+    if (mobileSelBtn) {
       const on = S.annotPrefs.selectionPopover;
-      selToggle.classList.toggle("is-active", on);
-      selToggle.classList.toggle("is-off", !on);
-      selToggle.setAttribute("aria-pressed", String(on));
-      selToggle.title = on
-        ? "Menu ao selecionar texto: Ligado (clique para ocultar)"
-        : "Menu ao selecionar texto: Desligado (clique para ativar)";
+      mobileSelBtn.textContent = on ? "Menu seleção: On" : "Menu seleção: Off";
+      mobileSelBtn.classList.toggle("is-active", on);
+      mobileSelBtn.setAttribute("aria-pressed", String(on));
     }
 
     const pages = $("readerPages");
@@ -1542,10 +1575,10 @@ export class AnnotationsController {
     if (!pop || !stage) return;
     if ($("pillViewPopover")) $("pillViewPopover").hidden = true;
     if ($("pillMorePopover")) $("pillMorePopover").hidden = true;
-    $("pillViewBtn")?.classList.remove("is-active");
-    $("pillViewBtn")?.setAttribute("aria-expanded", "false");
-    $("pillMoreBtn")?.classList.remove("is-active");
-    $("pillMoreBtn")?.setAttribute("aria-expanded", "false");
+    for (const id of ["pillViewBtn", "desktopViewBtn", "pillMoreBtn", "desktopMoreBtn"]) {
+      $(id)?.classList.remove("is-active");
+      $(id)?.setAttribute("aria-expanded", "false");
+    }
     pop.hidden = false;
 
     const isMobile = window.matchMedia("(max-width: 768px)").matches;
@@ -1625,7 +1658,7 @@ export class AnnotationsController {
     if (replyBtn) replyBtn.hidden = showComposer || entries.length === 0;
     if (cancelBtn) cancelBtn.hidden = entries.length === 0;
     if (saveBtn) {
-      const isTouch = window.matchMedia("(pointer: coarse)").matches;
+      const isTouch = window.matchMedia("(max-width: 768px), (pointer: coarse)").matches;
       const baseLabel = this.editingCommentId ? "Salvar" : "Postar";
       saveBtn.textContent = isTouch ? baseLabel : `${baseLabel} (⌘↵)`;
     }

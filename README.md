@@ -4,8 +4,8 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
 
 ## Recursos
 
-- **Biblioteca Local ("Continuar lendo")**:
-  - Página dedicada (`Biblioteca`) acessível pelo menu ou tela inicial (com seção *Continuar lendo* colapsável e persistência), capa automática (da 1ª página do PDF ou capa do EPUB) e barra de progresso.
+- **Biblioteca Local ("Retomar")**:
+  - Página dedicada (`Biblioteca`) acessível pelo menu ou tela inicial (com seção *Retomar* colapsável e persistência), capa automática (da 1ª página do PDF ou capa do EPUB) e barra de progresso.
   - Salvamento automático offline no **IndexedDB** para ebooks (`EPUB`, `MD`, `TXT`) e PDFs até **10 MB** (limite configurável: Manual, `5`, `10`, `25`, `50` ou `100 MB`) dentro do teto agregado de `250 MB` automáticos, além de opção manual *"Guardar na biblioteca offline"* para PDFs maiores e botão de limpeza com confirmação e preservação das anotações.
 - **Leitor de Ebooks & Texto Refluxível (`EPUB`, `MD`, `TXT`)**:
   - Leitura nativa em DOM integrado com suporte a **EPUB** (descompactado localmente via **JSZip**, com imagens em Blob URLs, sumário EPUB3 `nav`/EPUB2 `toc.ncx` e links internos entre capítulos), **Markdown (`.md`/`.markdown`)** e **Texto Puro (`.txt`)**.
@@ -19,8 +19,8 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
   - **Retomada automática**: lembra a última página lida de cada PDF no **IndexedDB**.
   - Barra lateral de navegação inicia recolhida (em desktop fora do Modo Foco, acionada por uma alça singela próxima ao topo; no smartphone e no Modo Foco, direto pela pill inferior), dedicada a **Sumário**, **Páginas** (miniaturas com contador de anotações) e **Favoritos**.
   - Em telas largas (`>= 1280px`), comentários aparecem também na margem lateral da página.
-  - Em smartphones (`<= 768px`) e no **Modo Foco**, os controles se concentram em uma **pill única inferior** recolhível (com alça singela na borda para reabrir) organizada em submenus de 1–2 cliques (**Visualização** para layout/zoom/fonte/aparência e **Mais** para busca/favoritos/opções).
-  - Opções organizadas em seções recolhíveis (*Visualização*, *Navegação & Foco*, *Caneta & Cores*, *Reconhecimento experimental* e *Atalhos*).
+  - Interface unificada em 2 níveis (desktop e smartphone): barra superior limpa com auto-recolhimento na leitura e acesso rápido à busca, **Visualização** (ícone de olho com **Aparência da página** Original/Sépia/Noturno em primeiro plano, seguida por disposição/zoom no PDF ou paginação/fonte em livros), **Anotar** e menu `⋮` **Opções** (Modo foco, Favoritar posição e Configurações); no mobile e no Modo Foco, os controles se concentram na **pill única inferior**, que ao ser ocultada exibe uma barra translúcida discreta de 3px.
+  - Painel de opções enxuto sem duplicatas, organizado por contexto (*Tipografia* para livros, *Caneta & Cores*, *Ajustes avançados* com tema da interface/corte/reconhecimento e *Atalhos*).
 - **Anotações e Comentários de estudo**:
   - Seleção direta de texto com **cópia rápida**, marca-texto e `+ Comentar`, além de botão na barra para ligar/desligar o menu automático de seleção durante a leitura.
   - Ferramentas dedicadas com cursores visuais próprios: **Texto (`V`)**, **Mão/Arrastar (`M`)**, **Destaque por área (`H`)**, **Caneta suave (`P`)**, **Formas (`S`: retângulo, elipse, linha, seta)** e **Comentário (`N`)**.
@@ -61,6 +61,19 @@ Antes de commitar alterações, execute a checagem automatizada (Service Worker,
 ```bash
 python3 scripts/verify.py
 ```
+
+### Política de versionamento do cache (`web/sw.js`)
+
+O cache da casca (`SHELL_CACHE`) segue numeração SemVer (`releaf-shell-vMAJOR.MINOR.PATCH`):
+
+| Tipo de alteração | Incremento | Exemplos |
+|---|---|---|
+| Correção de bug, ajuste de estilo, texto ou ícone | `PATCH` (`v0.1.x`) | Correção de zoom, ajuste de rótulo ou layout |
+| Nova funcionalidade, novo controle ou redesenho de fluxo | `MINOR` (`v0.x.0`) | Novo leitor, reorganização da UI mobile, alteração em `SHELL_ASSETS` |
+| Lançamento ou quebra de compatibilidade de cache/storage | `MAJOR` (`vx.0.0`) | Release `v1.0.0` ou migração incompatível no `sw.js` |
+| Apenas documentação, roadmap ou scripts de verificação | Sem bump | Edições somente em `README.md`, `ROADMAP.md`, `scripts/` |
+
+Incrementa-se `SHELL_CACHE` uma única vez por entrega que altere arquivos em `web/`, e `VENDOR_CACHE` somente quando houver alteração em `web/vendor/`.
 
 ## Publicar no GitHub Pages
 

@@ -98,6 +98,15 @@ export class LibraryController {
       this.openModal();
     });
     $("libCloseBtn")?.addEventListener("click", () => this.closeModal());
+    $("libSettingsBtn")?.addEventListener("click", () => {
+      const panel = $("libSettingsPanel");
+      const btn = $("libSettingsBtn");
+      if (!panel || !btn) return;
+      const open = panel.hidden;
+      panel.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+      btn.classList.toggle("is-active", open);
+    });
 
     $("libSearchInput")?.addEventListener("input", (e) => {
       this.query = e.target.value.trim().toLowerCase();
@@ -212,12 +221,19 @@ export class LibraryController {
     requestAnimationFrame(() => $("libSearchInput")?.focus());
   }
 
-  closeModal() {
+  closeModal(opts = {}) {
     const page = $("viewLibrary");
     if (!page) return;
     this.isOpen = false;
     page.hidden = true;
-    this.onVisibilityChange?.(false);
+    const panel = $("libSettingsPanel");
+    const btn = $("libSettingsBtn");
+    if (panel) panel.hidden = true;
+    if (btn) {
+      btn.setAttribute("aria-expanded", "false");
+      btn.classList.remove("is-active");
+    }
+    this.onVisibilityChange?.(false, opts);
   }
 
   async #ensureAutoCacheSpace(neededBytes, excludeKey) {
@@ -417,7 +433,7 @@ export class LibraryController {
 
     const file = await idbLoadLibraryFile(key);
     if (file) {
-      this.closeModal();
+      this.closeModal({ openingFile: true });
       await this.onOpenFile?.(file);
       return;
     }

@@ -7,11 +7,22 @@ const EVICT_DISTANCE = 10;
 const SPREAD_MIN_WIDTH = 900;
 
 export class ReaderController {
-  constructor({ onPageChange, onPaperChange, onSlotMounted, onTextLayerReady }) {
+  constructor({
+    onPageChange,
+    onPaperChange,
+    onSlotMounted,
+    onTextLayerReady,
+    onFitChange,
+    onZoomActivity,
+    onBeforeScrollJump,
+  }) {
     this.onPageChange = onPageChange;
     this.onPaperChange = onPaperChange;
     this.onSlotMounted = onSlotMounted;
     this.onTextLayerReady = onTextLayerReady;
+    this.onFitChange = onFitChange;
+    this.onZoomActivity = onZoomActivity;
+    this.onBeforeScrollJump = onBeforeScrollJump;
     this.observer = null;
     this.slots = new Map();
     this.activeTasks = new Map();
@@ -23,6 +34,10 @@ export class ReaderController {
     this.isBuilding = false;
     this.overlayHideTimer = null;
     this.pinchState = null;
+    this.isZooming = false;
+    this._zoomFlagTimer = null;
+    this._wheelAnchor = null;
+    this._wheelAnchorTimer = null;
     this.settleZoomDebounced = null;
     this._pendingInitialFit = false;
   }
@@ -62,60 +77,142 @@ export class ReaderController {
       }
     }, 160);
 
-    // Desktop Ctrl/Cmd + Wheel zoom
-    scroll.addEventListener(
+    // Desktop Ctrl/Cmd + Wheel zoom (captured across workspace so page zoom never triggers)
+    window.addEventListener(
       "wheel",
       (e) => {
-        if (!(e.ctrlKey || e.metaKey) || S.mode !== "read" || !S.doc) return;
+        const ws = $("viewWorkspace");
+        if (
+          !(e.ctrlKey || e.metaKey) ||
+          !ws ||
+          ws.hidden ||
+          S.mode !== "read" ||
+          !S.doc ||
+          S.doc.isReflow
+        ) {
+          return;
+        }
         e.preventDefault();
         const currentRatio = this.computeTargetWidth(S.readPage) / this.referenceWidth();
-        const factor = e.deltaY < 0 ? 1.07 : 0.93;
-        S.readFit = "custom";
-        S.readZoom = clamp(currentRatio * factor, 0.45, 4.0);
-        this.applyGeometryOnly();
-        this.settleZoomDebounced();
+        const factor =
+          Math.abs(e.deltaY) >= 40
+            ? e.deltaY < 0
+              ? 1.09
+              : 1 / 1.09
+            : Math.exp(-clamp(e.deltaY, -60, 60) * 0.0045);
+        this.zoomTo(currentRatio * factor, {
+          clientX: e.clientX,
+          clientY: e.clientY,
+          settleNow: false,
+          reuseWheelAnchor: true,
+        });
       },
       { passive: false }
     );
 
-    // Mobile 2-finger pinch-to-zoom
-    scroll.addEventListener(
+    // Mobile 2-finger pinch-to-zoom on reader stage (GPU transform during gesture, atomic commit on release)
+    const touchTarget = view || scroll;
+    touchTarget.addEventListener(
       "touchstart",
       (e) => {
-        if (e.touches.length === 2 && S.mode === "read" && S.doc) {
+        if (e.touches.length === 2 && S.mode === "read" && S.doc && !S.doc.isReflow) {
+          e.preventDefault();
+          scroll.scrollTo({ left: scroll.scrollLeft, top: scroll.scrollTop, behavior: "instant" });
           const t0 = e.touches[0];
           const t1 = e.touches[1];
           const startDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-          const startZoom = this.computeTargetWidth(S.readPage) / this.referenceWidth();
-          this.pinchState = { startDist: Math.max(10, startDist), startZoom };
+          const midX = (t0.clientX + t1.clientX) / 2;
+          const midY = (t0.clientY + t1.clientY) / 2;
+          const startWidth = this.computeTargetWidth(S.readPage);
+          const startZoom = startWidth / this.referenceWidth();
+          const anchor = this.captureZoomAnchor(midX, midY);
+          const container = $("readerPages");
+          const pagesRect = container?.getBoundingClientRect();
+          const originX = pagesRect ? midX - pagesRect.left : 0;
+          const originY = pagesRect ? midY - pagesRect.top : 0;
+          container?.classList.add("is-pinching");
+          this.pinchState = {
+            startDist: Math.max(10, startDist),
+            startZoom,
+            startWidth,
+            finalZoom: startZoom,
+            startMidX: midX,
+            startMidY: midY,
+            lastMidX: midX,
+            lastMidY: midY,
+            originX,
+            originY,
+            anchor,
+          };
+          this.markZooming(600);
         }
       },
-      { passive: true }
+      { passive: false }
     );
 
-    scroll.addEventListener(
+    touchTarget.addEventListener(
       "touchmove",
       (e) => {
         if (!this.pinchState || e.touches.length !== 2) return;
         e.preventDefault();
+        const st = this.pinchState;
         const t0 = e.touches[0];
         const t1 = e.touches[1];
         const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
-        const ratio = dist / this.pinchState.startDist;
-        S.readFit = "custom";
-        S.readZoom = clamp(this.pinchState.startZoom * ratio, 0.45, 4.0);
-        this.applyGeometryOnly();
+        const midX = (t0.clientX + t1.clientX) / 2;
+        const midY = (t0.clientY + t1.clientY) / 2;
+        const nextZoom = clamp(st.startZoom * (dist / st.startDist), 0.45, 4.0);
+        const minW = this.effectiveLayout() === "spread" ? 220 : 240;
+        const maxW = this.effectiveLayout() === "spread" ? 1800 : 3600;
+        const nextWidth = clamp(this.referenceWidth() * nextZoom, minW, maxW);
+        const visualScale = nextWidth / Math.max(1, st.startWidth);
+        const tx = midX - st.startMidX + st.originX * (1 - visualScale);
+        const ty = midY - st.startMidY + st.originY * (1 - visualScale);
+        const container = $("readerPages");
+        if (container) {
+          container.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(${visualScale})`;
+        }
+        st.lastMidX = midX;
+        st.lastMidY = midY;
+        st.finalZoom = nextZoom;
+        this.updateZoomUI(nextWidth);
+        this.markZooming(400);
       },
       { passive: false }
     );
 
-    const endPinch = () => {
+    const endPinch = (e) => {
       if (!this.pinchState) return;
+      if (e.touches && e.touches.length >= 2) return;
+      const st = this.pinchState;
       this.pinchState = null;
+      const container = $("readerPages");
+      if (container) {
+        container.style.transform = "";
+        container.classList.remove("is-pinching");
+      }
+      S.readFit = "custom";
+      S.readZoom = st.finalZoom;
+      this.applyGeometryOnly();
+      this.restoreZoomAnchor(st.anchor, st.lastMidX, st.lastMidY);
+      this.onFitChange?.("custom");
+      this.markZooming(300);
       this.refreshLayoutSizes();
     };
-    scroll.addEventListener("touchend", endPinch, { passive: true });
-    scroll.addEventListener("touchcancel", endPinch, { passive: true });
+    touchTarget.addEventListener("touchend", endPinch, { passive: true });
+    touchTarget.addEventListener("touchcancel", endPinch, { passive: true });
+
+    for (const evt of ["gesturestart", "gesturechange", "gestureend"]) {
+      touchTarget.addEventListener(
+        evt,
+        (e) => {
+          if (S.mode === "read" && S.doc && !S.doc.isReflow) {
+            e.preventDefault();
+          }
+        },
+        { passive: false }
+      );
+    }
 
     scroll.addEventListener("click", (e) => {
       if (
@@ -272,8 +369,9 @@ export class ReaderController {
     const scroll = $("readerScroll");
     if (!scroll) return 720;
 
+    const topbarReserve = S.focusMode ? 0 : 48;
     const padX = window.innerWidth <= 768 ? 20 : 56;
-    const padY = window.innerWidth <= 768 ? 28 : 48;
+    const padY = (window.innerWidth <= 768 ? 28 : 48) + topbarReserve;
     const availW = Math.max(260, scroll.clientWidth - padX);
     const availH = Math.max(320, scroll.clientHeight - padY);
     const layout = this.effectiveLayout();
@@ -632,6 +730,7 @@ export class ReaderController {
 
   goToPage(pageNo, { smooth = true } = {}) {
     if (!S.doc) return;
+    this.onBeforeScrollJump?.();
     const target = clamp(Math.round(pageNo), 1, S.doc.pageCount);
     S.readPage = target;
 
@@ -642,7 +741,8 @@ export class ReaderController {
       const slot = this.slots.get(target);
       const scroll = $("readerScroll");
       if (slot && scroll) {
-        const top = Math.max(0, slot.offsetTop - 20);
+        const topOffset = S.focusMode ? 20 : 62;
+        const top = target === 1 ? 0 : Math.max(0, slot.offsetTop - topOffset);
         scroll.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
       }
       this.renderSlot(target);
@@ -663,12 +763,126 @@ export class ReaderController {
     this.goToPage(S.readPage, { smooth: false });
   }
 
+  markZooming(ms = 280) {
+    this.isZooming = true;
+    this.onZoomActivity?.();
+    clearTimeout(this._zoomFlagTimer);
+    this._zoomFlagTimer = setTimeout(() => {
+      this.isZooming = false;
+    }, ms);
+  }
+
+  captureZoomAnchor(clientX = null, clientY = null) {
+    const scroll = $("readerScroll");
+    if (!scroll) return null;
+    const sRect = scroll.getBoundingClientRect();
+    const focalScreenX = clientX ?? sRect.left + scroll.clientWidth / 2;
+    const focalScreenY = clientY ?? sRect.top + scroll.clientHeight / 2;
+
+    let bestPage = S.readPage;
+    let bestSlotEl = null;
+    let bestDist = Infinity;
+    for (const [pageNo, wrap] of this.slots.entries()) {
+      const slot = wrap.querySelector(".reader-page-slot") || wrap;
+      const rect = slot.getBoundingClientRect();
+      if (focalScreenY >= rect.top && focalScreenY <= rect.bottom) {
+        bestPage = pageNo;
+        bestSlotEl = slot;
+        break;
+      }
+      const midY = (rect.top + rect.bottom) / 2;
+      const dist = Math.abs(midY - focalScreenY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestPage = pageNo;
+        bestSlotEl = slot;
+      }
+    }
+    if (!bestSlotEl) return null;
+    const rect = bestSlotEl.getBoundingClientRect();
+    return {
+      pageNo: bestPage,
+      relX: clamp((focalScreenX - rect.left) / Math.max(1, rect.width), 0, 1),
+      relY: clamp((focalScreenY - rect.top) / Math.max(1, rect.height), 0, 1),
+      focalScreenX,
+      focalScreenY,
+    };
+  }
+
+  restoreZoomAnchor(anchor, targetScreenX = anchor?.focalScreenX, targetScreenY = anchor?.focalScreenY) {
+    const scroll = $("readerScroll");
+    if (!anchor || !scroll) return;
+    const wrap = this.slots.get(anchor.pageNo);
+    const slot = wrap?.querySelector(".reader-page-slot") || wrap;
+    if (!slot) return;
+    const rect = slot.getBoundingClientRect();
+    const dx = rect.left + anchor.relX * rect.width - targetScreenX;
+    const dy = rect.top + anchor.relY * rect.height - targetScreenY;
+    const nextLeft = Math.max(0, scroll.scrollLeft + (Math.abs(dx) > 0.25 ? dx : 0));
+    const nextTop = Math.max(0, scroll.scrollTop + (Math.abs(dy) > 0.25 ? dy : 0));
+    scroll.scrollTo({ left: nextLeft, top: nextTop, behavior: "instant" });
+  }
+
+  zoomTo(nextZoom, { clientX = null, clientY = null, settleNow = false, reuseWheelAnchor = false } = {}) {
+    if (!S.doc) return;
+    this.markZooming(settleNow ? 220 : 320);
+    const scroll = $("readerScroll");
+    const sRect = scroll?.getBoundingClientRect();
+    const focalX = clientX ?? (sRect ? sRect.left + scroll.clientWidth / 2 : 0);
+    const focalY = clientY ?? (sRect ? sRect.top + scroll.clientHeight / 2 : 0);
+
+    let anchor = null;
+    if (
+      reuseWheelAnchor &&
+      this._wheelAnchor &&
+      Math.hypot(focalX - this._wheelAnchor.focalScreenX, focalY - this._wheelAnchor.focalScreenY) <= 6
+    ) {
+      anchor = { ...this._wheelAnchor, focalScreenX: focalX, focalScreenY: focalY };
+      this._wheelAnchor = anchor;
+    } else {
+      anchor = this.captureZoomAnchor(clientX, clientY);
+      this._wheelAnchor = reuseWheelAnchor ? anchor : null;
+    }
+
+    clearTimeout(this._wheelAnchorTimer);
+    if (reuseWheelAnchor) {
+      this._wheelAnchorTimer = setTimeout(() => {
+        this._wheelAnchor = null;
+      }, 220);
+    }
+
+    S.readFit = "custom";
+    S.readZoom = clamp(nextZoom, 0.45, 4.0);
+    this.applyGeometryOnly();
+    this.restoreZoomAnchor(anchor);
+    this.onFitChange?.("custom");
+    if (settleNow) {
+      this.refreshLayoutSizes();
+    } else {
+      this.settleZoomDebounced?.();
+    }
+  }
+
   setFit(fit) {
+    this.markZooming(220);
+    const scroll = $("readerScroll");
+    const anchor = this.captureZoomAnchor();
     S.readFit = fit;
     if (fit !== "custom") {
       S.readZoom = this.computeTargetWidth(S.readPage) / this.referenceWidth();
     }
     this.refreshLayoutSizes();
+    if (anchor && scroll) {
+      const wrap = this.slots.get(anchor.pageNo);
+      const slot = wrap?.querySelector(".reader-page-slot") || wrap;
+      let nextTop = scroll.scrollTop;
+      if (slot) {
+        const rect = slot.getBoundingClientRect();
+        const dy = rect.top + anchor.relY * rect.height - anchor.focalScreenY;
+        if (Math.abs(dy) > 0.5) nextTop = Math.max(0, scroll.scrollTop + dy);
+      }
+      scroll.scrollTo({ left: 0, top: nextTop, behavior: "instant" });
+    }
   }
 
   cycleFit() {
@@ -679,9 +893,7 @@ export class ReaderController {
 
   adjustZoom(delta) {
     const currentRatio = this.computeTargetWidth(S.readPage) / this.referenceWidth();
-    S.readFit = "custom";
-    S.readZoom = clamp(currentRatio + delta, 0.45, 4.0);
-    this.refreshLayoutSizes();
+    this.zoomTo(currentRatio + delta, { settleNow: true });
   }
 
   setPaper(paper) {
@@ -697,8 +909,6 @@ export class ReaderController {
 
   updateZoomUI(targetW) {
     const pct = `${Math.round((targetW / this.referenceWidth()) * 100)}%`;
-    const label = $("readZoomLabel");
-    if (label) label.textContent = pct;
     const pillLabel = $("pillZoomLabel");
     if (pillLabel) pillLabel.textContent = pct;
   }

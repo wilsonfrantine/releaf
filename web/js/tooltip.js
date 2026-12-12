@@ -9,6 +9,8 @@ export function initTooltips() {
   let activeTarget = null;
   let showTimer = null;
   let lastHideTime = 0;
+  let lastPointerType = "mouse";
+  const isTouchDevice = () => window.matchMedia("(hover: none) and (pointer: coarse)").matches;
 
   function syncTitleToTip(node) {
     if (!node || node.nodeType !== 1) return "";
@@ -109,6 +111,7 @@ export function initTooltips() {
   });
 
   document.addEventListener("focusin", (e) => {
+    if (isTouchDevice() || lastPointerType === "touch") return;
     const target = findTipTarget(e.target);
     if (target && target.matches(":focus-visible")) {
       scheduleShow(target, true);
@@ -116,7 +119,14 @@ export function initTooltips() {
   });
 
   document.addEventListener("focusout", () => hide());
-  document.addEventListener("pointerdown", () => hide(), { passive: true });
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      lastPointerType = e.pointerType || "mouse";
+      hide();
+    },
+    { passive: true },
+  );
   document.addEventListener("scroll", () => hide(), { capture: true, passive: true });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") hide();

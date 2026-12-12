@@ -15,10 +15,12 @@ const WIDTH_MAP = {
 };
 
 export class ReflowReaderController {
-  constructor({ onChapterChange, onProgressSave, onAfterRender } = {}) {
+  constructor({ onChapterChange, onProgressSave, onAfterRender, onBeforeScrollJump, onFontSizeDelta } = {}) {
     this.onChapterChange = onChapterChange;
     this.onProgressSave = onProgressSave;
     this.onAfterRender = onAfterRender;
+    this.onBeforeScrollJump = onBeforeScrollJump;
+    this.onFontSizeDelta = onFontSizeDelta;
 
     this.reflowView = $("reflowView");
     this.viewport = $("reflowViewport");
@@ -50,6 +52,8 @@ export class ReflowReaderController {
     this._renderSeq = 0;
     this._pendingScrollRatio = null;
     this._userScrolled = false;
+    this._pinchZoom = null;
+    this._wheelZoomAccum = 0;
 
     this.#bindEvents();
   }
@@ -135,7 +139,7 @@ export class ReflowReaderController {
       (e) => {
         this._userScrolled = true;
         this._pendingScrollRatio = null;
-        if (!S.doc?.isReflow || S.ebookPrefs.layout !== "paged" || e.ctrlKey) return;
+        if (!S.doc?.isReflow || S.ebookPrefs.layout !== "paged" || e.ctrlKey || e.metaKey) return;
         const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
         if (Math.abs(delta) < 16) return;
         e.preventDefault();
@@ -147,6 +151,91 @@ export class ReflowReaderController {
       },
       { passive: false },
     );
+
+    // Desktop Ctrl/Cmd + Wheel adjusts ebook font size instead of browser page zoom
+    window.addEventListener(
+      "wheel",
+      (e) => {
+        const ws = $("viewWorkspace");
+        if (
+          !(e.ctrlKey || e.metaKey) ||
+          !ws ||
+          ws.hidden ||
+          S.mode !== "read" ||
+          !S.doc?.isReflow
+        ) {
+          return;
+        }
+        e.preventDefault();
+        if (Math.abs(e.deltaY) >= 40) {
+          this._wheelZoomAccum = 0;
+          this.onFontSizeDelta?.(e.deltaY < 0 ? 1 : -1);
+          return;
+        }
+        this._wheelZoomAccum += e.deltaY;
+        if (Math.abs(this._wheelZoomAccum) >= 24) {
+          const dir = this._wheelZoomAccum < 0 ? 1 : -1;
+          this._wheelZoomAccum = 0;
+          this.onFontSizeDelta?.(dir);
+        }
+      },
+      { passive: false },
+    );
+
+    // Mobile 2-finger pinch adjusts ebook font size instead of browser page zoom
+    this.reflowView?.addEventListener(
+      "touchstart",
+      (e) => {
+        if (e.touches.length === 2 && S.mode === "read" && S.doc?.isReflow) {
+          e.preventDefault();
+          const t0 = e.touches[0];
+          const t1 = e.touches[1];
+          const startDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          this._pinchZoom = {
+            startDist: Math.max(10, startDist),
+            startSize: S.ebookPrefs.fontSize,
+            lastApplied: S.ebookPrefs.fontSize,
+          };
+        }
+      },
+      { passive: false },
+    );
+    this.reflowView?.addEventListener(
+      "touchmove",
+      (e) => {
+        if (!this._pinchZoom || e.touches.length !== 2) return;
+        e.preventDefault();
+        const t0 = e.touches[0];
+        const t1 = e.touches[1];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        const ratio = dist / this._pinchZoom.startDist;
+        const targetSize = clamp(Math.round(this._pinchZoom.startSize * ratio), 14, 28);
+        if (targetSize !== this._pinchZoom.lastApplied) {
+          const delta = targetSize - S.ebookPrefs.fontSize;
+          this._pinchZoom.lastApplied = targetSize;
+          if (delta !== 0) this.onFontSizeDelta?.(delta);
+        }
+      },
+      { passive: false },
+    );
+    const endPinchZoom = (e) => {
+      if (!this._pinchZoom) return;
+      if (e.touches && e.touches.length >= 2) return;
+      this._pinchZoom = null;
+    };
+    this.reflowView?.addEventListener("touchend", endPinchZoom, { passive: true });
+    this.reflowView?.addEventListener("touchcancel", endPinchZoom, { passive: true });
+    for (const evt of ["gesturestart", "gesturechange", "gestureend"]) {
+      this.reflowView?.addEventListener(
+        evt,
+        (e) => {
+          if (S.mode === "read" && S.doc?.isReflow) {
+            e.preventDefault();
+          }
+        },
+        { passive: false },
+      );
+    }
 
     // Horizontal touch swipe turns pages in Paged mode
     this.viewport?.addEventListener(
@@ -339,6 +428,7 @@ export class ReflowReaderController {
     this.onAfterRender?.();
 
     const isPaged = S.ebookPrefs.layout === "paged";
+    this.onBeforeScrollJump?.();
     requestAnimationFrame(() => {
       if (!this.viewport) return;
       if (isPaged) {
@@ -669,6 +759,7 @@ export class ReflowReaderController {
 
   scrollToAnchor(anchorId) {
     if (!anchorId || !this.content) return;
+    this.onBeforeScrollJump?.();
     const clean = anchorId.replace(/^#/, "");
     const target =
       this.content.querySelector(`[id="${CSS.escape(clean)}"]`) ||
