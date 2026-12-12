@@ -1,4 +1,4 @@
-const SHELL_CACHE = "releaf-shell-v9";
+const SHELL_CACHE = "releaf-shell-v10";
 const VENDOR_CACHE = "releaf-vendor-v1";
 const FONT_CACHE = "releaf-fonts-v1";
 const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, FONT_CACHE]);

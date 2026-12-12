@@ -1546,6 +1546,7 @@ function bindEvents() {
   document.querySelectorAll(".mode-menu-item[data-mode]").forEach((btn) => {
     btn.onclick = () => setMode(btn.dataset.mode);
   });
+  $("wsHomeBtn")?.addEventListener("click", () => showHome());
   $("menuOpenFileBtn").onclick = () => openFilePicker("default");
   $("menuHomeBtn").onclick = () => showHome();
   $("inspectorOpenFileBtn").onclick = () => openFilePicker("default");
