@@ -42,7 +42,7 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
 - `web/app.js` e `web/js/` — ES Modules puros:
   - `js/state.js` e `js/utils.js`
   - `js/adapters/pdf-adapter.js` e `js/adapters/ebook-adapter.js` — abstrações de leitura para PDF (PDF.js e pdf-lib) e livros refluxíveis (`EPUB` via JSZip, `MD` e `TXT`).
-  - `js/reader.js`, `js/reflow-reader.js`, `js/library.js`, `js/search.js`, `js/annotations.js`, `js/ink-recognizer.js`, `js/storage.js`, `js/tooltip.js`, `js/organizer.js`, `js/joiner.js`, `js/command-palette.js`, `js/main.js`.
+  - `js/reader.js`, `js/reflow-reader.js`, `js/library.js`, `js/search.js`, `js/annotations.js`, `js/bookmarks.js`, `js/exporters.js`, `js/ink-recognizer.js`, `js/storage.js`, `js/tooltip.js`, `js/organizer.js`, `js/joiner.js`, `js/command-palette.js`, `js/main.js`.
 
 ## Executar localmente
 
@@ -53,6 +53,14 @@ python3 -m http.server 8000 --directory web
 ```
 
 Acesse <http://localhost:8000>.
+
+### Verificação rápida
+
+Antes de commitar alterações, execute a checagem automatizada (Service Worker, módulos ES, IDs DOM, CSS, manifesto PWA e smoke test HTTP):
+
+```bash
+python3 scripts/verify.py
+```
 
 ## Publicar no GitHub Pages
 
