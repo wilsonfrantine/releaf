@@ -841,7 +841,9 @@ function setReadFitUI(fit) {
     fitBtn.dataset.tip =
       fit === "page"
         ? "Ajustado à altura da página (clique para largura)"
-        : "Ajustado à largura (clique para página inteira)";
+        : fit === "width"
+          ? "Ajustado à largura (clique para página inteira)"
+          : "Zoom personalizado (clique para largura)";
     fitBtn.removeAttribute("title");
   }
 }
@@ -1031,12 +1033,18 @@ function setMode(mode) {
     setInspectorOpen(mode !== "read");
   }
 
+  if (!library.isOpen && !S.showingHome) {
+    $("viewHome").hidden = true;
+    $("viewWorkspace").hidden = false;
+  }
+
   if (mode === "read" && S.doc) {
     if (S.doc.isReflow) {
       reflowReader.applyPreferences();
       syncReaderStatus(S.chapterIndex + 1, S.doc.pageCount);
     } else {
       reader.refreshLayoutSizes();
+      setReadFitUI(S.readFit);
       reader.syncNavOverlayMode();
       syncReaderStatus(S.readPage, S.doc.pageCount);
     }
@@ -1273,14 +1281,15 @@ async function openPrimaryFile(file) {
     setSidebarTab(adapter.outline.length ? "outline" : "pages");
     syncDocumentKindUI();
     organizer.fillBookmarkLevels();
-    await reader.mountDocument(adapter);
 
     const targetMode = S.mode === "join" ? "read" : S.mode;
     setMode(targetMode);
-    bookmarks.syncButtons();
     if (isMobileViewport() && S.annotPrefs.mobileAutoFocus && targetMode === "read") {
       setFocusMode(true);
     }
+    await reader.mountDocument(adapter);
+    setReadFitUI(S.readFit);
+    bookmarks.syncButtons();
     const libRes = await library.recordOpenedDocument(adapter, getCurrentDocProgress());
     if (resumePage > 1) {
       toast(`Retomando da página ${resumePage}`, 2600);

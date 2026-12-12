@@ -1,6 +1,6 @@
 /** Adaptive PDF Reader with continuous, single, and two-page spread layouts. */
 
-import { S, applyPaper } from "./state.js";
+import { S, applyPaper, isDesktopWide } from "./state.js";
 import { $, clamp, debounce, el } from "./utils.js";
 
 const EVICT_DISTANCE = 10;
@@ -24,6 +24,7 @@ export class ReaderController {
     this.overlayHideTimer = null;
     this.pinchState = null;
     this.settleZoomDebounced = null;
+    this._pendingInitialFit = false;
   }
 
   init() {
@@ -206,9 +207,35 @@ export class ReaderController {
     }
 
     S.readPage = clamp(S.readPage || 1, 1, doc.pageCount);
+    const scroll = $("readerScroll");
+    if (scroll && scroll.clientWidth > 0) {
+      this._pendingInitialFit = false;
+      this.applyInitialFit();
+    } else {
+      this._pendingInitialFit = true;
+    }
     this.buildSlots();
     this.syncPaper();
     this.goToPage(S.readPage, { smooth: false });
+  }
+
+  applyInitialFit() {
+    const scroll = $("readerScroll");
+    if (isDesktopWide() && scroll && scroll.clientWidth > 0 && this.effectiveLayout() !== "spread") {
+      const padX = 56;
+      const availW = Math.max(260, scroll.clientWidth - padX);
+      const marginReserve =
+        window.innerWidth >= 1280 && S.annotations?.some((a) => a.type === "note" || !!a.comment)
+          ? 256
+          : 0;
+      const maxReadable = Math.max(260, availW - marginReserve);
+      const targetW = clamp(Math.min(Math.round(scroll.clientWidth * 0.8), maxReadable), 260, 1600);
+      S.readFit = "custom";
+      S.readZoom = clamp(targetW / this.referenceWidth(), 0.45, 4.0);
+    } else {
+      S.readFit = "width";
+      S.readZoom = this.computeTargetWidth(S.readPage) / this.referenceWidth();
+    }
   }
 
   teardown() {
@@ -410,7 +437,14 @@ export class ReaderController {
   }
 
   refreshLayoutSizes() {
-    if (!S.doc) return;
+    const scroll = $("readerScroll");
+    if (!S.doc || !scroll || scroll.clientWidth === 0 || scroll.clientHeight === 0 || !this.slots.size) {
+      return;
+    }
+    if (this._pendingInitialFit) {
+      this._pendingInitialFit = false;
+      this.applyInitialFit();
+    }
     const layout = this.effectiveLayout();
     const container = $("readerPages");
     if (container && container.dataset.layout !== layout) {
@@ -437,19 +471,32 @@ export class ReaderController {
 
   isNearViewport(slot) {
     const scroll = $("readerScroll");
-    if (!scroll) return true;
+    if (!scroll) return false;
     const sRect = scroll.getBoundingClientRect();
+    if (sRect.width === 0 || sRect.height === 0) return false;
     const rect = slot.getBoundingClientRect();
     return rect.bottom >= sRect.top - 700 && rect.top <= sRect.bottom + 700;
   }
 
   async renderSlot(pageNo) {
-    if (!S.doc || this.isBuilding) return;
+    const scroll = $("readerScroll");
+    if (!S.doc || this.isBuilding || !scroll || scroll.clientWidth === 0) return;
     const wrap = this.slots.get(pageNo);
     const inner = wrap?.querySelector(".reader-page-inner");
     if (!wrap || !inner) return;
 
+    const initialW = this.computeTargetWidth(pageNo);
+    const existingCanvas = inner.querySelector("canvas");
+    const prevW = this.renderedWidths.get(pageNo) || 0;
+    if (existingCanvas && this.renderedPages.has(pageNo) && Math.abs(prevW - initialW) <= 2) {
+      wrap.classList.remove("is-rendering");
+      return;
+    }
+
     const prevRef = this.activeTasks.get(pageNo);
+    if (prevRef && Math.abs((prevRef.targetW || 0) - initialW) <= 2) {
+      return;
+    }
     if (prevRef?.task) {
       try {
         prevRef.task.cancel();
@@ -459,7 +506,7 @@ export class ReaderController {
     }
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const taskRef = { task: null };
+    const taskRef = { task: null, targetW: initialW };
     this.activeTasks.set(pageNo, taskRef);
     wrap.classList.add("is-rendering");
 
@@ -468,9 +515,10 @@ export class ReaderController {
       if (this.activeTasks.get(pageNo) !== taskRef) return;
 
       const targetW = this.computeTargetWidth(pageNo);
-      const existingCanvas = inner.querySelector("canvas");
-      const prevW = this.renderedWidths.get(pageNo) || 0;
-      if (existingCanvas && this.renderedPages.has(pageNo) && Math.abs(prevW - targetW) <= 2) {
+      taskRef.targetW = targetW;
+      const latestCanvas = inner.querySelector("canvas");
+      const latestW = this.renderedWidths.get(pageNo) || 0;
+      if (latestCanvas && this.renderedPages.has(pageNo) && Math.abs(latestW - targetW) <= 2) {
         wrap.classList.remove("is-rendering");
         return;
       }
@@ -478,10 +526,16 @@ export class ReaderController {
       // Render into an offscreen buffer canvas so visible page never flashes blank.
       const buffer = document.createElement("canvas");
       const completed = await S.doc.renderPageToCanvas(pageNo, buffer, targetW, dpr, taskRef);
-      if (!completed || this.activeTasks.get(pageNo) !== taskRef) return;
+      if (!completed || this.activeTasks.get(pageNo) !== taskRef) {
+        buffer.width = 0;
+        buffer.height = 0;
+        return;
+      }
 
-      if (existingCanvas) {
-        existingCanvas.replaceWith(buffer);
+      if (latestCanvas) {
+        latestCanvas.width = 0;
+        latestCanvas.height = 0;
+        latestCanvas.replaceWith(buffer);
       } else {
         inner.prepend(buffer);
       }
@@ -497,9 +551,11 @@ export class ReaderController {
         await S.doc.renderTextLayer(pageNo, textLayer, targetW);
         this.onTextLayerReady?.(pageNo, textLayer);
       }
-      this.evictDistantPages(pageNo);
+      this.evictDistantPages(S.readPage, pageNo);
     } catch {
-      wrap.classList.remove("is-rendering");
+      if (this.activeTasks.get(pageNo) === taskRef) {
+        wrap.classList.remove("is-rendering");
+      }
     } finally {
       if (this.activeTasks.get(pageNo) === taskRef) {
         this.activeTasks.delete(pageNo);
@@ -507,9 +563,10 @@ export class ReaderController {
     }
   }
 
-  evictDistantPages(anchorPage) {
+  evictDistantPages(anchorPage, keepPage = anchorPage) {
     if (this.effectiveLayout() === "single") return;
     for (const pageNo of [...this.renderedPages]) {
+      if (pageNo === keepPage || this.activeTasks.has(pageNo)) continue;
       if (Math.abs(pageNo - anchorPage) > EVICT_DISTANCE) {
         const slot = this.slots.get(pageNo);
         if (slot) {
@@ -615,7 +672,7 @@ export class ReaderController {
   }
 
   cycleFit() {
-    const next = S.readFit === "page" ? "width" : "page";
+    const next = S.readFit === "width" ? "page" : "width";
     this.setFit(next);
     return next;
   }
