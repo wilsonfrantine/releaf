@@ -1,3 +1,6 @@
 .venv/
 __pycache__/
 *.pyc
+SESSION_HANDOFF.md
+ARCHITECTURE_NOTES.md
+ROADMAP.md
