@@ -10,6 +10,28 @@ export const SHAPE_NAMES = {
   triangle: "Triângulo",
 };
 
+const COLOR_LABELS = {
+  yellow: "Amarelo",
+  green: "Verde",
+  blue: "Azul",
+  rose: "Rosa",
+  sepia: "Sépia",
+};
+
+function formatExportTimestamp(ts) {
+  if (!ts) return "";
+  try {
+    return new Intl.DateTimeFormat("pt-BR", {
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(new Date(ts));
+  } catch {
+    return "";
+  }
+}
+
 export function exportAnnotationsMarkdown(doc, annotations) {
   if (!doc || !annotations?.length) return;
   const sorted = [...annotations].sort((a, b) => a.page - b.page || a.createdAt - b.createdAt);
@@ -27,18 +49,28 @@ export function exportAnnotationsMarkdown(doc, annotations) {
         lines.push(`## Página ${currentPage}`, "");
       }
     }
+
+    const colorTag = COLOR_LABELS[item.color] ? `[${COLOR_LABELS[item.color]}] ` : "";
     if (item.quote) {
-      lines.push(`> ${item.quote}`, "");
+      lines.push(`> ${colorTag}${item.quote}`, "");
     }
-    if (item.comment) {
+
+    const entries = Array.isArray(item.comments) && item.comments.length ? item.comments : null;
+    if (entries) {
+      for (const c of entries) {
+        const stamp = formatExportTimestamp(c.updatedAt || c.createdAt);
+        const prefix = stamp ? ` (${stamp})` : "";
+        lines.push(`- **Comentário${prefix}:** ${c.text}`, "");
+      }
+    } else if (item.comment) {
       lines.push(`- **Comentário:** ${item.comment}`, "");
     } else if (item.type === "glyph") {
-      lines.push(`- **Texto desenhado:** \`${item.text}\``, "");
+      lines.push(`- **Texto desenhado:** ${colorTag}\`${item.text}\``, "");
     } else if (item.type === "shape") {
-      lines.push(`- **Forma:** ${SHAPE_NAMES[item.shape] || item.shape}`, "");
+      lines.push(`- **Forma:** ${colorTag}${SHAPE_NAMES[item.shape] || item.shape}`, "");
     } else if (!item.quote) {
       const label = item.type === "ink" ? "Traço livre" : "Destaque de área";
-      lines.push(`- **${label}**`, "");
+      lines.push(`- **${label}:** ${colorTag.trim() || "—"}`, "");
     }
   }
 

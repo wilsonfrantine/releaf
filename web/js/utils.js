@@ -92,28 +92,77 @@ const WINANSI_MAP = {
   "\u201D": '"',
   "\u2013": "-",
   "\u2014": "--",
+  "\u2212": "-",
   "\u2026": "...",
   "\u2022": "*",
   "\u00A0": " ",
+  "\u2192": "->",
+  "\u2190": "<-",
+  "\u2194": "<->",
+  "\u21D2": "=>",
+  "\u21D0": "<=",
+  "\u2191": "^",
+  "\u2193": "v",
+  "\u2264": "<=",
+  "\u2265": ">=",
+  "\u2260": "!=",
+  "\u2248": "~",
+  "\u221E": "inf",
+  "\u2211": "sum",
+  "\u221A": "sqrt",
+  "\u2206": "Delta",
+  "\u0394": "Delta",
+  "\u03B1": "alpha",
+  "\u03B2": "beta",
+  "\u03B3": "gamma",
+  "\u03BC": "u",
+  "\u00B5": "u",
+  "\u03C0": "pi",
+  "\u03C3": "sigma",
+  "\u03BB": "lambda",
+  "\u03B8": "theta",
+  "\u03A9": "Omega",
+  "\u2713": "[x]",
+  "\u2714": "[x]",
+  "\u2717": "[ ]",
+  "\u2715": "[ ]",
 };
 
 export function toWinAnsi(str) {
   return String(str || "")
-    .replace(/[\u2018\u2019\u201C\u201D\u2013\u2014\u2026\u2022\u00A0]/g, (ch) => WINANSI_MAP[ch] || " ")
+    .replace(
+      /[\u2018\u2019\u201C\u201D\u2013\u2014\u2212\u2026\u2022\u00A0\u2192\u2190\u2194\u21D2\u21D0\u2191\u2193\u2264\u2265\u2260\u2248\u221E\u2211\u221A\u2206\u0394\u03B1\u03B2\u03B3\u03BC\u00B5\u03C0\u03C3\u03BB\u03B8\u03A9\u2713\u2714\u2717\u2715]/g,
+      (ch) => WINANSI_MAP[ch] || " "
+    )
     .replace(/[^\x0A\x20-\x7E\xA0-\xFF]/g, " ");
 }
 
 let toastTimer = null;
 
-export function toast(msg, duration = 4800) {
+export function toast(msg, duration = 4800, opts = null) {
   const node = $("toast");
   if (!node) return;
-  node.textContent = msg;
+  if (opts?.actionLabel && typeof opts.onAction === "function") {
+    node.replaceChildren();
+    node.appendChild(el("span", "toast-msg", msg));
+    const btn = el("button", "toast-action", opts.actionLabel);
+    btn.type = "button";
+    btn.onclick = () => {
+      hideToast();
+      opts.onAction();
+    };
+    node.appendChild(btn);
+    node.classList.add("has-action");
+  } else {
+    node.classList.remove("has-action");
+    node.textContent = msg;
+  }
   node.hidden = false;
   clearTimeout(toastTimer);
   if (duration > 0) {
     toastTimer = setTimeout(() => {
       node.hidden = true;
+      node.classList.remove("has-action");
     }, duration);
   }
 }
@@ -123,6 +172,7 @@ export function hideToast() {
   if (!node) return;
   clearTimeout(toastTimer);
   node.hidden = true;
+  node.classList.remove("has-action");
 }
 
 export function debounce(fn, wait = 120) {

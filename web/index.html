@@ -289,6 +289,16 @@ try {
     </div>
 
     <div class="topbar-right">
+      <div class="annot-mobile-nav" id="annotMobileNav" hidden>
+        <button type="button" class="icon-btn sm" id="annotNavPrevBtn" aria-label="Página anterior">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+        <button type="button" class="annot-nav-status" id="annotNavStatusBtn" aria-label="Sumário e páginas">1 / 1</button>
+        <button type="button" class="icon-btn sm" id="annotNavNextBtn" aria-label="Próxima página">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
+        </button>
+      </div>
+
       <button type="button" class="icon-btn read-only-btn" id="readSearchBtn" title="Buscar texto (⌘F)" aria-label="Buscar texto">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       </button>
@@ -297,8 +307,9 @@ try {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
 
-      <button type="button" class="icon-btn hide-sm read-only-btn" id="readAnnotBtn" title="Anotar documento (A)" aria-label="Anotar documento">
+      <button type="button" class="icon-btn hide-sm read-only-btn pill-annot-btn" id="readAnnotBtn" title="Anotar documento (A)" aria-label="Anotar documento">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span class="count-pill" id="readAnnotCount" hidden>0</span>
       </button>
 
       <button type="button" class="icon-btn" id="themeCycleBtn" aria-label="Alternar tema" title="Alternar tema"></button>
@@ -396,33 +407,58 @@ try {
             <span class="dock-lbl">Caneta</span>
           </button>
           <button type="button" class="seg-btn dock-tool-btn" data-annot-tool="shape" title="Formas geométricas (S)" aria-label="Formas geométricas">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><circle cx="17" cy="17" r="4.5"/><path d="m14 4 6 6"/></svg>
+            <svg id="annotShapeToolIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/></svg>
             <span class="dock-lbl">Formas</span>
           </button>
           <button type="button" class="seg-btn dock-tool-btn" data-annot-tool="note" title="Adicionar comentário na página (N)" aria-label="Nota na página">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
             <span class="dock-lbl">Nota</span>
           </button>
+          <button type="button" class="seg-btn dock-tool-btn" data-annot-tool="eraser" title="Borracha: apagar traços e formas (E)" aria-label="Borracha">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+            <span class="dock-lbl">Borracha</span>
+          </button>
         </div>
 
-        <span class="annot-dock-hint" id="annotDockEbookHint" hidden>Selecione um trecho para destacar ou comentar</span>
+        <span class="annot-dock-hint" id="annotDockEbookHint" hidden><span class="hide-sm">Selecione um trecho para destacar ou comentar</span><span class="show-sm-only">Selecione texto</span></span>
 
         <div class="annot-dock-actions">
           <button type="button" class="icon-btn sm annot-style-btn" id="annotStyleBtn" aria-expanded="false" aria-label="Cor e estilo da anotação" title="Cor e estilo">
             <span class="annot-active-swatch" id="annotActiveSwatch"></span>
           </button>
-          <button type="button" class="icon-btn sm" id="annotUndoBtn" title="Desfazer última (⌘Z)" aria-label="Desfazer última anotação">↩</button>
+          <button type="button" class="icon-btn sm" id="annotUndoBtn" title="Desfazer última (⌘Z)" aria-label="Desfazer última anotação">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>
+          </button>
           <button type="button" class="btn btn-ghost sm annot-list-trigger" id="annotOpenListBtn" title="Ver lista de anotações" aria-label="Lista de anotações">
             <svg class="show-sm-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
             <span class="hide-sm">Notas</span>
             <span class="count-pill" id="annotDockCount">0</span>
           </button>
-          <button type="button" class="icon-btn sm" id="annotDockClose" title="Fechar barra (Esc)" aria-label="Fechar barra de anotações">✕</button>
+          <button type="button" class="icon-btn sm" id="annotDockClose" title="Fechar barra (Esc)" aria-label="Fechar barra de anotações">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
         </div>
       </div>
 
       <!-- Mobile Annotation Style Submenu (Level 2) -->
       <div class="pill-popover annot-style-popover" id="annotStylePopover" role="dialog" aria-label="Estilo da anotação" hidden>
+        <div class="pill-pop-row" id="mobileShapeKindRow" hidden>
+          <span class="pill-pop-label">Forma</span>
+          <div class="seg-group" role="group" aria-label="Tipo de forma">
+            <button type="button" class="seg-btn icon-seg is-active" data-shape-kind="rect" aria-label="Retângulo" title="Retângulo">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="6" width="16" height="12" rx="1.5"/></svg>
+            </button>
+            <button type="button" class="seg-btn icon-seg" data-shape-kind="ellipse" aria-label="Círculo ou Elipse" title="Círculo ou Elipse">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="12" rx="8" ry="6.5"/></svg>
+            </button>
+            <button type="button" class="seg-btn icon-seg" data-shape-kind="line" aria-label="Linha reta" title="Linha reta">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="19" x2="19" y2="5"/></svg>
+            </button>
+            <button type="button" class="seg-btn icon-seg" data-shape-kind="arrow" aria-label="Seta" title="Seta">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="9 5 19 5 19 15"/></svg>
+            </button>
+          </div>
+        </div>
         <div class="pill-pop-row">
           <span class="pill-pop-label">Cor</span>
           <div class="annot-pop-colors" role="group" aria-label="Cor da anotação">
@@ -433,13 +469,20 @@ try {
             <button type="button" class="color-dot" data-annot-color="sepia" style="--swatch:#b47b44" aria-label="Cor 5"></button>
           </div>
         </div>
-        <div class="pill-pop-row" id="mobileShapeKindRow" hidden>
-          <span class="pill-pop-label">Forma</span>
-          <div class="seg-group" role="group" aria-label="Tipo de forma">
-            <button type="button" class="seg-btn is-active" data-shape-kind="rect" aria-label="Retângulo">▭</button>
-            <button type="button" class="seg-btn" data-shape-kind="ellipse" aria-label="Círculo ou Elipse">◯</button>
-            <button type="button" class="seg-btn" data-shape-kind="line" aria-label="Linha reta">╱</button>
-            <button type="button" class="seg-btn" data-shape-kind="arrow" aria-label="Seta">↗</button>
+        <div class="pill-pop-row" id="styleInkWidthRow" hidden>
+          <span class="pill-pop-label">Traço</span>
+          <div class="seg-group" role="group" aria-label="Espessura do traço">
+            <button type="button" class="seg-btn" data-quick-ink-width="0.0025">Fino</button>
+            <button type="button" class="seg-btn is-active" data-quick-ink-width="0.004">Médio</button>
+            <button type="button" class="seg-btn" data-quick-ink-width="0.0065">Grosso</button>
+          </div>
+        </div>
+        <div class="pill-pop-row" id="styleAlphaRow" hidden>
+          <span class="pill-pop-label">Opacidade</span>
+          <div class="seg-group" role="group" aria-label="Opacidade do destaque">
+            <button type="button" class="seg-btn" data-quick-alpha="0.24">Suave</button>
+            <button type="button" class="seg-btn is-active" data-quick-alpha="0.36">Padrão</button>
+            <button type="button" class="seg-btn" data-quick-alpha="0.52">Forte</button>
           </div>
         </div>
         <div class="pill-pop-row annot-style-actions">
@@ -460,7 +503,7 @@ try {
         <button type="button" class="color-dot" data-sel-color="rose" style="--swatch:#f43f5e" title="Destacar em cor 4" aria-label="Cor 4"></button>
         <button type="button" class="color-dot" data-sel-color="sepia" style="--swatch:#b47b44" title="Destacar em cor 5" aria-label="Cor 5"></button>
         <span class="pill-divider" aria-hidden="true"></span>
-        <button type="button" class="btn btn-ghost sm" id="selCommentBtn">+ Comentar</button>
+        <button type="button" class="btn btn-ghost sm sel-comment-btn" id="selCommentBtn"><span class="sel-comment-dot" id="selCommentDot" aria-hidden="true"></span><span>Comentar</span></button>
       </div>
 
       <!-- Inline Comment Popover -->
@@ -474,7 +517,9 @@ try {
             <button type="button" class="color-dot sm" data-pop-color="rose" style="--swatch:#f43f5e" aria-label="Cor 4"></button>
             <button type="button" class="color-dot sm" data-pop-color="sepia" style="--swatch:#b47b44" aria-label="Cor 5"></button>
           </div>
-          <button type="button" class="icon-mini-btn" id="annotPopoverClose" aria-label="Fechar">✕</button>
+          <button type="button" class="icon-mini-btn" id="annotPopoverClose" aria-label="Fechar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
         </div>
         <div class="annot-glyph-edit" id="annotGlyphInputWrap" hidden>
           <label class="field">
@@ -494,6 +539,7 @@ try {
         <div class="annot-popover-foot">
           <div class="annot-popover-foot-left">
             <button type="button" class="btn btn-ghost sm danger-text" id="annotDeleteBtn">Excluir</button>
+            <button type="button" class="btn btn-ghost sm" id="annotCopyQuoteBtn" hidden>Copiar trecho</button>
             <button type="button" class="btn btn-ghost sm" id="annotRevertRawBtn" hidden>Voltar ao traço</button>
           </div>
           <button type="button" class="btn btn-ghost sm" id="annotReplyBtn" hidden>+ Responder</button>
@@ -809,7 +855,8 @@ try {
                   <li><span>Barra de anotação</span><kbd>A</kbd></li>
                   <li><span>Texto / Mão</span><kbd>V / M</kbd></li>
                   <li><span>Destaque / Caneta / Formas</span><kbd>H / P / S</kbd></li>
-                  <li><span>Comentário / Foco</span><kbd>N / F</kbd></li>
+                  <li><span>Comentário / Borracha / Foco</span><kbd>N / E / F</kbd></li>
+                  <li><span>Desfazer / Refazer</span><kbd>⌘Z / ⌘⇧Z</kbd></li>
                   <li><span>Barra lateral / Opções</span><kbd>[ / ]</kbd></li>
                   <li><span>Comandos</span><kbd>⌘K</kbd></li>
                   <li><span>Página ant. / próx.</span><kbd>← / →</kbd></li>
@@ -1018,6 +1065,11 @@ try {
     <button type="button" class="pill-menu-item" id="pillBookmarkBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
       <span id="pillBookmarkLabel">Favoritar posição</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="pillAnnotsListBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+      <span>Anotações</span>
+      <span class="count-pill" id="pillMoreAnnotCount" hidden>0</span>
     </button>
     <button type="button" class="pill-menu-item" id="pillInspectorBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>

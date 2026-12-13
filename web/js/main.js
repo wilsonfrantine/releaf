@@ -104,6 +104,7 @@ function setTopbarHidden(hidden) {
     !library.isOpen &&
     !S.sidebarOpen &&
     !S.inspectorOpen &&
+    !S.annotBarOpen &&
     !search.isOpen &&
     ($("modeMenuPopover")?.hidden ?? true);
   const next = Boolean(hidden) && canHide;
@@ -252,13 +253,24 @@ const annotations = new AnnotationsController({
     else reader.goToPage(page);
     if (isMobileViewport()) setInspectorOpen(false);
   },
+  onJumpToAnnotation: (item, opts = {}) => {
+    if (!item) return;
+    if (S.mode !== "read") setMode("read");
+    if (S.doc?.isReflow) {
+      reflowReader.goToPage(item.page);
+      requestAnimationFrame(() => reflowReader.scrollToAnnotation(item.id));
+    } else {
+      const normY = item.y ?? item.rects?.[0]?.y ?? item.points?.[0]?.y ?? 0;
+      reader.scrollToNormalizedPoint(item.page, normY, { smooth: opts.smooth !== false });
+      requestAnimationFrame(() => reader.flashAnnotation(item.page, item.id));
+    }
+    if (isMobileViewport()) setInspectorOpen(false);
+  },
   onOpenInspectorAnnots: () => {
-    if (S.focusMode && isDesktopWide()) setFocusMode(false);
     setReadInspectorTab("annotations");
     setInspectorOpen(true);
   },
   onOpenAnnotPrefs: () => {
-    if (S.focusMode && isDesktopWide()) setFocusMode(false);
     setReadInspectorTab("settings");
     if ($("optSectionPen")) $("optSectionPen").open = true;
     setInspectorOpen(true);
@@ -343,6 +355,7 @@ function buildCommandList() {
           { group: "Anotar", label: "Ferramenta: Caneta livre", shortcut: "P", requiresDoc: true, run: () => ensureReadAnnotTool("ink") },
           { group: "Anotar", label: "Ferramenta: Formas geométricas", shortcut: "S", requiresDoc: true, run: () => ensureReadAnnotTool("shape") },
           { group: "Anotar", label: "Ferramenta: Comentário na página", shortcut: "N", requiresDoc: true, run: () => ensureReadAnnotTool("note") },
+          { group: "Anotar", label: "Ferramenta: Borracha (apagar)", shortcut: "E", requiresDoc: true, run: () => ensureReadAnnotTool("eraser") },
         ]
       : []),
     { group: "Anotar", label: "Alternar menu rápido ao selecionar texto", requiresDoc: true, run: () => annotations.setSelectionPopoverEnabled(!S.annotPrefs.selectionPopover) },
@@ -397,8 +410,28 @@ function toggleAnnotDock() {
   if (S.mode !== "read") setMode("read");
   if (!S.annotBarOpen) {
     setPillPopover(null);
+    setTopbarHidden(false);
   }
   annotations.setDockOpen(!S.annotBarOpen);
+  syncAnnotMobileNav();
+}
+
+function syncAnnotMobileNav() {
+  const wrap = $("annotMobileNav");
+  if (!wrap) return;
+  const show =
+    Boolean(S.doc) &&
+    S.mode === "read" &&
+    S.annotBarOpen &&
+    !S.showingHome &&
+    !S.showingResults &&
+    !library.isOpen;
+  wrap.hidden = !show;
+  if (!show) return;
+  const status = $("annotNavStatusBtn");
+  if (status) {
+    status.textContent = S.doc.isReflow ? reflowReader.getPageStatusLabel() : `${S.readPage} / ${S.doc.pageCount}`;
+  }
 }
 
 function ensureReadAnnotTool(tool) {
@@ -478,6 +511,7 @@ function syncReaderStatus(page, total) {
     const statusStr = reflowReader.getPageStatusLabel();
     const pillLabel = $("pillStatusText");
     if (pillLabel && S.mode === "read") pillLabel.textContent = statusStr;
+    syncAnnotMobileNav();
 
     highlightActiveOutline(page);
     bookmarks.syncButtons();
@@ -506,6 +540,7 @@ function syncReaderStatus(page, total) {
   if (pillLabel && S.mode === "read") {
     pillLabel.textContent = `${page} / ${total}`;
   }
+  syncAnnotMobileNav();
 
   highlightActiveOutline(page);
   highlightActiveSidebarThumb(page);
@@ -860,6 +895,7 @@ function setFocusMode(active) {
 }
 
 function syncBottomPill() {
+  syncAnnotMobileNav();
   const pill = $("bottomPill");
   if (!pill) return;
 
@@ -1856,6 +1892,18 @@ function bindEvents() {
       bookmarks.toggleCurrent();
     };
   }
+  $("pillAnnotsListBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    if (S.mode !== "read") setMode("read");
+    setReadInspectorTab("annotations");
+    setInspectorOpen(true);
+  });
+  $("annotNavPrevBtn")?.addEventListener("click", () => stepActivePage(-1));
+  $("annotNavNextBtn")?.addEventListener("click", () => stepActivePage(1));
+  $("annotNavStatusBtn")?.addEventListener("click", () => {
+    setSidebarOpen(true);
+    setSidebarTab("outline");
+  });
   $("readInsTabSettings").onclick = () => setReadInspectorTab("settings");
   $("readInsTabAnnots").onclick = () => setReadInspectorTab("annotations");
 
@@ -2098,10 +2146,18 @@ function bindEvents() {
         active.isContentEditable);
     if (isTyping || palette.isOpen || S.showingHome) return;
 
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && S.mode === "read" && S.doc) {
-      e.preventDefault();
-      annotations.undoLast();
-      return;
+    if ((e.metaKey || e.ctrlKey) && S.mode === "read" && S.doc) {
+      const lower = e.key.toLowerCase();
+      if ((e.shiftKey && lower === "z") || lower === "y") {
+        e.preventDefault();
+        annotations.redoLast();
+        return;
+      }
+      if (lower === "z") {
+        e.preventDefault();
+        annotations.undoLast();
+        return;
+      }
     }
 
     const key = e.key.toLowerCase();
@@ -2142,6 +2198,9 @@ function bindEvents() {
     } else if (key === "s" && !e.metaKey && !e.ctrlKey && S.doc && !isReflow) {
       e.preventDefault();
       ensureReadAnnotTool("shape");
+    } else if (key === "e" && !e.metaKey && !e.ctrlKey && S.doc && !isReflow) {
+      e.preventDefault();
+      ensureReadAnnotTool("eraser");
     } else if (key === "v" && !e.metaKey && !e.ctrlKey && S.doc && !isReflow && S.annotBarOpen) {
       e.preventDefault();
       ensureReadAnnotTool("select");

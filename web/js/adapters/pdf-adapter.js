@@ -123,6 +123,25 @@ async function readOutline(pdf) {
   return rows;
 }
 
+function formatSummaryThread(item) {
+  if (Array.isArray(item.comments) && item.comments.length) {
+    return item.comments
+      .map((c) => {
+        const ts = c.updatedAt || c.createdAt;
+        if (!ts) return c.text;
+        try {
+          const d = new Date(ts);
+          const stamp = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+          return `[${stamp}] ${c.text}`;
+        } catch {
+          return c.text;
+        }
+      })
+      .join("\n");
+  }
+  return item.comment || "";
+}
+
 function clampCoord(val, lo, hi) {
   return Math.max(lo, Math.min(hi, val));
 }
@@ -452,15 +471,41 @@ export class PdfDocumentAdapter {
         textDivs: [],
       });
       await (renderTask?.promise || renderTask);
+      const startOfContent = document.createElement("div");
+      startOfContent.className = "startOfContent";
+      staging.prepend(startOfContent);
+      const endOfContent = document.createElement("div");
+      endOfContent.className = "endOfContent";
+      staging.append(endOfContent);
+
+      container.dataset.baseWidth = String(base.width);
+      const rot = staging.getAttribute("data-main-rotation");
+      if (rot !== null) {
+        container.setAttribute("data-main-rotation", rot);
+      } else {
+        container.removeAttribute("data-main-rotation");
+      }
+      if (rot === "90" || rot === "270") {
+        container.style.width = staging.style.width;
+        container.style.height = staging.style.height;
+        container.style.right = "auto";
+        container.style.bottom = "auto";
+      } else {
+        container.style.width = "";
+        container.style.height = "";
+        container.style.right = "";
+        container.style.bottom = "";
+      }
       container.style.setProperty("--scale-factor", String(cssScale));
       container.replaceChildren(...staging.childNodes);
+      container.dataset.tlGen = String((Number(container.dataset.tlGen) || 0) + 1);
     } catch {
       // Scanned PDFs or unsupported text encodings fail silently without blocking canvas.
     }
   }
 
   async exportWithAnnotations(annotations, filename, onProgress) {
-    const { PDFDocument, StandardFonts, rgb } = await ensurePdfLib();
+    const { PDFDocument, StandardFonts, rgb, degrees } = await ensurePdfLib();
     const doc = await PDFDocument.load(await this.readBytes());
     const pages = doc.getPages();
     const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -482,29 +527,50 @@ export class PdfDocumentAdapter {
 
       const pdfPage = pages[p - 1];
       const { width: W, height: H } = pdfPage.getSize();
+      const rot = (((pdfPage.getRotation?.()?.angle || 0) % 360) + 360) % 360;
+      const visW = rot === 90 || rot === 270 ? H : W;
+      const visH = rot === 90 || rot === 270 ? W : H;
+
+      const toPdfPoint = (nx, ny) => {
+        if (rot === 90) return { x: ny * W, y: nx * H };
+        if (rot === 180) return { x: (1 - nx) * W, y: ny * H };
+        if (rot === 270) return { x: (1 - ny) * W, y: (1 - nx) * H };
+        return { x: nx * W, y: (1 - ny) * H };
+      };
+
+      const toPdfRect = (rx, ry, rw, rh) => {
+        const a = toPdfPoint(rx, ry);
+        const b = toPdfPoint(rx + rw, ry + rh);
+        return {
+          x: Math.min(a.x, b.x),
+          y: Math.min(a.y, b.y),
+          width: Math.max(1, Math.abs(b.x - a.x)),
+          height: Math.max(1, Math.abs(b.y - a.y)),
+        };
+      };
 
       for (const item of pageAnnots) {
         const style = resolveAnnotStyle(item);
         const color = rgb(...style.pdfRgb);
+        const threadText = formatSummaryThread(item);
 
         if (item.type === "highlight") {
           for (const rect of item.rects || []) {
+            const box = toPdfRect(rect.x, rect.y, rect.w, rect.h);
             pdfPage.drawRectangle({
-              x: rect.x * W,
-              y: H - (rect.y + rect.h) * H,
-              width: Math.max(1, rect.w * W),
-              height: Math.max(1, rect.h * H),
+              ...box,
               color,
               opacity: style.alpha,
             });
           }
-          if (item.comment || item.quote) {
+          if (threadText || item.quote) {
             noteSeq++;
             const first = item.rects?.[0];
-            if (item.comment && first) {
+            if (threadText && first) {
+              const pt = toPdfPoint(Math.min(0.98, first.x + first.w + 0.01), Math.max(0.02, first.y));
               pdfPage.drawCircle({
-                x: Math.min(W - 12, (first.x + first.w) * W + 6),
-                y: Math.max(12, H - first.y * H),
+                x: clampCoord(pt.x, 12, W - 12),
+                y: clampCoord(pt.y, 12, H - 12),
                 size: 7,
                 color,
                 opacity: 0.9,
@@ -515,50 +581,53 @@ export class PdfDocumentAdapter {
               page: p,
               kind: "Destaque",
               quote: item.quote || "",
-              comment: item.comment || "",
+              comment: threadText,
             });
           }
         } else if (item.type === "ink") {
           const pts = sampleSmoothCurve(item.points || [], item.smoothed !== false);
-          const thickness = Math.max(1, (item.strokeWidth || 0.004) * W);
+          const thickness = Math.max(1, (item.strokeWidth || 0.004) * visW);
           for (let i = 1; i < pts.length; i++) {
             pdfPage.drawLine({
-              start: { x: pts[i - 1].x * W, y: H - pts[i - 1].y * H },
-              end: { x: pts[i].x * W, y: H - pts[i].y * H },
+              start: toPdfPoint(pts[i - 1].x, pts[i - 1].y),
+              end: toPdfPoint(pts[i].x, pts[i].y),
               thickness,
               color,
               opacity: 0.88,
             });
           }
-          if (item.comment) {
+          if (threadText) {
             noteSeq++;
             notesSummary.push({
               num: noteSeq,
               page: p,
               kind: "Traço",
               quote: "",
-              comment: item.comment,
+              comment: threadText,
             });
           }
         } else if (item.type === "shape") {
-          const borderWidth = Math.max(1.2, (item.strokeWidth || 0.004) * W);
+          const borderWidth = Math.max(1.2, (item.strokeWidth || 0.004) * visW);
           if (item.shape === "rect") {
+            const box = toPdfRect(item.x, item.y, item.w, item.h);
             pdfPage.drawRectangle({
-              x: item.x * W,
-              y: H - (item.y + item.h) * H,
-              width: Math.max(2, item.w * W),
-              height: Math.max(2, item.h * H),
+              x: box.x,
+              y: box.y,
+              width: Math.max(2, box.width),
+              height: Math.max(2, box.height),
               borderColor: color,
               borderWidth,
               opacity: 0,
               borderOpacity: 0.9,
             });
           } else if (item.shape === "ellipse") {
+            const center = toPdfPoint(item.x + item.w / 2, item.y + item.h / 2);
+            const swapAxes = rot === 90 || rot === 270;
             pdfPage.drawEllipse({
-              x: (item.x + item.w / 2) * W,
-              y: H - (item.y + item.h / 2) * H,
-              xScale: Math.max(2, (item.w / 2) * W),
-              yScale: Math.max(2, (item.h / 2) * H),
+              x: center.x,
+              y: center.y,
+              xScale: Math.max(2, ((swapAxes ? item.h : item.w) / 2) * W),
+              yScale: Math.max(2, ((swapAxes ? item.w : item.h) / 2) * H),
               borderColor: color,
               borderWidth,
               opacity: 0,
@@ -570,35 +639,36 @@ export class PdfDocumentAdapter {
               const a = pts[k];
               const b = pts[(k + 1) % 3];
               pdfPage.drawLine({
-                start: { x: a.x * W, y: H - a.y * H },
-                end: { x: b.x * W, y: H - b.y * H },
+                start: toPdfPoint(a.x, a.y),
+                end: toPdfPoint(b.x, b.y),
                 thickness: borderWidth,
                 color,
                 opacity: 0.9,
               });
             }
           } else if (item.shape === "line" || item.shape === "arrow") {
-            const sx = item.x1 * W;
-            const sy = H - item.y1 * H;
-            const ex = item.x2 * W;
-            const ey = H - item.y2 * H;
+            const pStart = toPdfPoint(item.x1, item.y1);
+            const pEnd = toPdfPoint(item.x2, item.y2);
             pdfPage.drawLine({
-              start: { x: sx, y: sy },
-              end: { x: ex, y: ey },
+              start: pStart,
+              end: pEnd,
               thickness: borderWidth,
               color,
               opacity: 0.9,
             });
             if (item.shape === "arrow") {
-              const angle = Math.atan2(ey - sy, ex - sx);
-              const headLen = Math.max(10, W * 0.02);
-              for (const offset of [2.6, -2.6]) {
+              const vsx = item.x1 * visW;
+              const vsy = item.y1 * visH;
+              const vex = item.x2 * visW;
+              const vey = item.y2 * visH;
+              const angle = Math.atan2(vey - vsy, vex - vsx);
+              const headLen = Math.max(10, visW * 0.02);
+              for (const offset of [2.62, -2.62]) {
+                const hx = (vex + Math.cos(angle + offset) * headLen) / visW;
+                const hy = (vey + Math.sin(angle + offset) * headLen) / visH;
                 pdfPage.drawLine({
-                  start: { x: ex, y: ey },
-                  end: {
-                    x: ex + Math.cos(angle + offset) * headLen,
-                    y: ey + Math.sin(angle + offset) * headLen,
-                  },
+                  start: pEnd,
+                  end: toPdfPoint(hx, hy),
                   thickness: borderWidth,
                   color,
                   opacity: 0.9,
@@ -606,54 +676,67 @@ export class PdfDocumentAdapter {
               }
             }
           }
-          if (item.comment) {
+          if (threadText) {
             noteSeq++;
             notesSummary.push({
               num: noteSeq,
               page: p,
               kind: "Forma",
               quote: "",
-              comment: item.comment,
+              comment: threadText,
             });
           }
         } else if (item.type === "glyph") {
-          const size = Math.max(12, Math.min(72, (item.h || 0.04) * H * 0.9));
+          const size = Math.max(12, Math.min(72, (item.h || 0.04) * visH * 0.9));
+          const pt = toPdfPoint(item.x, item.y + (item.h || 0.03) * 0.85);
           pdfPage.drawText(toWinAnsi(item.text || ""), {
-            x: item.x * W,
-            y: H - (item.y + (item.h || 0.03) * 0.85) * H,
+            x: pt.x,
+            y: pt.y,
             size,
             font: bold,
             color,
+            ...(rot ? { rotate: degrees(rot) } : {}),
           });
-          if (item.comment) {
+          if (threadText) {
             noteSeq++;
             notesSummary.push({
               num: noteSeq,
               page: p,
               kind: `Texto (${item.text})`,
               quote: "",
-              comment: item.comment,
+              comment: threadText,
             });
           }
         } else if (item.type === "note") {
           noteSeq++;
-          const cx = clampCoord(item.x * W, 14, W - 14);
-          const cy = clampCoord(H - item.y * H, 14, H - 14);
+          const pt = toPdfPoint(item.x, item.y);
+          const cx = clampCoord(pt.x, 14, W - 14);
+          const cy = clampCoord(pt.y, 14, H - 14);
           pdfPage.drawCircle({ x: cx, y: cy, size: 9, color, opacity: 0.92 });
           const label = String(noteSeq);
+          const off = label.length > 1 ? 4.5 : 2.5;
+          const labelPos =
+            rot === 90
+              ? { x: cx + 3, y: cy - off }
+              : rot === 180
+              ? { x: cx + off, y: cy + 3 }
+              : rot === 270
+              ? { x: cx - 3, y: cy + off }
+              : { x: cx - off, y: cy - 3 };
           pdfPage.drawText(label, {
-            x: cx - (label.length > 1 ? 4.5 : 2.5),
-            y: cy - 3,
+            x: labelPos.x,
+            y: labelPos.y,
             size: 8,
             font: bold,
             color: rgb(1, 1, 1),
+            ...(rot ? { rotate: degrees(rot) } : {}),
           });
           notesSummary.push({
             num: noteSeq,
             page: p,
             kind: "Comentário",
             quote: "",
-            comment: item.comment || "(Sem texto)",
+            comment: threadText || "(Sem texto)",
           });
         }
       }

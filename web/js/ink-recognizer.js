@@ -66,25 +66,25 @@ export function smoothPoints(rawPoints, level = 2) {
   return current;
 }
 
-/** Build a silky quadratic Bezier SVG path string in 0..1000 space. */
-export function pointsToSmoothSvgPath(points, smoothed = true) {
+/** Build a silky quadratic Bezier SVG path string in 0..1000 x 0..vh space. */
+export function pointsToSmoothSvgPath(points, smoothed = true, vh = 1000) {
   if (!points || !points.length) return "";
   if (!smoothed || points.length < 3) {
     return points
-      .map((pt, i) => `${i === 0 ? "M" : "L"} ${(pt.x * 1000).toFixed(1)} ${(pt.y * 1000).toFixed(1)}`)
+      .map((pt, i) => `${i === 0 ? "M" : "L"} ${(pt.x * 1000).toFixed(1)} ${(pt.y * vh).toFixed(1)}`)
       .join(" ");
   }
 
-  let d = `M ${(points[0].x * 1000).toFixed(1)} ${(points[0].y * 1000).toFixed(1)}`;
+  let d = `M ${(points[0].x * 1000).toFixed(1)} ${(points[0].y * vh).toFixed(1)}`;
   for (let i = 1; i < points.length - 1; i++) {
     const p1 = points[i];
     const p2 = points[i + 1];
     const midX = ((p1.x + p2.x) * 500).toFixed(1);
-    const midY = ((p1.y + p2.y) * 500).toFixed(1);
-    d += ` Q ${(p1.x * 1000).toFixed(1)} ${(p1.y * 1000).toFixed(1)} ${midX} ${midY}`;
+    const midY = (((p1.y + p2.y) / 2) * vh).toFixed(1);
+    d += ` Q ${(p1.x * 1000).toFixed(1)} ${(p1.y * vh).toFixed(1)} ${midX} ${midY}`;
   }
   const last = points[points.length - 1];
-  d += ` L ${(last.x * 1000).toFixed(1)} ${(last.y * 1000).toFixed(1)}`;
+  d += ` L ${(last.x * 1000).toFixed(1)} ${(last.y * vh).toFixed(1)}`;
   return d;
 }
 
@@ -423,9 +423,28 @@ function recognizeGlyph(pts, box, allowDigits, allowLetters) {
   };
 }
 
-export function recognizeShapeOnly(rawPoints) {
+function toIsotropicPoints(pts, aspectRatio = 1) {
+  if (!aspectRatio || aspectRatio === 1) return pts;
+  return pts.map((p) => ({ x: p.x, y: p.y * aspectRatio }));
+}
+
+function unscaleResult(res, aspectRatio = 1) {
+  if (!res || !aspectRatio || aspectRatio === 1) return res;
+  const out = { ...res };
+  if (typeof out.y === "number") out.y /= aspectRatio;
+  if (typeof out.h === "number") out.h /= aspectRatio;
+  if (typeof out.y1 === "number") out.y1 /= aspectRatio;
+  if (typeof out.y2 === "number") out.y2 /= aspectRatio;
+  if (Array.isArray(out.points)) {
+    out.points = out.points.map((p) => ({ x: p.x, y: p.y / aspectRatio }));
+  }
+  return out;
+}
+
+export function recognizeShapeOnly(rawPoints, aspectRatio = 1) {
   if (!rawPoints || rawPoints.length < 4) return null;
-  return recognizeShape(rawPoints, getBBox(rawPoints));
+  const pts = toIsotropicPoints(rawPoints, aspectRatio);
+  return unscaleResult(recognizeShape(pts, getBBox(pts)), aspectRatio);
 }
 
 /**
@@ -434,30 +453,31 @@ export function recognizeShapeOnly(rawPoints) {
  * - { kind: "glyph", text: "A"|"7", x, y, w, h }
  * - null (keep as freehand smooth ink)
  */
-export function recognizeStroke(rawPoints, prefs) {
+export function recognizeStroke(rawPoints, prefs, aspectRatio = 1) {
   if (!rawPoints || rawPoints.length < 4 || !prefs) return null;
   const wantShapes = !!prefs.recognizeShapes;
   const wantDigits = !!prefs.recognizeDigits;
   const wantLetters = !!prefs.recognizeLetters;
   if (!wantShapes && !wantDigits && !wantLetters) return null;
 
-  const box = getBBox(rawPoints);
+  const pts = toIsotropicPoints(rawPoints, aspectRatio);
+  const box = getBBox(pts);
   const maxDim = Math.max(box.w, box.h);
   const isHorizontalUnderline = box.w > box.h * 3.2 && box.w > 0.04;
 
   // Compact handwriting size prioritizes digits/letters unless it's a clear horizontal underline
   if ((wantDigits || wantLetters) && maxDim <= 0.095 && !isHorizontalUnderline) {
-    const glyph = recognizeGlyph(rawPoints, box, wantDigits, wantLetters);
-    if (glyph) return glyph;
+    const glyph = recognizeGlyph(pts, box, wantDigits, wantLetters);
+    if (glyph) return unscaleResult(glyph, aspectRatio);
   }
 
   if (wantShapes) {
-    const shape = recognizeShape(rawPoints, box);
-    if (shape) return shape;
+    const shape = recognizeShape(pts, box);
+    if (shape) return unscaleResult(shape, aspectRatio);
   }
 
   if (wantDigits || wantLetters) {
-    return recognizeGlyph(rawPoints, box, wantDigits, wantLetters);
+    return unscaleResult(recognizeGlyph(pts, box, wantDigits, wantLetters), aspectRatio);
   }
   return null;
 }

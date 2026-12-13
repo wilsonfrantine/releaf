@@ -825,8 +825,8 @@ export class ReflowReaderController {
 
   renderChapterAnnotations() {
     if (!this.content || !S.doc?.isReflow) return;
-    // Unwrap existing rf-highlight marks
-    for (const mark of [...this.content.querySelectorAll("mark.rf-highlight")]) {
+    const hadSearchHits = Boolean(this.content.querySelector("mark.search-hit"));
+    for (const mark of [...this.content.querySelectorAll("mark.rf-highlight, mark.search-hit")]) {
       const parent = mark.parentNode;
       if (!parent) continue;
       while (mark.firstChild) {
@@ -836,73 +836,107 @@ export class ReflowReaderController {
     }
     this.content.normalize();
 
-    const list = S.annotations
-      .filter(
-        (a) =>
-          a.chapterIndex === S.chapterIndex &&
-          typeof a.startOffset === "number" &&
-          typeof a.endOffset === "number" &&
-          a.endOffset > a.startOffset,
-      )
-      .sort((a, b) => b.startOffset - a.startOffset);
+    const list = S.annotations.filter(
+      (a) =>
+        a.chapterIndex === S.chapterIndex &&
+        typeof a.startOffset === "number" &&
+        typeof a.endOffset === "number" &&
+        a.endOffset > a.startOffset,
+    );
 
-    if (!list.length) {
-      this.renderMarginComments();
-      return;
-    }
+    if (list.length) {
+      const boundarySet = new Set();
+      for (const a of list) {
+        boundarySet.add(a.startOffset);
+        boundarySet.add(a.endOffset);
+      }
+      const boundaries = [...boundarySet].sort((a, b) => a - b);
 
-    // Apply highlights in reverse offset order so earlier offsets never shift before processing
-    for (const annot of list) {
-      this.#wrapOffsetRange(annot.startOffset, annot.endOffset, annot);
+      const spans = [];
+      for (let i = 0; i < boundaries.length - 1; i++) {
+        const a = boundaries[i];
+        const b = boundaries[i + 1];
+        if (b <= a) continue;
+        const covering = list.filter((x) => x.startOffset <= a && x.endOffset >= b);
+        if (!covering.length) continue;
+        covering.sort((x, y) => {
+          const xHas = (x.comment || x.note)?.trim() ? 1 : 0;
+          const yHas = (y.comment || y.note)?.trim() ? 1 : 0;
+          if (yHas !== xHas) return yHas - xHas;
+          return (y.createdAt || 0) - (x.createdAt || 0);
+        });
+        const winner = covering[0];
+        const prev = spans.at(-1);
+        if (prev && prev.end === a && prev.annot.id === winner.id) {
+          prev.end = b;
+        } else {
+          spans.push({ start: a, end: b, annot: winner });
+        }
+      }
+
+      const walker = document.createTreeWalker(this.content, NodeFilter.SHOW_TEXT);
+      const textNodes = [];
+      let cursor = 0;
+      let node;
+      while ((node = walker.nextNode())) {
+        const len = node.nodeValue?.length || 0;
+        if (len > 0) {
+          textNodes.push({ node, start: cursor, end: cursor + len });
+        }
+        cursor += len;
+      }
+
+      let spanIdx = 0;
+      for (const tn of textNodes) {
+        while (spanIdx < spans.length && spans[spanIdx].end <= tn.start) {
+          spanIdx++;
+        }
+        if (spanIdx >= spans.length || spans[spanIdx].start >= tn.end) {
+          continue;
+        }
+        const orig = tn.node.nodeValue || "";
+        const frag = document.createDocumentFragment();
+        let pos = tn.start;
+        let k = spanIdx;
+        while (k < spans.length && spans[k].start < tn.end) {
+          const sp = spans[k];
+          const s = Math.max(tn.start, sp.start);
+          const e = Math.min(tn.end, sp.end);
+          if (s > pos) {
+            frag.appendChild(document.createTextNode(orig.slice(pos - tn.start, s - tn.start)));
+          }
+          if (e > s) {
+            const style = resolveAnnotStyle(sp.annot);
+            const mark = document.createElement("mark");
+            mark.className = "rf-highlight";
+            mark.dataset.annotId = sp.annot.id;
+            mark.dataset.color = sp.annot.color || "yellow";
+            mark.style.setProperty("--rf-hl-bg", style.fill);
+            mark.style.setProperty("--rf-hl-border", style.stroke);
+            if (sp.annot.comment || sp.annot.note) {
+              mark.classList.add("has-note");
+              mark.title = sp.annot.comment || sp.annot.note;
+            }
+            mark.textContent = orig.slice(s - tn.start, e - tn.start);
+            frag.appendChild(mark);
+            pos = e;
+          }
+          if (sp.end <= tn.end) k++;
+          else break;
+        }
+        if (pos < tn.end) {
+          frag.appendChild(document.createTextNode(orig.slice(pos - tn.start)));
+        }
+        tn.node.parentNode?.replaceChild(frag, tn.node);
+      }
     }
 
     this.renderMarginComments();
-  }
-
-  #wrapOffsetRange(startOffset, endOffset, annot) {
-    const walker = document.createTreeWalker(this.content, NodeFilter.SHOW_TEXT);
-    const segments = [];
-    let cursor = 0;
-    let node;
-    while ((node = walker.nextNode())) {
-      const len = node.nodeValue?.length || 0;
-      const next = cursor + len;
-      if (next > startOffset && cursor < endOffset) {
-        segments.push({
-          node,
-          localStart: Math.max(0, startOffset - cursor),
-          localEnd: Math.min(len, endOffset - cursor),
-        });
-      }
-      cursor = next;
-      if (cursor >= endOffset) break;
+    if (hadSearchHits) {
+      this.onAfterRender?.();
     }
-
-    for (let i = segments.length - 1; i >= 0; i--) {
-      const { node: textNode, localStart, localEnd } = segments[i];
-      if (localEnd <= localStart) continue;
-      const range = document.createRange();
-      range.setStart(textNode, localStart);
-      range.setEnd(textNode, localEnd);
-      const style = resolveAnnotStyle(annot);
-      const mark = document.createElement("mark");
-      mark.className = "rf-highlight";
-      mark.dataset.annotId = annot.id;
-      mark.dataset.color = annot.color || "yellow";
-      mark.style.setProperty("--rf-hl-bg", style.fill);
-      mark.style.setProperty("--rf-hl-border", style.stroke);
-      if (annot.comment || annot.note) {
-        mark.classList.add("has-note");
-        mark.title = annot.comment || annot.note;
-      }
-      try {
-        range.surroundContents(mark);
-      } catch {
-        // Fallback if partial node split fails
-        const frag = range.extractContents();
-        mark.appendChild(frag);
-        range.insertNode(mark);
-      }
+    if (S.ebookPrefs.layout === "paged") {
+      this.measurePagedColumns({ keepIndex: true });
     }
   }
 
@@ -951,7 +985,8 @@ export class ReflowReaderController {
         window.dispatchEvent(new CustomEvent("releaf:open-annot", { detail: { id: annot.id, rect } }));
       });
       this.marginComments.appendChild(card);
-      minNextTop = desiredTop + 76;
+      const cardH = card.offsetHeight || 68;
+      minNextTop = desiredTop + cardH + 8;
     }
   }
 }

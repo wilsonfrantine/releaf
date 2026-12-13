@@ -110,7 +110,7 @@ export class ReaderController {
       { passive: false }
     );
 
-    // Mobile 2-finger pinch-to-zoom on reader stage (GPU transform during gesture, atomic commit on release)
+    // Mobile 2-finger Pan + Pinch-to-Zoom on reader stage
     const touchTarget = view || scroll;
     touchTarget.addEventListener(
       "touchstart",
@@ -125,12 +125,6 @@ export class ReaderController {
           const midY = (t0.clientY + t1.clientY) / 2;
           const startWidth = this.computeTargetWidth(S.readPage);
           const startZoom = startWidth / this.referenceWidth();
-          const anchor = this.captureZoomAnchor(midX, midY);
-          const container = $("readerPages");
-          const pagesRect = container?.getBoundingClientRect();
-          const originX = pagesRect ? midX - pagesRect.left : 0;
-          const originY = pagesRect ? midY - pagesRect.top : 0;
-          container?.classList.add("is-pinching");
           this.pinchState = {
             startDist: Math.max(10, startDist),
             startZoom,
@@ -140,9 +134,12 @@ export class ReaderController {
             startMidY: midY,
             lastMidX: midX,
             lastMidY: midY,
-            originX,
-            originY,
-            anchor,
+            startScrollLeft: scroll.scrollLeft,
+            startScrollTop: scroll.scrollTop,
+            isZoomGesture: false,
+            originX: 0,
+            originY: 0,
+            anchor: null,
           };
           this.markZooming(600);
         }
@@ -161,6 +158,29 @@ export class ReaderController {
         const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
         const midX = (t0.clientX + t1.clientX) / 2;
         const midY = (t0.clientY + t1.clientY) / 2;
+        const scaleRatio = dist / st.startDist;
+
+        if (!st.isZoomGesture) {
+          if (Math.abs(scaleRatio - 1) < 0.07) {
+            scroll.scrollLeft = Math.max(0, st.startScrollLeft - (midX - st.startMidX));
+            scroll.scrollTop = Math.max(0, st.startScrollTop - (midY - st.startMidY));
+            st.lastMidX = midX;
+            st.lastMidY = midY;
+            this.markZooming(300);
+            return;
+          }
+          st.isZoomGesture = true;
+          st.startDist = Math.max(10, dist);
+          st.startMidX = midX;
+          st.startMidY = midY;
+          st.anchor = this.captureZoomAnchor(midX, midY);
+          const container = $("readerPages");
+          const pagesRect = container?.getBoundingClientRect();
+          st.originX = pagesRect ? midX - pagesRect.left : 0;
+          st.originY = pagesRect ? midY - pagesRect.top : 0;
+          container?.classList.add("is-pinching");
+        }
+
         const nextZoom = clamp(st.startZoom * (dist / st.startDist), 0.45, 4.0);
         const minW = this.effectiveLayout() === "spread" ? 220 : 240;
         const maxW = this.effectiveLayout() === "spread" ? 1800 : 3600;
@@ -190,6 +210,10 @@ export class ReaderController {
       if (container) {
         container.style.transform = "";
         container.classList.remove("is-pinching");
+      }
+      if (!st.isZoomGesture) {
+        this.syncVisiblePage();
+        return;
       }
       S.readFit = "custom";
       S.readZoom = st.finalZoom;
@@ -270,6 +294,24 @@ export class ReaderController {
     void slot.offsetWidth;
     slot.classList.add("is-pulsing");
     setTimeout(() => slot.classList.remove("is-pulsing"), 950);
+  }
+
+  flashAnnotation(pageNo, annotId) {
+    const slot = this.getSlot(pageNo);
+    if (!slot || !annotId) return;
+    const targets = slot.querySelectorAll(`[data-annot-id="${CSS.escape(annotId)}"]`);
+    if (!targets.length) {
+      this.pulsePage(pageNo);
+      return;
+    }
+    targets.forEach((node) => {
+      node.classList.remove("is-flash");
+      void node.getBoundingClientRect();
+      node.classList.add("is-flash");
+    });
+    setTimeout(() => {
+      targets.forEach((node) => node.classList.remove("is-flash"));
+    }, 1150);
   }
 
   effectiveLayout() {
@@ -430,8 +472,11 @@ export class ReaderController {
       const textLayer = el("div", "textLayer");
       const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
       svg.setAttribute("class", "annot-svg");
-      svg.setAttribute("viewBox", "0 0 1000 1000");
-      svg.setAttribute("preserveAspectRatio", "none");
+      const initRatio = S.doc?.ratioCache.get(pageNo) || this.basePageHeight / this.basePageWidth;
+      const initVh = Math.max(100, Math.round(1000 * initRatio));
+      svg.setAttribute("viewBox", `0 0 1000 ${initVh}`);
+      svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+      svg.dataset.vh = String(initVh);
       const pinsLayer = el("div", "annot-pins-layer");
       const drawLayer = el("div", "annot-draw-layer");
 
@@ -512,7 +557,27 @@ export class ReaderController {
     if (inner) {
       inner.style.width = `${Math.round(targetW)}px`;
       inner.style.height = `${innerH}px`;
+      inner.style.setProperty("--page-w", `${Math.round(targetW)}px`);
       inner.style.marginTop = trimPx > 0 ? `${-trimPx}px` : "0px";
+      const textLayer = inner.querySelector(".textLayer");
+      if (textLayer?.dataset.baseWidth) {
+        const bw = Number(textLayer.dataset.baseWidth);
+        if (bw > 0) {
+          textLayer.style.setProperty("--scale-factor", String(targetW / bw));
+        }
+      }
+      const svg = inner.querySelector(".annot-svg");
+      if (svg) {
+        const vh = Math.max(100, Math.round(1000 * ratio));
+        const prevVh = svg.dataset.vh;
+        if (prevVh !== String(vh)) {
+          svg.setAttribute("viewBox", `0 0 1000 ${vh}`);
+          svg.dataset.vh = String(vh);
+          if (prevVh) {
+            this.onSlotMounted?.(pageNo, wrap);
+          }
+        }
+      }
     }
   }
 
@@ -743,6 +808,40 @@ export class ReaderController {
       if (slot && scroll) {
         const topOffset = S.focusMode ? 20 : 62;
         const top = target === 1 ? 0 : Math.max(0, slot.offsetTop - topOffset);
+        scroll.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+      }
+      this.renderSlot(target);
+    }
+    this.onPageChange?.(S.readPage, S.doc.pageCount);
+  }
+
+  scrollToNormalizedPoint(pageNo, normY = 0, { smooth = true } = {}) {
+    if (!S.doc) return;
+    this.onBeforeScrollJump?.();
+    const target = clamp(Math.round(pageNo), 1, S.doc.pageCount);
+    const yFrac = clamp(Number(normY) || 0, 0, 1);
+    S.readPage = target;
+
+    const scroll = $("readerScroll");
+    if (this.effectiveLayout() === "single") {
+      this.buildSlots();
+      const slot = this.slots.get(target);
+      const inner = slot?.querySelector(".reader-page-inner");
+      const innerH = inner?.offsetHeight || slot?.querySelector(".reader-page-slot")?.offsetHeight || 0;
+      const marginTop = parseFloat(inner?.style.marginTop) || 0;
+      const yOffset = Math.max(0, marginTop + yFrac * innerH);
+      if (scroll) {
+        const top = Math.max(0, yOffset - scroll.clientHeight * 0.32);
+        scroll.scrollTo({ top, behavior: "auto" });
+      }
+    } else {
+      const slot = this.slots.get(target);
+      if (slot && scroll) {
+        const inner = slot.querySelector(".reader-page-inner");
+        const innerH = inner?.offsetHeight || slot.querySelector(".reader-page-slot")?.offsetHeight || 0;
+        const marginTop = parseFloat(inner?.style.marginTop) || 0;
+        const yOffset = Math.max(0, marginTop + yFrac * innerH);
+        const top = Math.max(0, slot.offsetTop + yOffset - scroll.clientHeight * 0.32);
         scroll.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
       }
       this.renderSlot(target);

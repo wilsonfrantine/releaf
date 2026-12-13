@@ -6,7 +6,7 @@
  * - Incrementar no máximo 1 vez por entrega que altere arquivos em web/ (nunca por docs/scripts).
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
-const SHELL_CACHE = "releaf-shell-v0.2.1";
+const SHELL_CACHE = "releaf-shell-v0.3.0";
 const VENDOR_CACHE = "releaf-vendor-v1";
 const FONT_CACHE = "releaf-fonts-v1";
 const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, FONT_CACHE]);
@@ -31,6 +31,7 @@ const SHELL_ASSETS = [
   "./js/library.js",
   "./js/main.js",
   "./js/organizer.js",
+  "./js/pdf-touch-select.js",
   "./js/reader.js",
   "./js/reflow-reader.js",
   "./js/search.js",
