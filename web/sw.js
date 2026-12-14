@@ -6,7 +6,8 @@
  * - Incrementar no máximo 1 vez por entrega que altere arquivos em web/ (nunca por docs/scripts).
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
-const SHELL_CACHE = "releaf-shell-v0.3.0";
+const CACHE_PREFIX = "releaf-";
+const SHELL_CACHE = "releaf-shell-v0.3.1";
 const VENDOR_CACHE = "releaf-vendor-v1";
 const FONT_CACHE = "releaf-fonts-v1";
 const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, FONT_CACHE]);
@@ -65,7 +66,11 @@ self.addEventListener("activate", (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => !VALID_CACHES.has(key)).map((key) => caches.delete(key))),
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith(CACHE_PREFIX) && !VALID_CACHES.has(key))
+            .map((key) => caches.delete(key)),
+        ),
       )
       .then(() => self.clients.claim()),
   );
@@ -126,7 +131,8 @@ self.addEventListener("fetch", (event) => {
   if (url.origin !== self.location.origin) return;
 
   const basePath = new URL("./", self.location.href).pathname;
-  const relPath = url.pathname.startsWith(basePath) ? url.pathname.slice(basePath.length) : url.pathname;
+  if (!url.pathname.startsWith(basePath)) return;
+  const relPath = url.pathname.slice(basePath.length);
 
   if (relPath.startsWith("vendor/")) {
     event.respondWith(cacheFirst(request, VENDOR_CACHE));

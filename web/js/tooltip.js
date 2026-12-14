@@ -45,6 +45,8 @@ export function initTooltips() {
   }
 
   function positionTip(target) {
+    tip.style.left = "0px";
+    tip.style.top = "0px";
     const rect = target.getBoundingClientRect();
     const tipW = tip.offsetWidth || 120;
     const tipH = tip.offsetHeight || 28;

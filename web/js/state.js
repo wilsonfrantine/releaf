@@ -253,6 +253,7 @@ export function resolveAnnotStyle(item) {
 export const S = {
   doc: null,
   mode: "read", // "read" | "extract" | "ranges" | "chapters" | "join"
+  homeTask: "read", // "read" | "extract" | "ranges" | "join"
   theme: readPref("releaf-theme", VALID_THEMES, "auto", "folio-theme"),
   paper: readPref("releaf-paper", VALID_PAPERS, "original", "folio-paper"),
   readLayout: "continuous", // "continuous" | "single" | "spread"

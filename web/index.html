@@ -28,6 +28,19 @@ try {
 </head>
 <body>
 
+<!-- ── App Boot Splash ─────────────────────────────────────────────── -->
+<div class="app-splash" id="appSplash" role="status" aria-live="polite" aria-label="Carregando Releaf">
+  <div class="app-splash-inner">
+    <svg class="brand-glyph is-animated is-lg" viewBox="0 0 24 24" aria-hidden="true">
+      <path class="logo-plane-back" d="M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z"/>
+      <path class="logo-plane-front" d="M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z"/>
+      <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
+    </svg>
+    <span class="app-splash-brand">Releaf</span>
+    <span class="app-splash-sub">Preparando sua estante…</span>
+  </div>
+</div>
+
 <input type="file" id="fileInput" accept=".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain" hidden>
 
 <!-- ── Home / Launchpad View ────────────────────────────────────────── -->
@@ -92,10 +105,10 @@ try {
       <span class="brand-badge">Local</span>
     </div>
     <div class="topbar-right">
-      <button type="button" class="btn btn-ghost sm" id="backToWork" hidden><span class="hide-sm">Voltar ao documento</span><span class="show-sm-only">Retomar</span></button>
-      <button type="button" class="btn btn-ghost sm" id="homeLibraryBtn" title="Abrir biblioteca local" hidden>
+      <button type="button" class="btn btn-ghost sm back-work-btn" id="backToWork" hidden><span class="back-work-dot" aria-hidden="true"></span><span class="hide-sm">Documento atual</span><span class="show-sm-only">Aberto</span></button>
+      <button type="button" class="btn btn-ghost sm" id="homeLibraryBtn" title="Abrir biblioteca local">
         <span>Biblioteca</span>
-        <span class="count-pill" id="homeLibraryCount">0</span>
+        <span class="count-pill" id="homeLibraryCount" hidden>0</span>
       </button>
       <button type="button" class="cmdk-trigger hide-touch" id="homeCmdkBtn" title="Paleta de comandos (⌘K)">
         <span>Comandos</span>
@@ -120,6 +133,10 @@ try {
               <button type="button" class="seg-btn" data-paper-choice="sepia">Sépia</button>
               <button type="button" class="seg-btn" data-paper-choice="night">Noturno</button>
             </div>
+            <div class="paper-preview-strip" id="homePaperPreview" data-paper-preview="original" aria-hidden="true">
+              <span class="paper-preview-page">Aa</span>
+              <span class="paper-preview-caption">Aplicado às páginas na leitura</span>
+            </div>
           </div>
         </div>
       </div>
@@ -128,16 +145,28 @@ try {
 
   <main class="home-main">
     <section class="home-card">
+      <section class="home-recent" id="homeRecentSection" aria-label="Retomar" hidden>
+        <div class="home-recent-head">
+          <button type="button" class="recent-collapse-btn" id="homeRecentToggleBtn" aria-expanded="true" title="Ocultar lista">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+            <span class="eyebrow">RETOMAR</span>
+            <span class="count-pill" id="homeRecentCount">0</span>
+          </button>
+          <button type="button" class="link-reset-btn" id="homeOpenLibraryLink">Ver biblioteca →</button>
+        </div>
+        <div class="home-recent-grid" id="homeRecentList"></div>
+      </section>
+
       <div class="home-launchpad">
-        <label class="dropzone" id="drop" for="fileInput">
+        <label class="dropzone" id="drop" for="fileInput" role="button" tabindex="0">
           <span class="drop-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           </span>
           <strong class="drop-title" id="dropTitle">Arraste um EPUB, PDF, MD ou TXT ou toque para ler</strong>
           <span class="drop-sub" id="dropSub">Leitura confortável, anotações de estudo e biblioteca offline no navegador.</span>
           <span class="drop-meta-row" aria-hidden="true">
-            <span class="drop-formats"><span>EPUB</span><span>PDF</span><span>MD</span><span>TXT</span></span>
-            <span class="drop-cta">Abrir livro ou documento</span>
+            <span class="drop-formats" id="dropFormats"><span>EPUB</span><span>PDF</span><span>MD</span><span>TXT</span></span>
+            <span class="drop-cta" id="dropCta">Abrir livro ou documento</span>
           </span>
         </label>
 
@@ -153,7 +182,6 @@ try {
           </button>
 
           <div class="home-tools-accessories" id="homeToolsAccessories">
-            <span class="home-tools-label">Utilitários PDF</span>
             <div class="task-choices">
               <button type="button" class="task-choice" data-task="extract" aria-pressed="false" title="Extrair páginas ou capítulos">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 14l2 2 4-4"/></svg>
@@ -171,29 +199,6 @@ try {
           </div>
         </div>
       </div>
-
-      <div class="large-warning" id="largeWarning" role="alert" aria-live="assertive" hidden>
-        <div>
-          <strong>PDF grande: <span id="largeFileName"></span> (<span id="largeFileSize"></span>)</strong>
-          <p>Arquivos muito grandes consomem mais memória RAM do dispositivo. Deseja continuar?</p>
-        </div>
-        <div class="large-warning-actions">
-          <button type="button" class="btn btn-ghost" id="cancelLarge">Cancelar</button>
-          <button type="button" class="btn btn-primary" id="continueLarge">Continuar</button>
-        </div>
-      </div>
-
-      <section class="home-recent" id="homeRecentSection" aria-label="Retomar" hidden>
-        <div class="home-recent-head">
-          <button type="button" class="recent-collapse-btn" id="homeRecentToggleBtn" aria-expanded="true" title="Ocultar lista">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
-            <span class="eyebrow">RETOMAR</span>
-            <span class="count-pill" id="homeRecentCount">0</span>
-          </button>
-          <button type="button" class="link-reset-btn" id="homeOpenLibraryLink">Ver biblioteca completa →</button>
-        </div>
-        <div class="home-recent-grid" id="homeRecentList"></div>
-      </section>
 
       <footer class="home-foot">
         <span class="privacy-pill"><span class="dot"></span> Processamento local · Sem conta · Grátis</span>
@@ -1219,10 +1224,48 @@ try {
     </div>
 
     <div class="lib-body">
+      <div class="lib-loading" id="libLoading" role="status" aria-live="polite" hidden>
+        <svg class="brand-glyph is-animated" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="logo-plane-back" d="M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z"/>
+          <path class="logo-plane-front" d="M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z"/>
+          <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
+        </svg>
+        <span>Carregando biblioteca…</span>
+      </div>
       <div class="lib-grid" id="libGrid"></div>
       <p class="lib-empty" id="libEmptyState" hidden></p>
     </div>
   </main>
+</div>
+
+<!-- ── Large File Warning Modal ─────────────────────────────────────── -->
+<div class="large-warning-backdrop" id="largeWarning" role="dialog" aria-modal="true" aria-labelledby="largeWarningTitle" hidden>
+  <div class="large-warning-dialog">
+    <div class="large-warning-copy">
+      <strong id="largeWarningTitle">Arquivo grande: <span id="largeFileName"></span> (<span id="largeFileSize"></span>)</strong>
+      <p>Arquivos muito grandes consomem mais memória RAM do dispositivo. Deseja continuar?</p>
+    </div>
+    <div class="large-warning-actions">
+      <button type="button" class="btn btn-ghost" id="cancelLarge">Cancelar</button>
+      <button type="button" class="btn btn-primary" id="continueLarge">Continuar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Remove / Free Space Confirmation Modal ───────────────────────── -->
+<div class="large-warning-backdrop" id="recentRemoveModal" role="dialog" aria-modal="true" aria-labelledby="recentRemoveTitle" hidden>
+  <div class="large-warning-dialog recent-remove-dialog">
+    <div class="large-warning-copy">
+      <strong id="recentRemoveTitle">Remover título</strong>
+      <p class="recent-remove-doc" id="recentRemoveDocName"></p>
+      <p id="recentRemoveHint">Libere espaço mantendo o título e notas, ou remova tudo da biblioteca.</p>
+    </div>
+    <div class="recent-remove-actions">
+      <button type="button" class="btn btn-ghost" id="recentFreeSpaceBtn" hidden>Liberar espaço</button>
+      <button type="button" class="btn btn-danger" id="recentDeleteBtn">Remover da biblioteca</button>
+      <button type="button" class="btn btn-ghost" id="recentRemoveCancelBtn">Cancelar</button>
+    </div>
+  </div>
 </div>
 
 <!-- ── Command Palette Modal (⌘K) ────────────────────────────────────── -->
@@ -1234,6 +1277,17 @@ try {
       <kbd>ESC</kbd>
     </div>
     <ul class="cmdk-list" id="cmdkList"></ul>
+  </div>
+</div>
+
+<div class="app-loader-backdrop" id="appLoader" role="status" aria-live="polite" hidden>
+  <div class="releaf-loader-card">
+    <svg class="brand-glyph is-animated" viewBox="0 0 24 24" aria-hidden="true">
+      <path class="logo-plane-back" d="M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z"/>
+      <path class="logo-plane-front" d="M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z"/>
+      <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
+    </svg>
+    <span class="releaf-loader-text" id="appLoaderText">Carregando…</span>
   </div>
 </div>
 

@@ -24,7 +24,18 @@ import {
 } from "./state.js";
 import { idbLoadReadingState, idbSaveReadingState } from "./storage.js";
 import { initTooltips } from "./tooltip.js";
-import { $, clamp, debounce, downloadBytes, el, fmtSize, hideToast, toast } from "./utils.js";
+import {
+  $,
+  clamp,
+  debounce,
+  downloadBytes,
+  el,
+  fmtSize,
+  hideAppLoader,
+  hideToast,
+  showAppLoader,
+  toast,
+} from "./utils.js";
 
 const CUTTING = (m) => m === "ranges" || m === "chapters";
 const THEME_ORDER = ["auto", "dark", "light", "sepia"];
@@ -89,6 +100,8 @@ let suppressTopbarUntil = 0;
 let silentHistorySync = false;
 let silentHistoryTimer = null;
 let backExitHintTimer = null;
+let pendingSwReload = false;
+let swReloadTriggered = false;
 
 function suppressTopbarAutoHide(ms = 380) {
   suppressTopbarUntil = Math.max(suppressTopbarUntil, performance.now() + ms);
@@ -219,8 +232,8 @@ function getCurrentDocProgress() {
 }
 
 const library = new LibraryController({
-  onOpenFile: (file) => openPrimaryFile(file),
-  onRequestReopen: () => openFilePicker("default"),
+  onOpenFile: (file) => openPrimaryFile(file, { forceRead: true }),
+  onRequestReopen: () => openFilePicker("read"),
   onStateChanged: () => setModeMenuOpen(false),
   onVisibilityChange: (open, opts = {}) => {
     $("viewHome").hidden = open || !S.showingHome;
@@ -465,13 +478,15 @@ function syncTheme(theme) {
   const homeBtn = $("homeThemeBtn");
   if (homeBtn) {
     homeBtn.innerHTML = icon;
-    homeBtn.title = "Aparência (interface e página)";
+    homeBtn.dataset.tip = "Aparência (interface e página)";
+    homeBtn.removeAttribute("title");
     homeBtn.setAttribute("aria-label", "Aparência da interface e da página");
   }
   const topBtn = $("themeCycleBtn");
   if (topBtn) {
     topBtn.innerHTML = icon;
-    topBtn.title = `${label} (clique para alternar)`;
+    topBtn.dataset.tip = `${label} (clique para alternar)`;
+    topBtn.removeAttribute("title");
     topBtn.setAttribute("aria-label", label);
   }
   document.querySelectorAll("[data-theme-pick]").forEach((btn) => {
@@ -495,6 +510,7 @@ function setPaper(paper) {
 }
 
 function syncPaperSelectors(paper) {
+  $("homePaperPreview")?.setAttribute("data-paper-preview", paper);
   document.querySelectorAll("[data-paper-choice]").forEach((btn) => {
     const active = btn.dataset.paperChoice === paper;
     btn.classList.toggle("is-active", active);
@@ -1226,7 +1242,7 @@ function setMode(mode) {
 }
 
 function syncHomeCards() {
-  const tabMode = S.mode === "chapters" ? "ranges" : S.mode;
+  const tabMode = S.homeTask === "chapters" ? "ranges" : S.homeTask || "read";
   const isUtilityMode = tabMode !== "read";
   const toolsBar = document.querySelector(".home-tools-bar");
   const toolsToggle = $("homeToolsToggleBtn");
@@ -1262,6 +1278,28 @@ function syncHomeCards() {
   const copy = copyMap[tabMode] || copyMap.read;
   $("dropTitle").textContent = copy.title;
   $("dropSub").textContent = copy.sub;
+
+  const fileInput = $("fileInput");
+  if (fileInput) {
+    fileInput.multiple = tabMode === "join";
+    fileInput.accept = isUtilityMode
+      ? "application/pdf,.pdf"
+      : ".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain";
+  }
+  const formatsEl = $("dropFormats");
+  if (formatsEl) {
+    const fmts = isUtilityMode ? ["PDF"] : ["EPUB", "PDF", "MD", "TXT"];
+    formatsEl.replaceChildren(...fmts.map((fmt) => el("span", "", fmt)));
+  }
+  const ctaEl = $("dropCta");
+  if (ctaEl) {
+    ctaEl.textContent =
+      tabMode === "join"
+        ? "Selecionar PDFs"
+        : isUtilityMode
+          ? "Selecionar PDF"
+          : "Abrir livro ou documento";
+  }
 }
 
 function syncActionStates() {
@@ -1272,6 +1310,12 @@ function syncActionStates() {
   $("viewHome").hidden = library.isOpen || !S.showingHome;
   $("viewWorkspace").hidden = library.isOpen || S.showingHome;
   $("backToWork").hidden = !hasWork || !S.showingHome;
+  if (hasWork) {
+    const backLabel = S.doc ? `Voltar para "${S.doc.title}"` : "Voltar para Combinar PDFs";
+    $("backToWork").dataset.tip = backLabel;
+    $("backToWork").removeAttribute("title");
+    $("backToWork").setAttribute("aria-label", backLabel);
+  }
   if ($("sidebarEdgeHandle")) {
     $("sidebarEdgeHandle").hidden = !hasDoc || S.showingHome || S.showingResults || library.isOpen || S.focusMode;
   }
@@ -1333,6 +1377,10 @@ function clearResultsState() {
 }
 
 function showHome({ fromHistory = false } = {}) {
+  if (pendingSwReload && !S.doc && !S.join.length && !S.isRunning) {
+    triggerSwAutoReload();
+    return;
+  }
   S.showingHome = true;
   S.showingResults = false;
   clearResultsState();
@@ -1350,7 +1398,12 @@ function showHome({ fromHistory = false } = {}) {
   setTopbarHidden(false);
   setBottomPillHidden(false);
   setFocusMode(false);
+  library.closeRemoveModal();
+  if ($("largeWarning") && !$("largeWarning").hidden) {
+    decideLargeFile(false);
+  }
   library.renderHomeRecent();
+  syncHomeCards();
   syncActionStates();
   if (!fromHistory && !library.isOpen) {
     leaveAppHistoryEntry();
@@ -1374,6 +1427,7 @@ function confirmLargeFile(file) {
   $("largeFileName").textContent = file.name;
   $("largeFileSize").textContent = fmtSize(file.size);
   $("largeWarning").hidden = false;
+  requestAnimationFrame(() => $("cancelLarge")?.focus());
   return new Promise((resolve) => {
     resolveLargeWarning = resolve;
   });
@@ -1386,12 +1440,12 @@ function decideLargeFile(proceed) {
   resolve?.(proceed);
 }
 
-async function openPrimaryFile(file) {
+async function openPrimaryFile(file, { forceRead = false, targetMode = null } = {}) {
   if (!(await confirmLargeFile(file))) return false;
   setHomeAppearanceOpen(false);
   const isEbook = EbookDocumentAdapter.canHandle(file);
   try {
-    toast(isEbook ? "Abrindo livro localmente…" : "Abrindo PDF localmente…", 0);
+    showAppLoader(isEbook ? "Abrindo livro…" : "Abrindo PDF…", 90);
 
     if (isEbook) {
       const adapter = await new EbookDocumentAdapter().open(file);
@@ -1431,7 +1485,9 @@ async function openPrimaryFile(file) {
       setFocusMode(false);
       setTopbarHidden(false);
       enterAppHistoryEntry();
-      if (savedReading?.chapterIndex > 0) {
+      if (!forceRead && (targetMode === "extract" || targetMode === "ranges")) {
+        toast("Utilitários PDF funcionam apenas com PDF — abri o arquivo no leitor.", 3400);
+      } else if (savedReading?.chapterIndex > 0) {
         toast(`Retomando do capítulo ${savedReading.chapterIndex + 1}`, 2600);
       } else {
         hideToast();
@@ -1473,8 +1529,8 @@ async function openPrimaryFile(file) {
     syncDocumentKindUI();
     organizer.fillBookmarkLevels();
 
-    const targetMode = S.mode === "join" ? "read" : S.mode;
-    setMode(targetMode);
+    const nextMode = forceRead ? "read" : targetMode || (S.mode === "join" ? "read" : S.mode);
+    setMode(nextMode);
     setFocusMode(false);
     setTopbarHidden(false);
     enterAppHistoryEntry();
@@ -1493,13 +1549,15 @@ async function openPrimaryFile(file) {
   } catch (err) {
     toast(`Não foi possível abrir o arquivo: ${err.message}`);
     return false;
+  } finally {
+    hideAppLoader();
   }
 }
 
 async function queueJoinPdf(file) {
   if (!(await confirmLargeFile(file))) return false;
   try {
-    toast(`Carregando ${file.name}…`, 0);
+    showAppLoader(`Carregando ${file.name}…`, 90);
     const entry = await PdfDocumentAdapter.inspectForJoin(file);
     const exists = S.join.some((x) => x.name === entry.name && x.size === entry.size);
     if (exists) {
@@ -1517,12 +1575,15 @@ async function queueJoinPdf(file) {
   } catch (err) {
     toast(err.message);
     return false;
+  } finally {
+    hideAppLoader();
   }
 }
 
 async function handleFiles(files, source = "default") {
   if (!files.length) return;
-  const isJoin = source === "join" || S.mode === "join";
+  const effectiveTask = source === "join" ? "join" : source === "read" ? "read" : S.showingHome ? S.homeTask : S.mode;
+  const isJoin = effectiveTask === "join";
   if (isJoin) {
     const pdfs = files.filter((f) => f.name.toLowerCase().endsWith(".pdf"));
     if (!pdfs.length) {
@@ -1541,7 +1602,10 @@ async function handleFiles(files, source = "default") {
     toast("Selecione um arquivo PDF, EPUB, Markdown (.md) ou TXT válido.");
     return;
   }
-  await openPrimaryFile(supported[0]);
+  await openPrimaryFile(supported[0], {
+    forceRead: source === "read",
+    targetMode: effectiveTask === "extract" || effectiveTask === "ranges" ? effectiveTask : "read",
+  });
   if (supported.length > 1) {
     toast(`Abri ${supported[0].name}. Para combinar PDFs, use Juntar.`);
   }
@@ -1552,9 +1616,11 @@ function openFilePicker(purpose = "default") {
   setModeMenuOpen(false);
   const input = $("fileInput");
   if (!input) return;
-  const isJoin = purpose === "join" || S.mode === "join";
+  const activeTask = purpose === "join" ? "join" : purpose === "read" ? "read" : S.showingHome ? S.homeTask : S.mode;
+  const isJoin = activeTask === "join";
+  const pdfOnly = isJoin || activeTask === "extract" || activeTask === "ranges";
   input.multiple = isJoin;
-  input.accept = isJoin
+  input.accept = pdfOnly
     ? "application/pdf,.pdf"
     : ".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain";
   input.click();
@@ -1580,6 +1646,7 @@ async function executeJob() {
   const outputs = [];
 
   try {
+    showAppLoader("Processando PDF…", 100);
     if (S.mode === "extract" && S.doc) {
       const pages = selectedPages();
       if (!pages.length) return;
@@ -1608,6 +1675,7 @@ async function executeJob() {
     clearProgress();
     toast(`Erro ao processar PDF: ${err.message}`);
   } finally {
+    hideAppLoader();
     S.isRunning = false;
     syncActionStates();
   }
@@ -1745,7 +1813,11 @@ function bindEvents() {
 
   document.querySelectorAll(".task-choice[data-task]").forEach((btn) => {
     btn.onclick = () => {
-      S.mode = btn.dataset.task;
+      S.homeTask = btn.dataset.task;
+      if (S.homeTask === "read") {
+        document.querySelector(".home-tools-bar")?.classList.remove("is-tools-open");
+        $("homeToolsToggleBtn")?.setAttribute("aria-expanded", "false");
+      }
       syncHomeCards();
     };
   });
@@ -1755,6 +1827,10 @@ function bindEvents() {
     if (!bar || !btn) return;
     const open = bar.classList.toggle("is-tools-open");
     btn.setAttribute("aria-expanded", String(open));
+    if (!open && S.homeTask !== "read") {
+      S.homeTask = "read";
+      syncHomeCards();
+    }
   });
 
   const drop = $("drop");
@@ -1766,20 +1842,55 @@ function bindEvents() {
     pickerPurpose = "default";
     handleFiles(files, purpose);
   };
+  fileInput?.addEventListener("cancel", () => {
+    pickerPurpose = "default";
+  });
 
-  ["dragenter", "dragover"].forEach((evt) => {
-    drop.addEventListener(evt, (e) => {
+  drop?.addEventListener("click", () => {
+    pickerPurpose = "default";
+    syncHomeCards();
+  });
+  drop?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      drop.classList.add("is-hot");
-    });
+      openFilePicker();
+    }
   });
-  ["dragleave", "drop"].forEach((evt) => {
-    drop.addEventListener(evt, () => drop.classList.remove("is-hot"));
-  });
-  drop.addEventListener("drop", (e) => {
+
+  const homeView = $("viewHome");
+  let homeDragDepth = 0;
+  const hasDraggedFiles = (e) => e.dataTransfer?.types && [...e.dataTransfer.types].includes("Files");
+  const resetHomeDrag = () => {
+    homeDragDepth = 0;
+    homeView?.classList.remove("is-drag-active");
+    drop?.classList.remove("is-hot");
+  };
+  homeView?.addEventListener("dragenter", (e) => {
+    if (!hasDraggedFiles(e)) return;
     e.preventDefault();
+    homeDragDepth++;
+    homeView.classList.add("is-drag-active");
+    drop?.classList.add("is-hot");
+  });
+  homeView?.addEventListener("dragover", (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  });
+  homeView?.addEventListener("dragleave", (e) => {
+    homeDragDepth = Math.max(0, homeDragDepth - 1);
+    if (!e.relatedTarget || homeDragDepth <= 0) {
+      resetHomeDrag();
+    }
+  });
+  homeView?.addEventListener("drop", (e) => {
+    if (!hasDraggedFiles(e)) return;
+    e.preventDefault();
+    resetHomeDrag();
     handleFiles([...e.dataTransfer.files], "default");
   });
+  window.addEventListener("dragend", resetHomeDrag);
+  window.addEventListener("blur", resetHomeDrag);
 
   const joinDrop = $("joinDrop");
   ["dragenter", "dragover"].forEach((evt) => {
@@ -1799,6 +1910,9 @@ function bindEvents() {
 
   $("continueLarge").onclick = () => decideLargeFile(true);
   $("cancelLarge").onclick = () => decideLargeFile(false);
+  $("largeWarning")?.addEventListener("click", (e) => {
+    if (e.target === $("largeWarning")) decideLargeFile(false);
+  });
   $("backToWork").onclick = () => showWorkspace();
 
   // Mode Switcher Dropdown & Inspector Quick Actions
@@ -2077,6 +2191,14 @@ function bindEvents() {
     }
 
     if (e.key === "Escape") {
+      if ($("recentRemoveModal") && !$("recentRemoveModal").hidden) {
+        library.closeRemoveModal();
+        return;
+      }
+      if ($("largeWarning") && !$("largeWarning").hidden) {
+        decideLargeFile(false);
+        return;
+      }
       if (library.isOpen) {
         library.closeModal();
         return;
@@ -2238,6 +2360,10 @@ function bindEvents() {
     }
 
     if (library.isOpen || !S.showingHome) {
+      library.closeRemoveModal();
+      if ($("largeWarning") && !$("largeWarning").hidden) {
+        decideLargeFile(false);
+      }
       palette.close();
       search.close();
       annotations.closeNotePopover();
@@ -2277,8 +2403,27 @@ function bindEvents() {
     if (isMobileViewport() && S.annotTool === "pan") {
       annotations.setTool("select");
     }
+    if (S.showingHome) {
+      syncHomeCards();
+      if (!library.isOpen) library.syncHomeRecentOnResize();
+    }
     syncBottomPill();
   });
+}
+
+function triggerSwAutoReload() {
+  if (swReloadTriggered) return;
+  try {
+    const last = Number(sessionStorage.getItem("releaf-sw-reloaded-at") || 0);
+    if (last && Date.now() - last < 15000) return;
+    sessionStorage.setItem("releaf-sw-reloaded-at", String(Date.now()));
+  } catch {
+    // Ignore sessionStorage restrictions.
+  }
+  swReloadTriggered = true;
+  pendingSwReload = false;
+  showAppLoader("Atualizando Releaf…", 0);
+  location.reload();
 }
 
 function registerPwaFeatures() {
@@ -2288,17 +2433,39 @@ function registerPwaFeatures() {
       location.hostname === "localhost" ||
       location.hostname === "127.0.0.1";
     if (isSecure) {
+      const hadController = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!hadController) return;
+        if (!S.doc && !S.join.length && !S.isRunning) {
+          triggerSwAutoReload();
+        } else {
+          pendingSwReload = true;
+          toast("Nova versão pronta.", 6000, {
+            actionLabel: "Atualizar",
+            onAction: () => triggerSwAutoReload(),
+          });
+        }
+      });
+
       navigator.serviceWorker
         .register("./sw.js")
         .then((reg) => {
+          if (reg.waiting && navigator.serviceWorker.controller) {
+            reg.waiting.postMessage({ type: "SKIP_WAITING" });
+          }
           reg.addEventListener("updatefound", () => {
             const next = reg.installing;
             if (!next) return;
             next.addEventListener("statechange", () => {
               if (next.state === "installed" && navigator.serviceWorker.controller) {
-                toast("Nova versão em cache — recarregue para atualizar.", 3600);
+                next.postMessage({ type: "SKIP_WAITING" });
               }
             });
+          });
+          document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+              reg.update().catch(() => {});
+            }
           });
         })
         .catch(() => {
@@ -2327,6 +2494,19 @@ function registerPwaFeatures() {
 }
 
 function bootstrap() {
+  const splash = $("appSplash");
+  let splashDismissed = false;
+  const dismissAppSplash = () => {
+    if (splashDismissed) return;
+    splashDismissed = true;
+    if (!splash) return;
+    splash.classList.add("is-hidden");
+    setTimeout(() => {
+      splash.hidden = true;
+    }, 220);
+  };
+  setTimeout(dismissAppSplash, 1600);
+
   initTooltips();
   reader.init();
   search.init();
@@ -2334,7 +2514,7 @@ function bootstrap() {
   organizer.init();
   joiner.init();
   palette.init();
-  library.init();
+  Promise.resolve(library.init()).finally(dismissAppSplash);
   bindEvents();
   registerPwaFeatures();
 

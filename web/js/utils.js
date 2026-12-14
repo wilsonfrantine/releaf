@@ -182,3 +182,35 @@ export function debounce(fn, wait = 120) {
     timer = setTimeout(() => fn(...args), wait);
   };
 }
+
+let loaderDepth = 0;
+let loaderTimer = null;
+
+export function showAppLoader(label = "Carregando…", delayMs = 120) {
+  loaderDepth++;
+  const textNode = $("appLoaderText");
+  if (textNode) textNode.textContent = label;
+  const node = $("appLoader");
+  if (!node || !node.hidden) return;
+  clearTimeout(loaderTimer);
+  const reveal = () => {
+    if (loaderDepth <= 0) return;
+    node.hidden = false;
+    requestAnimationFrame(() => node.classList.add("is-visible"));
+  };
+  if (delayMs <= 0) {
+    reveal();
+  } else {
+    loaderTimer = setTimeout(reveal, delayMs);
+  }
+}
+
+export function hideAppLoader(force = false) {
+  loaderDepth = force ? 0 : Math.max(0, loaderDepth - 1);
+  if (loaderDepth > 0) return;
+  clearTimeout(loaderTimer);
+  const node = $("appLoader");
+  if (!node) return;
+  node.classList.remove("is-visible");
+  node.hidden = true;
+}

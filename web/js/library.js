@@ -16,7 +16,7 @@ import {
   legacyDocKey,
   requestPersistentStorage,
 } from "./storage.js";
-import { $, clamp, debounce, el, fmtSize, toast } from "./utils.js";
+import { $, clamp, debounce, el, fmtSize, hideAppLoader, showAppLoader, toast } from "./utils.js";
 
 const AUTO_CACHE_MAX_BYTES = 250 * 1024 * 1024;
 
@@ -57,6 +57,7 @@ function relativeTimeLabel(ts) {
   const diffHr = Math.floor(diffMin / 60);
   if (diffHr < 24) return `${diffHr}h`;
   const diffDays = Math.floor(diffHr / 24);
+  if (diffDays === 1) return "ontem";
   if (diffDays < 30) return `${diffDays}d`;
   return new Date(ts).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" });
 }
@@ -73,6 +74,8 @@ export class LibraryController {
     this.isOpen = false;
     this._currentHasFile = false;
     this._clearArmTimer = null;
+    this._pendingRemoveItem = null;
+    this._lastHomeMaxRecent = null;
 
     this._debouncedProgress = debounce((doc, stats) => {
       this.#flushProgress(doc, stats);
@@ -98,6 +101,20 @@ export class LibraryController {
       this.openModal();
     });
     $("libCloseBtn")?.addEventListener("click", () => this.closeModal());
+    $("recentRemoveCancelBtn")?.addEventListener("click", () => this.closeRemoveModal());
+    $("recentRemoveModal")?.addEventListener("click", (e) => {
+      if (e.target === $("recentRemoveModal")) this.closeRemoveModal();
+    });
+    $("recentFreeSpaceBtn")?.addEventListener("click", async () => {
+      const item = this._pendingRemoveItem;
+      this.closeRemoveModal();
+      if (item) await this.freeEntrySpace(item);
+    });
+    $("recentDeleteBtn")?.addEventListener("click", async () => {
+      const item = this._pendingRemoveItem;
+      this.closeRemoveModal();
+      if (item) await this.deleteLibraryEntry(item.key);
+    });
     $("libSettingsBtn")?.addEventListener("click", () => {
       const panel = $("libSettingsPanel");
       const btn = $("libSettingsBtn");
@@ -216,14 +233,26 @@ export class LibraryController {
     page.hidden = false;
     this.onVisibilityChange?.(true);
     this.syncPrefsUI();
-    await this.refresh();
-    await this.updateStorageBanner();
+    const loadingEl = $("libLoading");
+    const gridEl = $("libGrid");
+    const emptyEl = $("libEmptyState");
+    if (loadingEl) loadingEl.hidden = false;
+    if (gridEl) gridEl.hidden = true;
+    if (emptyEl) emptyEl.hidden = true;
+    try {
+      await this.refresh();
+      await this.updateStorageBanner();
+    } finally {
+      if (loadingEl) loadingEl.hidden = true;
+      if (gridEl) gridEl.hidden = false;
+    }
     requestAnimationFrame(() => $("libSearchInput")?.focus());
   }
 
   closeModal(opts = {}) {
     const page = $("viewLibrary");
     if (!page) return;
+    this.closeRemoveModal();
     this.isOpen = false;
     page.hidden = true;
     const panel = $("libSettingsPanel");
@@ -431,11 +460,16 @@ export class LibraryController {
     const meta = cachedMeta || (await idbGetLibraryMeta(key));
     if (!meta) return;
 
-    const file = await idbLoadLibraryFile(key);
-    if (file) {
-      this.closeModal({ openingFile: true });
-      await this.onOpenFile?.(file);
-      return;
+    showAppLoader("Carregando da biblioteca…", 90);
+    try {
+      const file = await idbLoadLibraryFile(key);
+      if (file) {
+        this.closeModal({ openingFile: true });
+        await this.onOpenFile?.(file);
+        return;
+      }
+    } finally {
+      hideAppLoader();
     }
 
     this.closeModal();
@@ -471,6 +505,54 @@ export class LibraryController {
     toast("Removido da biblioteca.", 1800);
   }
 
+  openRemoveModal(item) {
+    const modal = $("recentRemoveModal");
+    if (!modal || !item) return;
+    this._pendingRemoveItem = item;
+    if ($("recentRemoveDocName")) {
+      $("recentRemoveDocName").textContent = item.title || item.name || "";
+    }
+    const freeBtn = $("recentFreeSpaceBtn");
+    const hint = $("recentRemoveHint");
+    if (item.hasFile) {
+      if (hint) {
+        hint.textContent = "Libere espaço mantendo o título e notas, ou remova tudo da biblioteca.";
+      }
+      if (freeBtn) {
+        freeBtn.textContent = `Liberar espaço (${fmtSize(item.size)})`;
+        freeBtn.hidden = false;
+      }
+    } else {
+      if (hint) {
+        hint.textContent = "Este título já está só na lista. Deseja removê-lo da biblioteca?";
+      }
+      if (freeBtn) freeBtn.hidden = true;
+    }
+    modal.hidden = false;
+    requestAnimationFrame(() => $("recentRemoveCancelBtn")?.focus());
+  }
+
+  closeRemoveModal() {
+    this._pendingRemoveItem = null;
+    const modal = $("recentRemoveModal");
+    if (modal) modal.hidden = true;
+  }
+
+  syncHomeRecentOnResize() {
+    const nextMax = window.matchMedia("(min-width: 900px)").matches ? 5 : 4;
+    if (this._lastHomeMaxRecent !== nextMax) {
+      this.renderHomeRecent();
+    }
+  }
+
+  async freeEntrySpace(meta) {
+    await idbDeleteLibraryFile(meta.key);
+    await idbSaveLibraryMeta({ ...meta, hasFile: false, pinned: false });
+    await this.refresh();
+    await this.updateStorageBanner();
+    toast("Espaço liberado — título mantido na lista.", 2400);
+  }
+
   #buildCoverNode(item) {
     const wrap = el("div", "lib-cover");
     wrap.dataset.kind = item.kind || "pdf";
@@ -497,25 +579,37 @@ export class LibraryController {
   renderHomeRecent() {
     const sec = $("homeRecentSection");
     const list = $("homeRecentList");
-    const topBtn = $("homeLibraryBtn");
     const countPill = $("homeLibraryCount");
+    const homeCard = document.querySelector(".home-card");
 
     const items = S.libraryItems;
-    if (countPill) countPill.textContent = String(items.length);
-    if (topBtn) topBtn.hidden = items.length === 0;
+    if (countPill) {
+      countPill.textContent = String(items.length);
+      countPill.hidden = items.length === 0;
+    }
     if (!sec || !list) return;
 
     list.replaceChildren();
+    const maxRecent = window.matchMedia("(min-width: 900px)").matches ? 5 : 4;
+    this._lastHomeMaxRecent = maxRecent;
     if (!items.length) {
       sec.hidden = true;
+      homeCard?.classList.remove("has-recents");
       return;
     }
 
+    const visibleItems = items.slice(0, maxRecent);
     const countEl = $("homeRecentCount");
     const toggleBtn = $("homeRecentToggleBtn");
+    const libLink = $("homeOpenLibraryLink");
     const collapsed = Boolean(S.libraryPrefs.recentCollapsed);
-    if (countEl) countEl.textContent = String(items.length);
+    if (countEl) countEl.textContent = String(visibleItems.length);
+    if (libLink) {
+      libLink.textContent =
+        items.length > visibleItems.length ? `Ver biblioteca (${items.length}) →` : "Ver biblioteca →";
+    }
     sec.classList.toggle("is-collapsed", collapsed);
+    homeCard?.classList.toggle("has-recents", !collapsed);
     list.hidden = collapsed;
     if (toggleBtn) {
       toggleBtn.setAttribute("aria-expanded", String(!collapsed));
@@ -525,22 +619,40 @@ export class LibraryController {
 
     sec.hidden = false;
     if (collapsed) return;
-    for (const item of items.slice(0, 4)) {
-      const card = el("button", `recent-card${item.hasFile ? " is-offline" : ""}`);
-      card.type = "button";
-      card.title = `${item.title} (${fmtSize(item.size)} · ${item.hasFile ? "Offline" : "Apenas metadados"})`;
+    for (const item of visibleItems) {
+      const card = el("div", `recent-card${item.hasFile ? " is-offline" : ""}`);
+      card.setAttribute("role", "button");
+      card.tabIndex = 0;
+      const docTitle = item.title || item.name;
+      card.dataset.tip = `${docTitle} · ${fmtSize(item.size)} · ${item.hasFile ? "Offline" : "Disco"}`;
+
+      const removeBtn = el("button", "recent-remove-btn", "✕");
+      removeBtn.type = "button";
+      removeBtn.setAttribute("aria-label", `Remover ou liberar espaço de ${docTitle}`);
+      removeBtn.dataset.tip = "Remover ou liberar espaço";
+      removeBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        this.openRemoveModal(item);
+      });
 
       const cover = this.#buildCoverNode(item);
+      if (!item.hasFile) {
+        cover.appendChild(el("span", "lib-disk-badge", "Disco"));
+      }
+      cover.appendChild(removeBtn);
       const info = el("div", "recent-info");
-      info.appendChild(el("strong", "recent-title", item.title || item.name));
+      info.appendChild(el("strong", "recent-title", docTitle));
 
       const metaRow = el("div", "recent-meta-row");
-      const subText = item.progressLabel
-        ? `${item.progressLabel}${item.hasFile ? "" : " · disco"}`
-        : fmtSize(item.size);
+      const baseMeta = item.progressLabel || fmtSize(item.size);
+      const rel = relativeTimeLabel(item.lastOpenedAt);
+      const metaEl = el("span", "recent-meta", baseMeta);
+      if (rel) {
+        metaEl.appendChild(el("span", "recent-rel", ` · ${rel}`));
+      }
       const pctVal = clamp(item.progressPct || 0, 0, 100);
       metaRow.append(
-        el("span", "recent-meta", subText),
+        metaEl,
         el("span", "recent-pct", `${pctVal}%`),
       );
       info.appendChild(metaRow);
@@ -552,7 +664,16 @@ export class LibraryController {
       info.appendChild(bar);
 
       card.append(cover, info);
-      card.addEventListener("click", () => this.openLibraryEntry(item.key));
+      card.addEventListener("click", (e) => {
+        if (e.target.closest(".recent-remove-btn")) return;
+        this.openLibraryEntry(item.key);
+      });
+      card.addEventListener("keydown", (e) => {
+        if (e.target === card && (e.key === "Enter" || e.key === " ")) {
+          e.preventDefault();
+          this.openLibraryEntry(item.key);
+        }
+      });
       list.appendChild(card);
     }
   }
@@ -629,11 +750,11 @@ export class LibraryController {
 
       const delBtn = el("button", "icon-mini-btn", "✕");
       delBtn.type = "button";
-      delBtn.title = "Remover da biblioteca";
-      delBtn.ariaLabel = "Remover da biblioteca";
+      delBtn.dataset.tip = "Remover ou liberar espaço";
+      delBtn.setAttribute("aria-label", `Remover ou liberar espaço de ${item.title || item.name}`);
       delBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        this.deleteLibraryEntry(item.key);
+        this.openRemoveModal(item);
       });
 
       rightFoot.appendChild(delBtn);

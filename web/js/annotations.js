@@ -14,7 +14,7 @@ import {
 } from "./state.js";
 import { SHAPE_NAMES, exportAnnotatedPdf, exportAnnotationsMarkdown } from "./exporters.js";
 import { idbLoadAnnotations, idbSaveAnnotations } from "./storage.js";
-import { $, clamp, debounce, el, toast, uid } from "./utils.js";
+import { $, clamp, debounce, el, hideAppLoader, showAppLoader, toast, uid } from "./utils.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MAX_UNDO_HISTORY = 50;
@@ -3462,6 +3462,11 @@ export class AnnotationsController {
   }
 
   async exportAnnotatedPdf() {
-    return exportAnnotatedPdf(S.doc, S.annotations.filter((a) => !a._isDraft));
+    showAppLoader("Exportando PDF anotado…", 100);
+    try {
+      return await exportAnnotatedPdf(S.doc, S.annotations.filter((a) => !a._isDraft));
+    } finally {
+      hideAppLoader();
+    }
   }
 }
