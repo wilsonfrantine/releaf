@@ -41,6 +41,7 @@ export const DEFAULT_ANNOT_PREFS = {
   seamlessPages: false,
   trimVerticalPct: 8,
   holdToSnap: true,
+  showCommentBalloons: true,
 };
 
 export const DEFAULT_EBOOK_PREFS = {
@@ -183,6 +184,10 @@ export function loadAnnotPrefs() {
         typeof parsed?.holdToSnap === "boolean"
           ? parsed.holdToSnap
           : DEFAULT_ANNOT_PREFS.holdToSnap,
+      showCommentBalloons:
+        typeof parsed?.showCommentBalloons === "boolean"
+          ? parsed.showCommentBalloons
+          : DEFAULT_ANNOT_PREFS.showCommentBalloons,
     };
     if (!isV2 || !localStorage.getItem("releaf-annot-prefs")) {
       saveAnnotPrefs(prefs);

@@ -56,6 +56,8 @@ export class SearchController {
     if (!bar || !input) return;
     this.isOpen = true;
     bar.hidden = false;
+    $("readSearchBtn")?.classList.add("is-active");
+    $("readSearchBtn")?.setAttribute("aria-expanded", "true");
     requestAnimationFrame(() => {
       input.focus();
       input.select();
@@ -66,6 +68,8 @@ export class SearchController {
     const bar = $("readSearchBar");
     if (bar) bar.hidden = true;
     this.isOpen = false;
+    $("readSearchBtn")?.classList.remove("is-active");
+    $("readSearchBtn")?.setAttribute("aria-expanded", "false");
     this.clearHighlights();
   }
 
