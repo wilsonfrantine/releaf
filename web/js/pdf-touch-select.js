@@ -284,7 +284,7 @@ export class PdfTouchSelector {
         }
         if (
           e.target.closest(
-            ".annot-pin, .annot-handle-btn, .annot-popover, .selection-popover, .margin-comment-card, .pdf-sel-handle"
+            ".annot-pin, .annot-handle-btn, .annot-popover, .selection-popover, .margin-comment-card, .pdf-sel-handle, .page-bookmark-ribbon, .bookmark-popover"
           )
         ) {
           return;

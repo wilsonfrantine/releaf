@@ -263,7 +263,7 @@ export class AnnotationsController {
     if (!stageRect) return 12;
     let safeScreenTop = stageRect.top + 10;
     const ws = $("viewWorkspace");
-    const topbarVisible = !S.focusMode && !ws?.classList.contains("is-topbar-hidden");
+    const topbarVisible = !ws?.classList.contains("is-topbar-hidden");
     const topbar = $("workspaceTopbar");
     if (topbarVisible && topbar) {
       const tbRect = topbar.getBoundingClientRect();
@@ -272,7 +272,7 @@ export class AnnotationsController {
       }
     }
     const dock = $("annotDock");
-    if (S.annotBarOpen && !S.focusMode && !isMobileViewport() && dock && !dock.hidden) {
+    if (S.annotBarOpen && !isMobileViewport() && dock && !dock.hidden) {
       const dRect = dock.getBoundingClientRect();
       if (dRect.height > 0) {
         safeScreenTop = Math.max(safeScreenTop, dRect.bottom + 8);
@@ -295,7 +295,7 @@ export class AnnotationsController {
     const left = clamp(btnRect.left + btnRect.width / 2 - popW / 2, 10, Math.max(10, window.innerWidth - popW - 10));
     pop.style.left = `${Math.round(left)}px`;
 
-    const dockAtBottom = isMobileViewport() || S.focusMode;
+    const dockAtBottom = isMobileViewport();
     if (dockAtBottom) {
       const bottom = Math.max(10, window.innerHeight - btnRect.top + 8);
       if (window.innerHeight - bottom - popH >= 10) {
@@ -585,17 +585,6 @@ export class AnnotationsController {
     const hasComments = commentCount > 0;
     const visible = this.areCommentBalloonsVisible();
     $("viewWorkspace")?.classList.toggle("hide-comment-balloons", !visible);
-
-    const topBtn = $("toggleBalloonsBtn");
-    if (topBtn) {
-      topBtn.hidden = !hasComments;
-      topBtn.classList.toggle("is-active", visible);
-      topBtn.classList.toggle("is-muted", !visible);
-      topBtn.setAttribute("aria-pressed", String(visible));
-      const label = visible ? "Ocultar balões de comentários" : "Mostrar balões de comentários";
-      topBtn.title = label;
-      topBtn.setAttribute("aria-label", label);
-    }
 
     const menuBtn = $("pillToggleBalloonsBtn");
     if (menuBtn) {
@@ -3272,7 +3261,6 @@ export class AnnotationsController {
       const vvH = vv?.height || window.innerHeight;
       const topbar = $("workspaceTopbar");
       const topbarVisible =
-        !S.focusMode &&
         !$("viewWorkspace")?.classList.contains("is-topbar-hidden") &&
         topbar &&
         topbar.getBoundingClientRect().height > 0;

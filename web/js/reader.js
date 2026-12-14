@@ -15,6 +15,7 @@ export class ReaderController {
     onFitChange,
     onZoomActivity,
     onBeforeScrollJump,
+    onDoubleClickZoom,
   }) {
     this.onPageChange = onPageChange;
     this.onPaperChange = onPaperChange;
@@ -23,6 +24,7 @@ export class ReaderController {
     this.onFitChange = onFitChange;
     this.onZoomActivity = onZoomActivity;
     this.onBeforeScrollJump = onBeforeScrollJump;
+    this.onDoubleClickZoom = onDoubleClickZoom;
     this.observer = null;
     this.slots = new Map();
     this.activeTasks = new Map();
@@ -38,6 +40,9 @@ export class ReaderController {
     this._zoomFlagTimer = null;
     this._wheelAnchor = null;
     this._wheelAnchorTimer = null;
+    this._preDblZoom = null;
+    this._lastTap = null;
+    this._lastDblZoomAt = 0;
     this.settleZoomDebounced = null;
     this._pendingInitialFit = false;
   }
@@ -252,6 +257,75 @@ export class ReaderController {
 
       this.revealNavOverlay();
     });
+
+    const isZoomableTarget = (target) =>
+      Boolean(target?.closest?.(".reader-page-slot")) &&
+      !target.closest(
+        ".annot-pin, .annot-popover, .selection-popover, .margin-comment-card, .read-nav-overlay, .page-bookmark-ribbon, .bookmark-popover, .annot-handle-btn, button, input, select, textarea, a"
+      );
+
+    scroll.addEventListener("dblclick", (e) => {
+      if (S.mode !== "read" || !S.doc || S.doc.isReflow) return;
+      if (S.annotTool !== "select" && S.annotTool !== "pan") return;
+      if (performance.now() - this._lastDblZoomAt < 350) return;
+      if (!isZoomableTarget(e.target)) return;
+      e.preventDefault();
+      window.getSelection()?.removeAllRanges();
+      this.toggleDoubleClickZoom(e.clientX, e.clientY);
+    });
+
+    let touchTapStart = null;
+    scroll.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.pointerType !== "touch" || !e.isPrimary) {
+          touchTapStart = null;
+          return;
+        }
+        if (S.mode !== "read" || !S.doc || S.doc.isReflow || this.pinchState) {
+          touchTapStart = null;
+          return;
+        }
+        if (S.annotTool !== "select" && S.annotTool !== "pan") {
+          touchTapStart = null;
+          return;
+        }
+        if (!isZoomableTarget(e.target)) {
+          touchTapStart = null;
+          return;
+        }
+        touchTapStart = { pointerId: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now() };
+      },
+      { passive: true }
+    );
+
+    scroll.addEventListener(
+      "pointerup",
+      (e) => {
+        if (!touchTapStart || e.pointerId !== touchTapStart.pointerId) return;
+        const start = touchTapStart;
+        touchTapStart = null;
+        if (this.pinchState || this.isZooming) return;
+        const now = performance.now();
+        if (now - start.t > 260 || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 12) return;
+        if (
+          this._lastTap &&
+          now - this._lastTap.t < 320 &&
+          Math.hypot(e.clientX - this._lastTap.x, e.clientY - this._lastTap.y) < 32
+        ) {
+          this._lastTap = null;
+          window.getSelection()?.removeAllRanges();
+          this.toggleDoubleClickZoom(e.clientX, e.clientY);
+          return;
+        }
+        this._lastTap = { x: e.clientX, y: e.clientY, t: now };
+      },
+      { passive: true }
+    );
+
+    scroll.addEventListener("pointercancel", () => {
+      touchTapStart = null;
+    });
   }
 
   syncNavOverlayMode() {
@@ -393,6 +467,8 @@ export class ReaderController {
     this.renderedPages.clear();
     this.renderedWidths.clear();
     this.slots.clear();
+    this._preDblZoom = null;
+    this._lastTap = null;
     const container = $("readerPages");
     if (container) {
       for (const canvas of container.querySelectorAll("canvas")) {
@@ -407,11 +483,29 @@ export class ReaderController {
     return Math.max(this.basePageWidth || 595, 595);
   }
 
+  computeFitWidth(pageNo = S.readPage) {
+    const scroll = $("readerScroll");
+    if (!scroll) return 720;
+    const padX = window.innerWidth <= 768 ? 20 : 56;
+    const availW = Math.max(260, scroll.clientWidth - padX);
+    if (this.effectiveLayout() === "spread") {
+      const gap = 16;
+      const singleMaxW = Math.max(220, (availW - gap) / 2);
+      return clamp(singleMaxW, 240, 1100);
+    }
+    const marginReserve =
+      window.innerWidth >= 1280 && S.annotations?.some((a) => a.type === "note" || !!a.comment)
+        ? 256
+        : 0;
+    const maxReadable = window.innerWidth <= 768 ? availW : Math.max(260, availW - marginReserve);
+    return clamp(maxReadable, 260, 1440);
+  }
+
   computeTargetWidth(pageNo = S.readPage) {
     const scroll = $("readerScroll");
     if (!scroll) return 720;
 
-    const topbarReserve = S.focusMode ? 0 : 48;
+    const topbarReserve = 48;
     const padX = window.innerWidth <= 768 ? 20 : 56;
     const padY = (window.innerWidth <= 768 ? 28 : 48) + topbarReserve;
     const availW = Math.max(260, scroll.clientWidth - padX);
@@ -427,7 +521,7 @@ export class ReaderController {
         return clamp(Math.min(singleMaxW, availH / ratio), 220, 1100);
       }
       if (S.readFit === "width") {
-        return clamp(singleMaxW, 240, 1100);
+        return this.computeFitWidth(pageNo);
       }
       return clamp(refW * S.readZoom, 220, 1800);
     }
@@ -436,12 +530,7 @@ export class ReaderController {
       return clamp(Math.min(availW, availH / ratio), 240, availW);
     }
     if (S.readFit === "width") {
-      const marginReserve =
-        window.innerWidth >= 1280 && S.annotations?.some((a) => a.type === "note" || !!a.comment)
-          ? 256
-          : 0;
-      const maxReadable = window.innerWidth <= 768 ? availW : Math.max(260, availW - marginReserve);
-      return clamp(maxReadable, 260, 1440);
+      return this.computeFitWidth(pageNo);
     }
     return clamp(refW * S.readZoom, 240, 3600);
   }
@@ -806,7 +895,7 @@ export class ReaderController {
       const slot = this.slots.get(target);
       const scroll = $("readerScroll");
       if (slot && scroll) {
-        const topOffset = S.focusMode ? 20 : 62;
+        const topOffset = 62;
         const top = target === 1 ? 0 : Math.max(0, slot.offsetTop - topOffset);
         scroll.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
       }
@@ -963,6 +1052,7 @@ export class ReaderController {
   }
 
   setFit(fit) {
+    this._preDblZoom = null;
     this.markZooming(220);
     const scroll = $("readerScroll");
     const anchor = this.captureZoomAnchor();
@@ -993,6 +1083,33 @@ export class ReaderController {
   adjustZoom(delta) {
     const currentRatio = this.computeTargetWidth(S.readPage) / this.referenceWidth();
     this.zoomTo(currentRatio + delta, { settleNow: true });
+  }
+
+  toggleDoubleClickZoom(clientX = null, clientY = null) {
+    if (S.mode !== "read" || !S.doc || S.doc.isReflow) return;
+    const currentW = this.computeTargetWidth(S.readPage);
+    const fitW = this.computeFitWidth(S.readPage);
+
+    if ((this._preDblZoom && currentW > fitW * 1.12) || currentW > fitW * 1.18) {
+      const prev = this._preDblZoom;
+      this._preDblZoom = null;
+      if (prev?.fit === "custom" && prev.zoom > 0) {
+        this.zoomTo(prev.zoom, { clientX, clientY, settleNow: true });
+      } else if (prev?.fit === "page") {
+        this.setFit("page");
+        this.onFitChange?.("page");
+      } else {
+        this.setFit("width");
+        this.onFitChange?.("width");
+      }
+    } else {
+      this._preDblZoom = { fit: S.readFit, zoom: S.readZoom };
+      const currentRatio = currentW / this.referenceWidth();
+      const targetZoom = clamp(Math.max(currentRatio * 1.75, currentRatio + 0.45), 0.45, 3.0);
+      this.zoomTo(targetZoom, { clientX, clientY, settleNow: true });
+    }
+    this._lastDblZoomAt = performance.now();
+    this.onDoubleClickZoom?.();
   }
 
   setPaper(paper) {

@@ -127,6 +127,25 @@ export class LibraryController {
       btn.setAttribute("aria-expanded", String(open));
       btn.classList.toggle("is-active", open);
     });
+    $("libSettingsCloseBtn")?.addEventListener("click", () => {
+      const panel = $("libSettingsPanel");
+      const btn = $("libSettingsBtn");
+      if (panel) panel.hidden = true;
+      if (btn) {
+        btn.setAttribute("aria-expanded", "false");
+        btn.classList.remove("is-active");
+      }
+    });
+
+    $("libFilterToggleBtn")?.addEventListener("click", () => {
+      const panel = $("libFilterPanel");
+      const btn = $("libFilterToggleBtn");
+      if (!panel || !btn) return;
+      const open = panel.hidden;
+      panel.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+      btn.classList.toggle("is-active", open);
+    });
 
     $("libSearchInput")?.addEventListener("input", (e) => {
       this.query = e.target.value.trim().toLowerCase();
@@ -141,6 +160,13 @@ export class LibraryController {
           b.classList.toggle("is-active", active);
           b.setAttribute("aria-pressed", String(active));
         });
+        const toggleBtn = $("libFilterToggleBtn");
+        const toggleLabel = $("libFilterBtnLabel");
+        if (toggleLabel) {
+          toggleLabel.textContent =
+            this.filter === "all" ? "Filtros" : `Filtro: ${this.filter.toUpperCase()}`;
+        }
+        toggleBtn?.classList.toggle("has-active-filter", this.filter !== "all");
         this.renderShelf();
       });
     });

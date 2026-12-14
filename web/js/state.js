@@ -293,7 +293,7 @@ export const S = {
   showingResults: false,
   sidebarOpen: false,
   inspectorOpen: false,
-  focusMode: false,
+  topbarPinned: readPref("releaf-topbar-pinned", ["true", "false"], "false") === "true",
   outputNameTouched: false,
   isRunning: false,
 };
