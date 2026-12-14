@@ -211,6 +211,8 @@ export class AnnotationsController {
     this._mobileTopDock = false;
     this._suppressNextClick = false;
     this._isTouchingReader = false;
+    this._notesPanelOpen = false;
+    this._balloonsAutoHiddenForNotes = false;
     this._clearArmTimer = null;
     this._selRepositionRaf = null;
     this._popRepositionRaf = null;
@@ -318,6 +320,10 @@ export class AnnotationsController {
             this.setTool("shape");
             this.setStylePopoverOpen(true);
           }
+          return;
+        }
+        if (tool !== "select" && S.annotTool === tool) {
+          this.setTool("select");
           return;
         }
         this.setTool(tool);
@@ -546,6 +552,76 @@ export class AnnotationsController {
     }
     if ($("prefTrimVerticalVal")) {
       $("prefTrimVerticalVal").textContent = `${p.trimVerticalPct}%`;
+    }
+    this.syncCommentBalloonsUI();
+  }
+
+  getCommentCount() {
+    return S.annotations.filter(
+      (a) => !a._isDraft && (a.type === "note" || getCommentEntries(a).length > 0),
+    ).length;
+  }
+
+  areCommentBalloonsVisible() {
+    return !this._balloonsAutoHiddenForNotes && S.annotPrefs.showCommentBalloons !== false;
+  }
+
+  syncNotesPanelVisibility(isNotesPanelOpen) {
+    const nextOpen = Boolean(isNotesPanelOpen);
+    if (nextOpen === this._notesPanelOpen) return;
+    this._notesPanelOpen = nextOpen;
+    if (nextOpen) {
+      if (S.annotPrefs.showCommentBalloons !== false) {
+        this._balloonsAutoHiddenForNotes = true;
+        this.syncCommentBalloonsUI();
+      }
+    } else if (this._balloonsAutoHiddenForNotes) {
+      this._balloonsAutoHiddenForNotes = false;
+      this.syncCommentBalloonsUI();
+    }
+  }
+
+  syncCommentBalloonsUI(commentCount = this.getCommentCount()) {
+    const hasComments = commentCount > 0;
+    const visible = this.areCommentBalloonsVisible();
+    $("viewWorkspace")?.classList.toggle("hide-comment-balloons", !visible);
+
+    const topBtn = $("toggleBalloonsBtn");
+    if (topBtn) {
+      topBtn.hidden = !hasComments;
+      topBtn.classList.toggle("is-active", visible);
+      topBtn.classList.toggle("is-muted", !visible);
+      topBtn.setAttribute("aria-pressed", String(visible));
+      const label = visible ? "Ocultar balões de comentários" : "Mostrar balões de comentários";
+      topBtn.title = label;
+      topBtn.setAttribute("aria-label", label);
+    }
+
+    const menuBtn = $("pillToggleBalloonsBtn");
+    if (menuBtn) {
+      menuBtn.hidden = !hasComments;
+      menuBtn.classList.toggle("is-active", visible);
+      menuBtn.setAttribute("aria-pressed", String(visible));
+    }
+    if ($("pillToggleBalloonsLabel")) {
+      $("pillToggleBalloonsLabel").textContent = visible
+        ? "Ocultar balões de comentários"
+        : "Mostrar balões de comentários";
+    }
+  }
+
+  setShowCommentBalloons(visible, { silent = false } = {}) {
+    this._balloonsAutoHiddenForNotes = false;
+    S.annotPrefs.showCommentBalloons = !!visible;
+    saveAnnotPrefs(S.annotPrefs);
+    this.syncCommentBalloonsUI();
+    if (!silent) {
+      toast(
+        visible
+          ? "Balões de comentários visíveis."
+          : "Balões de comentários ocultos (toque no destaque para ler).",
+        2200,
+      );
     }
   }
 
@@ -1181,36 +1257,99 @@ export class AnnotationsController {
     });
   }
 
+  syncAnnotFilterLabel() {
+    const toggleBtn = $("annotFilterToggleBtn");
+    const labelEl = $("annotFilterBtnLabel");
+    if (!toggleBtn || !labelEl) return;
+    const isAll = !S.annotFilter || S.annotFilter === "all";
+    const activeChip = document.querySelector(`[data-annot-filter="${S.annotFilter}"]`);
+    labelEl.textContent = isAll ? "Filtros" : activeChip?.textContent || "Filtro";
+    toggleBtn.classList.toggle("has-active-filter", !isAll);
+  }
+
+  setAnnotFilterPanelOpen(open) {
+    const panel = $("annotFilterPanel");
+    const btn = $("annotFilterToggleBtn");
+    const next = Boolean(open);
+    if (next) this.setAnnotActionsMenuOpen(false);
+    if (panel) panel.hidden = !next;
+    if (btn) {
+      btn.classList.toggle("is-active", next);
+      btn.setAttribute("aria-expanded", String(next));
+    }
+  }
+
+  setAnnotActionsMenuOpen(open) {
+    const menu = $("annotActionsMenu");
+    const btn = $("annotActionsToggleBtn");
+    const next = Boolean(open);
+    if (next) this.setAnnotFilterPanelOpen(false);
+    if (menu) menu.hidden = !next;
+    if (btn) {
+      btn.classList.toggle("is-active", next);
+      btn.setAttribute("aria-expanded", String(next));
+    }
+  }
+
   bindInspector() {
+    $("annotFilterToggleBtn")?.addEventListener("click", () => {
+      this.setAnnotFilterPanelOpen($("annotFilterPanel")?.hidden);
+    });
+    $("annotActionsToggleBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.setAnnotActionsMenuOpen($("annotActionsMenu")?.hidden);
+    });
+    document.addEventListener("pointerdown", (e) => {
+      const menu = $("annotActionsMenu");
+      if (!menu || menu.hidden) return;
+      if (e.target.closest("#annotActionsWrap")) return;
+      this.setAnnotActionsMenuOpen(false);
+    });
+
     document.querySelectorAll("[data-annot-filter]").forEach((btn) => {
       btn.onclick = () => {
         S.annotFilter = btn.dataset.annotFilter;
         document.querySelectorAll("[data-annot-filter]").forEach((b) => {
           b.classList.toggle("is-active", b.dataset.annotFilter === S.annotFilter);
         });
+        this.syncAnnotFilterLabel();
+        this.setAnnotFilterPanelOpen(false);
         this.renderInspectorList();
       };
     });
+    this.syncAnnotFilterLabel();
 
-    $("exportAnnotatedPdfBtn").onclick = () => this.exportAnnotatedPdf();
-    $("exportMarkdownBtn").onclick = () => this.exportMarkdown();
+    $("exportAnnotatedPdfBtn").onclick = () => {
+      this.setAnnotActionsMenuOpen(false);
+      this.exportAnnotatedPdf();
+    };
+    $("exportMarkdownBtn").onclick = () => {
+      this.setAnnotActionsMenuOpen(false);
+      this.exportMarkdown();
+    };
     const clearBtn = $("clearAllAnnotsBtn");
     if (clearBtn) {
+      const setClearLabel = (text) => {
+        const span = clearBtn.querySelector("span");
+        if (span) span.textContent = text;
+        else clearBtn.textContent = text;
+      };
       clearBtn.onclick = () => {
         if (!S.annotations.length) return;
         if (!clearBtn.classList.contains("is-armed")) {
           clearBtn.classList.add("is-armed");
-          clearBtn.textContent = "Confirmar?";
+          setClearLabel("Confirmar?");
           clearTimeout(this._clearArmTimer);
           this._clearArmTimer = setTimeout(() => {
             clearBtn.classList.remove("is-armed");
-            clearBtn.textContent = "Limpar tudo";
+            setClearLabel("Limpar tudo");
           }, 4000);
           return;
         }
         clearTimeout(this._clearArmTimer);
         clearBtn.classList.remove("is-armed");
-        clearBtn.textContent = "Limpar tudo";
+        setClearLabel("Limpar tudo");
+        this.setAnnotActionsMenuOpen(false);
         const snapshot = S.annotations.map(cloneAnnot);
         this.pushUndo({ type: "clear", items: snapshot });
         S.annotations = [];
@@ -2225,7 +2364,9 @@ export class AnnotationsController {
 
   setDockOpen(open) {
     S.annotBarOpen = open;
-    if (!open && S.annotTool !== "select") {
+    if (open) {
+      this.hideSelectionPopover();
+    } else if (S.annotTool !== "select") {
       this.setTool("select");
     }
     this.syncDockUI();
@@ -2258,6 +2399,9 @@ export class AnnotationsController {
     const pop = $("annotStylePopover");
     const btn = $("annotStyleBtn");
     const next = Boolean(open) && S.annotBarOpen;
+    if (next) {
+      this.hideSelectionPopover();
+    }
     if (pop) {
       pop.hidden = !next;
       if (next) {
@@ -2372,7 +2516,6 @@ export class AnnotationsController {
     });
 
     $("readAnnotBtn")?.classList.toggle("is-active", S.annotBarOpen);
-    $("pillAnnotBtn")?.classList.toggle("is-active", S.annotBarOpen);
 
     if ($("annotStylePopover") && !$("annotStylePopover").hidden) {
       requestAnimationFrame(() => this.positionStylePopover());
@@ -2959,20 +3102,23 @@ export class AnnotationsController {
     const pop = $("selectionPopover");
     const stage = $("stage");
     if (!pop || !stage || !selData) return;
+    this.setStylePopoverOpen(false);
     if ($("pillViewPopover")) $("pillViewPopover").hidden = true;
     if ($("pillMorePopover")) $("pillMorePopover").hidden = true;
-    for (const id of ["pillViewBtn", "desktopViewBtn", "pillMoreBtn", "desktopMoreBtn"]) {
+    if ($("pillJumpPopover")) $("pillJumpPopover").hidden = true;
+    for (const id of ["desktopViewBtn", "desktopMoreBtn"]) {
       $(id)?.classList.remove("is-active");
       $(id)?.setAttribute("aria-expanded", "false");
     }
     pop.hidden = false;
+    $("viewWorkspace")?.classList.add("has-selection-popover");
 
     if (isMobileViewport()) {
       pop.classList.add("is-mobile-pos");
       pop.style.left = "";
       pop.style.top = "";
       const bottomY = selData.bottomY ?? selData.clientY ?? 0;
-      if (!this._mobileTopDock && bottomY > window.innerHeight - 110) {
+      if (!this._mobileTopDock && bottomY > window.innerHeight - 105) {
         this._mobileTopDock = true;
       } else if (this._mobileTopDock && bottomY < window.innerHeight - 175) {
         this._mobileTopDock = false;
@@ -3011,6 +3157,7 @@ export class AnnotationsController {
       pop.hidden = true;
       pop.classList.remove("is-top-dock");
     }
+    $("viewWorkspace")?.classList.remove("has-selection-popover");
     this._mobileTopDock = false;
     this.pendingSelection = null;
     this.touchSelector?.clear({ notify: false });
@@ -3330,7 +3477,7 @@ export class AnnotationsController {
   syncCounters() {
     const count = S.annotations.filter((a) => !a._isDraft).length;
     if ($("annotCountBadge")) $("annotCountBadge").textContent = String(count);
-    for (const id of ["pillAnnotCount", "readAnnotCount", "pillMoreAnnotCount"]) {
+    for (const id of ["readAnnotCount", "pillMoreAnnotCount"]) {
       const elCount = $(id);
       if (!elCount) continue;
       elCount.textContent = String(count);
@@ -3338,9 +3485,15 @@ export class AnnotationsController {
     }
     if ($("annotDockCount")) $("annotDockCount").textContent = String(count);
     if ($("annotUndoBtn")) $("annotUndoBtn").disabled = this.undoStack.length === 0;
+    if ($("annotActionsToggleBtn")) {
+      const noAnnots = !S.doc || count === 0;
+      $("annotActionsToggleBtn").disabled = noAnnots;
+      if (noAnnots) this.setAnnotActionsMenuOpen(false);
+    }
     if ($("exportAnnotatedPdfBtn")) $("exportAnnotatedPdfBtn").disabled = !S.doc || S.doc.isReflow || count === 0;
     if ($("exportMarkdownBtn")) $("exportMarkdownBtn").disabled = !S.doc || count === 0;
     if ($("clearAllAnnotsBtn")) $("clearAllAnnotsBtn").disabled = count === 0;
+    this.syncCommentBalloonsUI();
   }
 
   renderInspectorList() {

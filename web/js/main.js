@@ -19,6 +19,7 @@ import {
   isMobileViewport,
   saveAnnotPrefs,
   saveEbookPrefs,
+  savePref,
   segments,
   selectedPages,
 } from "./state.js";
@@ -102,6 +103,7 @@ let silentHistoryTimer = null;
 let backExitHintTimer = null;
 let pendingSwReload = false;
 let swReloadTriggered = false;
+let isScrubberDragging = false;
 
 function suppressTopbarAutoHide(ms = 380) {
   suppressTopbarUntil = Math.max(suppressTopbarUntil, performance.now() + ms);
@@ -114,12 +116,15 @@ function setTopbarHidden(hidden) {
     !S.focusMode &&
     !S.showingHome &&
     !S.showingResults &&
-    !library.isOpen &&
     !S.sidebarOpen &&
     !S.inspectorOpen &&
     !S.annotBarOpen &&
     !search.isOpen &&
-    ($("modeMenuPopover")?.hidden ?? true);
+    !isScrubberDragging &&
+    ($("modeMenuPopover")?.hidden ?? true) &&
+    ($("pillViewPopover")?.hidden ?? true) &&
+    ($("pillMorePopover")?.hidden ?? true) &&
+    ($("pillJumpPopover")?.hidden ?? true);
   const next = Boolean(hidden) && canHide;
   if (next === topbarHidden) return;
   topbarHidden = next;
@@ -234,18 +239,11 @@ function getCurrentDocProgress() {
 const library = new LibraryController({
   onOpenFile: (file) => openPrimaryFile(file, { forceRead: true }),
   onRequestReopen: () => openFilePicker("read"),
-  onStateChanged: () => setModeMenuOpen(false),
-  onVisibilityChange: (open, opts = {}) => {
-    $("viewHome").hidden = open || !S.showingHome;
-    $("viewWorkspace").hidden = open || S.showingHome;
-    if (open) {
-      setHomeAppearanceOpen(false);
-      setTopbarHidden(false);
-      enterAppHistoryEntry();
-    } else if (!opts.fromHistory && !opts.openingFile && S.showingHome) {
-      leaveAppHistoryEntry();
-    }
+  onRequestShelf: () => {
+    showHome();
+    requestAnimationFrame(() => $("libSearchInput")?.focus());
   },
+  onStateChanged: () => setModeMenuOpen(false),
 });
 
 const search = new SearchController({
@@ -264,7 +262,7 @@ const annotations = new AnnotationsController({
     if (S.mode !== "read") setMode("read");
     if (S.doc?.isReflow) reflowReader.goToPage(page);
     else reader.goToPage(page);
-    if (isMobileViewport()) setInspectorOpen(false);
+    if (isMobileViewport() || S.focusMode) setSidebarOpen(false);
   },
   onJumpToAnnotation: (item, opts = {}) => {
     if (!item) return;
@@ -277,14 +275,17 @@ const annotations = new AnnotationsController({
       reader.scrollToNormalizedPoint(item.page, normY, { smooth: opts.smooth !== false });
       requestAnimationFrame(() => reader.flashAnnotation(item.page, item.id));
     }
-    if (isMobileViewport()) setInspectorOpen(false);
+    if (isMobileViewport() || S.focusMode) setSidebarOpen(false);
   },
   onOpenInspectorAnnots: () => {
-    setReadInspectorTab("annotations");
-    setInspectorOpen(true);
+    if (S.mode !== "read") setMode("read");
+    toggleSidebarTab("annotations");
   },
   onOpenAnnotPrefs: () => {
-    setReadInspectorTab("settings");
+    if (S.inspectorOpen) {
+      setInspectorOpen(false);
+      return;
+    }
     if ($("optSectionPen")) $("optSectionPen").open = true;
     setInspectorOpen(true);
     setTimeout(() => {
@@ -348,9 +349,9 @@ function buildCommandList() {
     ...(S.doc ? [{ group: "Navegação", label: "Favoritar página/capítulo atual", shortcut: "B", requiresDoc: true, run: () => bookmarks.toggleCurrent() }] : []),
     ...(S.doc ? [{ group: "Navegação", label: "Alternar salvamento offline deste documento", keywords: "offline biblioteca estante fixar", run: () => library.togglePinCurrentDoc() }] : []),
     { group: "Navegação", label: "Ir para tela inicial", keywords: "home inicio", run: () => showHome() },
-    { group: "Navegação", label: "Sidebar: Sumário / Marcadores", requiresDoc: true, run: () => { setSidebarOpen(true); setSidebarTab("outline"); } },
-    { group: "Navegação", label: "Sidebar: Favoritos", requiresDoc: true, run: () => { setSidebarOpen(true); setSidebarTab("bookmarks"); } },
-    ...(!isReflow ? [{ group: "Navegação", label: "Sidebar: Miniaturas das páginas", requiresDoc: true, run: () => { setSidebarOpen(true); setSidebarTab("pages"); } }] : []),
+    { group: "Navegação", label: "Sidebar: Sumário / Marcadores", requiresDoc: true, run: () => toggleSidebarTab("outline") },
+    { group: "Navegação", label: "Sidebar: Favoritos", requiresDoc: true, run: () => toggleSidebarTab("bookmarks") },
+    ...(!isReflow ? [{ group: "Navegação", label: "Sidebar: Miniaturas das páginas", requiresDoc: true, run: () => toggleSidebarTab("pages") }] : []),
     { group: "Modo", label: "Ler documento", shortcut: "1", requiresDoc: true, run: () => setMode("read") },
     ...(!isReflow
       ? [
@@ -372,8 +373,9 @@ function buildCommandList() {
         ]
       : []),
     { group: "Anotar", label: "Alternar menu rápido ao selecionar texto", requiresDoc: true, run: () => annotations.setSelectionPopoverEnabled(!S.annotPrefs.selectionPopover) },
-    { group: "Anotar", label: isReflow ? "Personalizar cores e transparência" : "Personalizar cores, alfa e reconhecimento", requiresDoc: true, run: () => { setMode("read"); setReadInspectorTab("settings"); setInspectorOpen(true); $("annotPrefsSection")?.scrollIntoView({ behavior: "smooth" }); } },
-    { group: "Anotar", label: "Abrir painel de anotações", requiresDoc: true, run: () => { setMode("read"); setReadInspectorTab("annotations"); setInspectorOpen(true); } },
+    { group: "Anotar", label: "Alternar balões de comentários", requiresDoc: true, run: () => annotations.setShowCommentBalloons(!annotations.areCommentBalloonsVisible()) },
+    { group: "Anotar", label: isReflow ? "Personalizar cores e transparência" : "Personalizar cores, alfa e reconhecimento", requiresDoc: true, run: () => { setMode("read"); setInspectorOpen(true); $("annotPrefsSection")?.scrollIntoView({ behavior: "smooth" }); } },
+    { group: "Anotar", label: S.sidebarOpen && S.sidebarTab === "annotations" ? "Fechar anotações do livro" : "Abrir anotações do livro", requiresDoc: true, run: () => { setMode("read"); toggleSidebarTab("annotations"); } },
     ...(!isReflow ? [{ group: "Anotar", label: "Exportar PDF com anotações", requiresDoc: true, run: () => annotations.exportAnnotatedPdf() }] : []),
     { group: "Anotar", label: "Exportar notas em Markdown (.md)", requiresDoc: true, run: () => annotations.exportMarkdown() },
     { group: "Visualização", label: S.focusMode ? "Sair do modo foco" : "Entrar no modo foco", shortcut: "F", requiresDoc: true, run: () => setFocusMode(!S.focusMode) },
@@ -437,8 +439,7 @@ function syncAnnotMobileNav() {
     S.mode === "read" &&
     S.annotBarOpen &&
     !S.showingHome &&
-    !S.showingResults &&
-    !library.isOpen;
+    !S.showingResults;
   wrap.hidden = !show;
   if (!show) return;
   const status = $("annotNavStatusBtn");
@@ -452,6 +453,17 @@ function ensureReadAnnotTool(tool) {
   if (S.mode !== "read") setMode("read");
   annotations.setDockOpen(true);
   annotations.setTool(tool);
+}
+
+function setHomePdfToolsOpen(open) {
+  const pop = $("homePdfToolsPopover");
+  const btn = $("homePdfToolsBtn");
+  const next = Boolean(open);
+  if (pop) pop.hidden = !next;
+  if (btn) {
+    btn.classList.toggle("is-active", next);
+    btn.setAttribute("aria-expanded", String(next));
+  }
 }
 
 function setHomeAppearanceOpen(open) {
@@ -506,6 +518,7 @@ function setPaper(paper) {
   applyPaper(paper);
   reader.setPaper(paper);
   if ($("reflowView")) $("reflowView").dataset.paper = paper;
+  if ($("viewWorkspace")) $("viewWorkspace").dataset.paper = paper;
   syncPaperSelectors(paper);
 }
 
@@ -518,15 +531,138 @@ function syncPaperSelectors(paper) {
   });
 }
 
+function getCurrentChapterTitle(posVal) {
+  if (!S.doc) return "";
+  const isReflow = Boolean(S.doc.isReflow);
+  if (S.doc.outline?.length) {
+    let activeTitle = "";
+    for (const entry of S.doc.outline) {
+      const entryPos = isReflow ? (entry.chapterIndex ?? entry.page - 1) : entry.page;
+      if (entryPos <= posVal) activeTitle = entry.title;
+    }
+    if (activeTitle) return activeTitle;
+  }
+  if (isReflow) {
+    return S.doc.chapters?.[S.chapterIndex]?.title || `Capítulo ${S.chapterIndex + 1}`;
+  }
+  return S.doc.title || "Início";
+}
+
+function buildScrubberTicks() {
+  const ticks = $("scrubberTicks");
+  if (!ticks) return;
+  ticks.replaceChildren();
+  if (!S.doc || !S.doc.outline?.length) return;
+
+  const isReflow = Boolean(S.doc.isReflow);
+  const totalPages = Math.max(1, S.doc.pageCount || 1);
+  const totalWords = Math.max(0, S.doc.totalWords || 0);
+  const chCount = Math.max(1, S.doc.chapters?.length || 1);
+
+  let lastPct = -5;
+  for (const entry of S.doc.outline) {
+    if ((entry.level || 1) > 1) continue;
+    let pct = 0;
+    if (isReflow) {
+      const chIdx = clamp(entry.chapterIndex ?? entry.page - 1, 0, chCount - 1);
+      const ch = S.doc.chapters?.[chIdx];
+      pct =
+        totalWords > 0 && ch
+          ? ((ch.wordStart || 0) / totalWords) * 100
+          : chCount > 1
+            ? (chIdx / (chCount - 1)) * 100
+            : 0;
+    } else {
+      pct = totalPages > 1 ? ((clamp(entry.page || 1, 1, totalPages) - 1) / (totalPages - 1)) * 100 : 0;
+    }
+    pct = clamp(pct, 0, 100);
+    if (pct - lastPct < 1.2) continue;
+    lastPct = pct;
+    const mark = el("span", "scrubber-tick");
+    mark.style.left = `${pct.toFixed(2)}%`;
+    ticks.appendChild(mark);
+  }
+}
+
+function getReflowChapterAtPct(pct) {
+  const chapters = S.doc?.chapters || [];
+  if (!chapters.length) return 0;
+  const totalWords = Math.max(0, S.doc.totalWords || 0);
+  if (totalWords <= 0) {
+    return clamp(Math.round((pct / 100) * (chapters.length - 1)), 0, chapters.length - 1);
+  }
+  const targetWord = (clamp(pct, 0, 100) / 100) * totalWords;
+  let found = 0;
+  for (let i = 0; i < chapters.length; i++) {
+    if ((chapters[i].wordStart || 0) <= targetWord) found = i;
+    else break;
+  }
+  return found;
+}
+
+function syncReadingScrubber() {
+  const wrap = $("readProgressWrap");
+  if (!wrap) return;
+  const show = !S.showingHome && !S.showingResults && S.mode === "read" && Boolean(S.doc);
+  wrap.hidden = !show;
+  if (!show) return;
+
+  const isReflow = Boolean(S.doc.isReflow);
+  const range = $("readScrubberRange");
+  const statusBtn = $("readStatusBtn");
+  const statusEl = $("readStatusText");
+  const progressBar = $("readProgressBar");
+
+  if (isReflow) {
+    const metrics = reflowReader.getReadingMetrics();
+    const pct = clamp(metrics.bookPct, 0, 100);
+    if (range && !isScrubberDragging) {
+      range.min = "0";
+      range.max = "100";
+      range.step = "0.5";
+      range.value = String(pct);
+      range.style.setProperty("--scrubber-pct", `${pct.toFixed(2)}%`);
+      if (progressBar) progressBar.style.width = `${pct.toFixed(2)}%`;
+    }
+    if (statusBtn) {
+      const chap = getCurrentChapterTitle(S.chapterIndex);
+      const posLabel = reflowReader.getPageStatusLabel() || `Cap. ${S.chapterIndex + 1}`;
+      statusBtn.title = chap ? `${chap} · ${posLabel}` : "Abrir sumário";
+    }
+    if (statusEl) {
+      const timePart = metrics.minsLeft > 0 ? ` · ~${metrics.minsLeft}m` : "";
+      statusEl.textContent = `${Math.round(pct)}%${timePart}`;
+    }
+    return;
+  }
+
+  const total = Math.max(1, S.doc.pageCount || 1);
+  const page = clamp(S.readPage || 1, 1, total);
+  const pct = total > 1 ? ((page - 1) / (total - 1)) * 100 : 100;
+  if (range && !isScrubberDragging) {
+    range.min = "1";
+    range.max = String(total);
+    range.step = "1";
+    range.value = String(page);
+    range.style.setProperty("--scrubber-pct", `${clamp(pct, 0, 100).toFixed(2)}%`);
+    if (progressBar) progressBar.style.width = `${clamp(pct, 0, 100).toFixed(2)}%`;
+  }
+  if (statusBtn) {
+    const chap = getCurrentChapterTitle(page);
+    statusBtn.title = chap && chap !== S.doc.title ? `${chap} · Ir para página` : "Ir para página";
+  }
+  if (statusEl) {
+    statusEl.textContent = `${page} / ${total}`;
+  }
+}
+
 function syncReaderStatus(page, total) {
   if (S.doc?.isReflow) {
     const metrics = reflowReader.getReadingMetrics();
     const bar = $("readProgressBar");
     if (bar) bar.style.width = `${clamp(metrics.bookPct, 0, 100)}%`;
 
-    const statusStr = reflowReader.getPageStatusLabel();
-    const pillLabel = $("pillStatusText");
-    if (pillLabel && S.mode === "read") pillLabel.textContent = statusStr;
+    syncReadingScrubber();
     syncAnnotMobileNav();
 
     highlightActiveOutline(page);
@@ -544,18 +680,7 @@ function syncReaderStatus(page, total) {
   const bar = $("readProgressBar");
   if (bar) bar.style.width = `${clamp(pct, 0, 100)}%`;
 
-  const input = $("readPageInput");
-  if (input && document.activeElement !== input) {
-    input.value = String(page);
-    input.max = String(total);
-  }
-  const totalLabel = $("readPageTotal");
-  if (totalLabel) totalLabel.textContent = `/ ${total}`;
-
-  const pillLabel = $("pillStatusText");
-  if (pillLabel && S.mode === "read") {
-    pillLabel.textContent = `${page} / ${total}`;
-  }
+  syncReadingScrubber();
   syncAnnotMobileNav();
 
   highlightActiveOutline(page);
@@ -620,26 +745,88 @@ function jumpToOutlineEntry(entry, idx = -1) {
 }
 
 function setSidebarTab(tab) {
-  const valid = tab === "pages" || tab === "bookmarks" ? tab : "outline";
+  const valid =
+    tab === "pages" || tab === "annotations" || tab === "bookmarks" ? tab : "outline";
   S.sidebarTab = valid;
   $("sidebarTabOutline")?.classList.toggle("is-active", S.sidebarTab === "outline");
   $("sidebarTabPages")?.classList.toggle("is-active", S.sidebarTab === "pages");
+  $("sidebarTabAnnotations")?.classList.toggle("is-active", S.sidebarTab === "annotations");
   $("sidebarTabBookmarks")?.classList.toggle("is-active", S.sidebarTab === "bookmarks");
   if ($("sidebarOutlinePane")) $("sidebarOutlinePane").hidden = S.sidebarTab !== "outline";
   if ($("sidebarPagesPane")) $("sidebarPagesPane").hidden = S.sidebarTab !== "pages";
+  if ($("sidebarAnnotationsPane")) $("sidebarAnnotationsPane").hidden = S.sidebarTab !== "annotations";
   if ($("sidebarBookmarksPane")) $("sidebarBookmarksPane").hidden = S.sidebarTab !== "bookmarks";
   if (S.sidebarTab === "pages") {
     if (S.sidebarOpen) ensureSidebarThumbs();
     highlightActiveSidebarThumb(S.readPage);
+  } else if (S.sidebarTab === "annotations") {
+    annotations.renderInspectorList();
   }
+  syncSidebarTriggerStates();
 }
 
-function setReadInspectorTab(tab) {
-  S.readInspectorTab = tab === "annotations" ? "annotations" : "settings";
-  $("readInsTabSettings")?.classList.toggle("is-active", S.readInspectorTab === "settings");
-  $("readInsTabAnnots")?.classList.toggle("is-active", S.readInspectorTab === "annotations");
-  $("readTabSettings").hidden = S.readInspectorTab !== "settings";
-  $("readTabAnnotations").hidden = S.readInspectorTab !== "annotations";
+function syncSidebarTriggerStates() {
+  const annotsOpen = S.sidebarOpen && S.sidebarTab === "annotations";
+  const outlineOpen = S.sidebarOpen && S.sidebarTab === "outline";
+
+  const annotBtn = $("annotOpenListBtn");
+  if (annotBtn) {
+    annotBtn.classList.toggle("is-active", annotsOpen);
+    annotBtn.setAttribute("aria-expanded", String(annotsOpen));
+  }
+  $("pillAnnotsListBtn")?.classList.toggle("is-active", annotsOpen);
+
+  const navStatusBtn = $("annotNavStatusBtn");
+  if (navStatusBtn) {
+    navStatusBtn.classList.toggle("is-active", outlineOpen);
+    navStatusBtn.setAttribute("aria-expanded", String(outlineOpen));
+  }
+
+  if (S.doc?.isReflow) {
+    const readStatusBtn = $("readStatusBtn");
+    if (readStatusBtn) {
+      readStatusBtn.classList.toggle("is-active", outlineOpen);
+      readStatusBtn.setAttribute("aria-expanded", String(outlineOpen));
+    }
+  }
+  annotations.syncNotesPanelVisibility(annotsOpen);
+}
+
+function toggleSidebarTab(tab) {
+  if (S.sidebarOpen && S.sidebarTab === tab) {
+    setSidebarOpen(false);
+    return;
+  }
+  setSidebarTab(tab);
+  setSidebarOpen(true);
+}
+
+function syncSidebarBookHeader() {
+  const titleEl = $("sidebarBookTitle");
+  const metaEl = $("sidebarBookMeta");
+  const coverEl = $("sidebarBookCover");
+  if (!titleEl || !metaEl || !coverEl) return;
+  if (!S.doc) {
+    titleEl.textContent = "Documento";
+    metaEl.textContent = "";
+    coverEl.replaceChildren();
+    return;
+  }
+  titleEl.textContent = S.doc.title || S.doc.name || "Documento";
+  const countStr = S.doc.isReflow
+    ? `${S.doc.pageCount} cap.`
+    : `${S.doc.pageCount} págs.`;
+  metaEl.textContent = S.doc.author ? `${S.doc.author} · ${countStr}` : `${S.doc.formatLabel || "PDF"} · ${countStr}`;
+  coverEl.replaceChildren();
+  const coverUrl = library.getEntryCover(S.doc);
+  if (coverUrl) {
+    const img = document.createElement("img");
+    img.src = coverUrl;
+    img.alt = "";
+    coverEl.appendChild(img);
+  } else {
+    coverEl.appendChild(el("span", "sidebar-book-fmt", S.doc.formatLabel || "PDF"));
+  }
 }
 
 function paintSidebarOutline() {
@@ -801,6 +988,7 @@ function setSidebarOpen(open) {
   if (open) {
     setPillPopover(null);
     setTopbarHidden(false);
+    applyPanelWidths();
   }
   const ws = $("viewWorkspace");
   if (ws) ws.classList.toggle("sidebar-closed", !open);
@@ -809,7 +997,7 @@ function setSidebarOpen(open) {
     handle.setAttribute("aria-expanded", String(open));
     handle.setAttribute("aria-label", open ? "Fechar navegação lateral" : "Abrir navegação lateral");
   }
-  for (const id of ["pillSidebarBtn", "pillToolSidebarBtn"]) {
+  for (const id of ["wsSidebarBtn", "pillToolSidebarBtn"]) {
     const btn = $(id);
     if (!btn) continue;
     btn.classList.toggle("is-active", open);
@@ -820,6 +1008,7 @@ function setSidebarOpen(open) {
   if (open && S.sidebarTab === "pages") {
     ensureSidebarThumbs();
   }
+  syncSidebarTriggerStates();
 }
 
 function setInspectorOpen(open) {
@@ -827,12 +1016,142 @@ function setInspectorOpen(open) {
   if (open) {
     setPillPopover(null);
     setTopbarHidden(false);
+    applyPanelWidths();
   }
   const ws = $("viewWorkspace");
   if (ws) ws.classList.toggle("inspector-closed", !open);
-  $("inspectorToggle")?.setAttribute("aria-expanded", String(open));
+  for (const id of ["inspectorToggle", "pillInspectorBtn", "pillOptionsBtn"]) {
+    const btn = $(id);
+    if (!btn) continue;
+    btn.classList.toggle("is-active", open);
+    btn.setAttribute("aria-expanded", String(open));
+  }
   const backdrop = $("inspectorBackdrop");
   if (backdrop) backdrop.hidden = !(open && (!isDesktopWide() || S.focusMode));
+}
+
+const DEFAULT_SIDEBAR_W = 284;
+const DEFAULT_INSPECTOR_W = 304;
+const MIN_SIDEBAR_W = 220;
+const MIN_INSPECTOR_W = 240;
+const MAX_PANEL_W = 520;
+const MIN_STAGE_W = 320;
+
+let panelWidths = { sidebar: DEFAULT_SIDEBAR_W, inspector: DEFAULT_INSPECTOR_W };
+
+function clampPanelWidth(side, rawWidth, otherWidth = 0) {
+  const minW = side === "left" ? MIN_SIDEBAR_W : MIN_INSPECTOR_W;
+  let maxW = MAX_PANEL_W;
+  if (isDesktopWide() && !S.focusMode) {
+    const reservedOther =
+      side === "left"
+        ? S.inspectorOpen
+          ? otherWidth
+          : 0
+        : S.sidebarOpen
+          ? otherWidth
+          : 0;
+    maxW = Math.min(MAX_PANEL_W, Math.max(minW, window.innerWidth - MIN_STAGE_W - reservedOther));
+  } else {
+    const ratio = side === "left" ? 0.84 : 0.9;
+    maxW = Math.min(MAX_PANEL_W, Math.max(minW, Math.floor(window.innerWidth * ratio)));
+  }
+  return Math.round(
+    clamp(Number(rawWidth) || (side === "left" ? DEFAULT_SIDEBAR_W : DEFAULT_INSPECTOR_W), minW, maxW),
+  );
+}
+
+function applyPanelWidths({
+  sidebarW = panelWidths.sidebar,
+  inspectorW = panelWidths.inspector,
+  persist = false,
+} = {}) {
+  const nextSidebar = clampPanelWidth("left", sidebarW, inspectorW);
+  const nextInspector = clampPanelWidth("right", inspectorW, nextSidebar);
+  panelWidths = { sidebar: nextSidebar, inspector: nextInspector };
+  const ws = $("viewWorkspace");
+  if (ws) {
+    ws.style.setProperty("--sidebar-w", `${nextSidebar}px`);
+    ws.style.setProperty("--inspector-w", `${nextInspector}px`);
+  }
+  if (persist) {
+    savePref("releaf-sidebar-w", String(nextSidebar));
+    savePref("releaf-inspector-w", String(nextInspector));
+  }
+}
+
+function loadPanelWidths() {
+  try {
+    const s = Number(localStorage.getItem("releaf-sidebar-w"));
+    const i = Number(localStorage.getItem("releaf-inspector-w"));
+    applyPanelWidths({
+      sidebarW: Number.isFinite(s) && s > 0 ? s : DEFAULT_SIDEBAR_W,
+      inspectorW: Number.isFinite(i) && i > 0 ? i : DEFAULT_INSPECTOR_W,
+    });
+  } catch {
+    applyPanelWidths({ sidebarW: DEFAULT_SIDEBAR_W, inspectorW: DEFAULT_INSPECTOR_W });
+  }
+}
+
+function bindPanelResizer(handleId, side) {
+  const handle = $(handleId);
+  const ws = $("viewWorkspace");
+  const targetPanel = $(side === "left" ? "sidebar" : "inspector");
+  if (!handle || !ws || !targetPanel) return;
+
+  let dragState = null;
+
+  handle.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0 || isMobileViewport()) return;
+    e.preventDefault();
+    const startW =
+      Math.round(targetPanel.getBoundingClientRect().width) ||
+      (side === "left" ? panelWidths.sidebar : panelWidths.inspector);
+    dragState = { pointerId: e.pointerId, startX: e.clientX, startW };
+    handle.setPointerCapture?.(e.pointerId);
+    handle.classList.add("is-dragging");
+    ws.classList.add("is-resizing-panel");
+  });
+
+  handle.addEventListener("pointermove", (e) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    const delta = side === "left" ? e.clientX - dragState.startX : dragState.startX - e.clientX;
+    const rawW = dragState.startW + delta;
+    if (side === "left") {
+      applyPanelWidths({ sidebarW: rawW, inspectorW: panelWidths.inspector });
+    } else {
+      applyPanelWidths({ sidebarW: panelWidths.sidebar, inspectorW: rawW });
+    }
+  });
+
+  const finishDrag = (e) => {
+    if (!dragState || e.pointerId !== dragState.pointerId) return;
+    dragState = null;
+    handle.releasePointerCapture?.(e.pointerId);
+    handle.classList.remove("is-dragging");
+    ws.classList.remove("is-resizing-panel");
+    applyPanelWidths({ persist: true });
+    window.dispatchEvent(new Event("resize"));
+  };
+
+  handle.addEventListener("pointerup", finishDrag);
+  handle.addEventListener("pointercancel", finishDrag);
+
+  handle.addEventListener("dblclick", (e) => {
+    e.preventDefault();
+    if (side === "left") {
+      applyPanelWidths({ sidebarW: DEFAULT_SIDEBAR_W, inspectorW: panelWidths.inspector, persist: true });
+    } else {
+      applyPanelWidths({ sidebarW: panelWidths.sidebar, inspectorW: DEFAULT_INSPECTOR_W, persist: true });
+    }
+    window.dispatchEvent(new Event("resize"));
+  });
+}
+
+function initPanelResizers() {
+  loadPanelWidths();
+  bindPanelResizer("sidebarResizer", "left");
+  bindPanelResizer("inspectorResizer", "right");
 }
 
 function setPillPopover(which) {
@@ -850,21 +1169,20 @@ function setPillPopover(which) {
   if (viewPop) viewPop.hidden = !showView;
   if (morePop) morePop.hidden = !showMore;
   if (jumpPop) jumpPop.hidden = !showJump;
-  for (const id of ["pillViewBtn", "desktopViewBtn"]) {
-    const viewBtn = $(id);
-    if (!viewBtn) continue;
+  const viewBtn = $("desktopViewBtn");
+  if (viewBtn) {
     viewBtn.classList.toggle("is-active", showView);
     viewBtn.setAttribute("aria-expanded", String(showView));
   }
-  for (const id of ["pillMoreBtn", "desktopMoreBtn"]) {
-    const moreBtn = $(id);
-    if (!moreBtn) continue;
+  const moreBtn = $("desktopMoreBtn");
+  if (moreBtn) {
     moreBtn.classList.toggle("is-active", showMore);
     moreBtn.setAttribute("aria-expanded", String(showMore));
   }
-  const statusBtn = $("pillStatusBtn");
+  const statusBtn = $("readStatusBtn");
   if (statusBtn) {
     statusBtn.setAttribute("aria-expanded", String(showJump));
+    statusBtn.classList.toggle("is-active", showJump);
   }
   if (showJump && S.doc && !S.doc.isReflow) {
     const input = $("pillJumpInput");
@@ -881,14 +1199,6 @@ function setPillPopover(which) {
   }
 }
 
-function setBottomPillHidden(hidden) {
-  const ws = $("viewWorkspace");
-  const isHidden = Boolean(hidden);
-  if (isHidden) setPillPopover(null);
-  if (ws) ws.classList.toggle("is-pill-hidden", isHidden);
-  $("bottomPillHandle")?.setAttribute("aria-expanded", String(!isHidden));
-}
-
 function setFocusMode(active) {
   S.focusMode = active;
   setTopbarHidden(false);
@@ -898,7 +1208,6 @@ function setFocusMode(active) {
     ws.classList.toggle("is-focus", active);
   }
   setPillPopover(null);
-  setBottomPillHidden(false);
   $("pillFocusBtn")?.setAttribute("aria-pressed", String(active));
   $("pillFocusBtn")?.classList.toggle("is-active", active);
   if ($("pillFocusLabel")) $("pillFocusLabel").textContent = active ? "Sair do foco" : "Modo foco";
@@ -912,35 +1221,16 @@ function setFocusMode(active) {
 
 function syncBottomPill() {
   syncAnnotMobileNav();
+  syncReadingScrubber();
   const pill = $("bottomPill");
   if (!pill) return;
 
   const hasDoc = Boolean(S.doc);
-  const show = !S.showingHome && !S.showingResults && !library.isOpen && (hasDoc || S.mode === "join");
-  pill.hidden = !show;
-  if (!show) {
-    setPillPopover(null);
-    return;
-  }
+  const showToolPill = !S.showingHome && !S.showingResults && S.mode !== "read" && (hasDoc || S.mode === "join");
+  pill.hidden = !showToolPill;
+  if (!showToolPill) return;
 
-  const isRead = S.mode === "read" && hasDoc;
-  if ($("pillReadControls")) $("pillReadControls").hidden = !isRead;
-  if ($("pillToolControls")) $("pillToolControls").hidden = isRead;
   if ($("pillToolSidebarBtn")) $("pillToolSidebarBtn").hidden = !hasDoc;
-
-  if (isRead) {
-    const isPagedNav = S.doc.isReflow
-      ? S.ebookPrefs.layout === "paged"
-      : reader.effectiveLayout() !== "continuous";
-    if ($("pillPrevBtn")) $("pillPrevBtn").hidden = !isPagedNav;
-    if ($("pillNextBtn")) $("pillNextBtn").hidden = !isPagedNav;
-    const status = $("pillStatusText");
-    if (status) {
-      status.textContent = S.doc.isReflow ? reflowReader.getPageStatusLabel() : `${S.readPage} / ${S.doc.pageCount}`;
-    }
-    return;
-  }
-
   setPillPopover(null);
   const summary = $("pillToolSummary");
   const runBtn = $("pillRunBtn");
@@ -1082,7 +1372,6 @@ function syncDocumentKindUI() {
     badge.dataset.kind = S.doc?.kind || "pdf";
   }
 
-  if ($("optSectionView")) $("optSectionView").hidden = !isReflow;
   if ($("pdfAdvancedOpts")) $("pdfAdvancedOpts").hidden = isReflow;
   if ($("ebookAdvancedOpts")) $("ebookAdvancedOpts").hidden = !isReflow;
   if ($("pdfPenOnlyOpts")) $("pdfPenOnlyOpts").hidden = isReflow;
@@ -1114,10 +1403,13 @@ function syncDocumentKindUI() {
     });
     annotations.renderInspectorList();
   }
+  annotations.syncAnnotFilterLabel?.();
 
   if (isReflow && S.sidebarTab === "pages") {
     setSidebarTab("outline");
   }
+  syncSidebarBookHeader();
+  buildScrubberTicks();
   syncEbookPrefsUI();
 }
 
@@ -1211,7 +1503,7 @@ function setMode(mode) {
     setInspectorOpen(mode !== "read");
   }
 
-  if (!library.isOpen && !S.showingHome) {
+  if (!S.showingHome) {
     $("viewHome").hidden = true;
     $("viewWorkspace").hidden = false;
   }
@@ -1242,63 +1534,29 @@ function setMode(mode) {
 }
 
 function syncHomeCards() {
-  const tabMode = S.homeTask === "chapters" ? "ranges" : S.homeTask || "read";
-  const isUtilityMode = tabMode !== "read";
-  const toolsBar = document.querySelector(".home-tools-bar");
-  const toolsToggle = $("homeToolsToggleBtn");
-  if (isUtilityMode && toolsBar && toolsToggle) {
-    toolsBar.classList.add("is-tools-open");
-    toolsToggle.setAttribute("aria-expanded", "true");
+  if ($("dropTitle")) {
+    $("dropTitle").textContent = isMobileViewport()
+      ? "Toque para abrir um livro ou PDF"
+      : "Arraste um EPUB, PDF, MD ou TXT ou toque para ler";
   }
-  document.querySelectorAll(".task-choice[data-task]").forEach((btn) => {
-    const active = btn.dataset.task === tabMode;
-    btn.classList.toggle("selected", active);
-    btn.setAttribute("aria-pressed", String(active));
-  });
-  const copyMap = {
-    read: {
-      title: isMobileViewport()
-        ? "Toque para abrir um livro ou PDF"
-        : "Arraste um EPUB, PDF, MD ou TXT ou toque para ler",
-      sub: "Leitura confortável, anotações de estudo e biblioteca offline no navegador.",
-    },
-    extract: {
-      title: "Selecione um PDF para extrair páginas ou capítulos",
-      sub: "Escolha páginas específicas e salve um novo PDF localmente.",
-    },
-    ranges: {
-      title: "Selecione um PDF para dividir em partes",
-      sub: "Separe por intervalos, lotes ou marcadores sem sair do navegador.",
-    },
-    join: {
-      title: "Arraste PDFs ou toque para combinar vários arquivos",
-      sub: "Ordene e una múltiplos documentos PDF localmente.",
-    },
-  };
-  const copy = copyMap[tabMode] || copyMap.read;
-  $("dropTitle").textContent = copy.title;
-  $("dropSub").textContent = copy.sub;
+  if ($("dropSub")) {
+    $("dropSub").textContent =
+      "Leitura confortável, anotações de estudo e estante offline no navegador.";
+  }
 
   const fileInput = $("fileInput");
   if (fileInput) {
-    fileInput.multiple = tabMode === "join";
-    fileInput.accept = isUtilityMode
-      ? "application/pdf,.pdf"
-      : ".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain";
+    fileInput.multiple = false;
+    fileInput.accept =
+      ".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain";
   }
   const formatsEl = $("dropFormats");
   if (formatsEl) {
-    const fmts = isUtilityMode ? ["PDF"] : ["EPUB", "PDF", "MD", "TXT"];
-    formatsEl.replaceChildren(...fmts.map((fmt) => el("span", "", fmt)));
+    formatsEl.replaceChildren(...["EPUB", "PDF", "MD", "TXT"].map((fmt) => el("span", "", fmt)));
   }
   const ctaEl = $("dropCta");
   if (ctaEl) {
-    ctaEl.textContent =
-      tabMode === "join"
-        ? "Selecionar PDFs"
-        : isUtilityMode
-          ? "Selecionar PDF"
-          : "Abrir livro ou documento";
+    ctaEl.textContent = "Abrir livro ou documento";
   }
 }
 
@@ -1307,8 +1565,8 @@ function syncActionStates() {
   const isReflow = Boolean(S.doc?.isReflow);
   const hasWork = hasDoc || S.join.length > 0;
 
-  $("viewHome").hidden = library.isOpen || !S.showingHome;
-  $("viewWorkspace").hidden = library.isOpen || S.showingHome;
+  $("viewHome").hidden = !S.showingHome;
+  $("viewWorkspace").hidden = S.showingHome;
   $("backToWork").hidden = !hasWork || !S.showingHome;
   if (hasWork) {
     const backLabel = S.doc ? `Voltar para "${S.doc.title}"` : "Voltar para Combinar PDFs";
@@ -1317,10 +1575,7 @@ function syncActionStates() {
     $("backToWork").setAttribute("aria-label", backLabel);
   }
   if ($("sidebarEdgeHandle")) {
-    $("sidebarEdgeHandle").hidden = !hasDoc || S.showingHome || S.showingResults || library.isOpen || S.focusMode;
-  }
-  if ($("bottomPillHandle")) {
-    $("bottomPillHandle").hidden = S.showingHome || S.showingResults || library.isOpen || (!hasDoc && S.mode !== "join");
+    $("sidebarEdgeHandle").hidden = !hasDoc || S.showingHome || S.showingResults || S.focusMode;
   }
 
   document.querySelectorAll(".mode-menu-item[data-mode]").forEach((btn) => {
@@ -1392,20 +1647,20 @@ function showHome({ fromHistory = false } = {}) {
   reflowReader.closeFootnotePopover();
   setModeMenuOpen(false);
   setHomeAppearanceOpen(false);
+  setHomePdfToolsOpen(false);
   setPillPopover(null);
   setSidebarOpen(false);
   setInspectorOpen(false);
   setTopbarHidden(false);
-  setBottomPillHidden(false);
   setFocusMode(false);
   library.closeRemoveModal();
   if ($("largeWarning") && !$("largeWarning").hidden) {
     decideLargeFile(false);
   }
-  library.renderHomeRecent();
+  library.renderShelf();
   syncHomeCards();
   syncActionStates();
-  if (!fromHistory && !library.isOpen) {
+  if (!fromHistory) {
     leaveAppHistoryEntry();
   }
 }
@@ -1414,6 +1669,7 @@ function showWorkspace({ fromHistory = false } = {}) {
   S.showingHome = false;
   S.showingResults = false;
   setHomeAppearanceOpen(false);
+  setHomePdfToolsOpen(false);
   setTopbarHidden(false);
   syncActionStates();
   if (!fromHistory) {
@@ -1481,6 +1737,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
       reflowReader.open(adapter, savedReading);
       bookmarks.syncButtons();
       await library.recordOpenedDocument(adapter, getCurrentDocProgress());
+      syncSidebarBookHeader();
 
       setFocusMode(false);
       setTopbarHidden(false);
@@ -1538,6 +1795,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
     setReadFitUI(S.readFit);
     bookmarks.syncButtons();
     const libRes = await library.recordOpenedDocument(adapter, getCurrentDocProgress());
+    syncSidebarBookHeader();
     if (resumePage > 1) {
       toast(`Retomando da página ${resumePage}`, 2600);
     } else if (libRes?.skippedLargePdf) {
@@ -1582,7 +1840,14 @@ async function queueJoinPdf(file) {
 
 async function handleFiles(files, source = "default") {
   if (!files.length) return;
-  const effectiveTask = source === "join" ? "join" : source === "read" ? "read" : S.showingHome ? S.homeTask : S.mode;
+  const effectiveTask =
+    source === "join" || source === "extract" || source === "ranges"
+      ? source
+      : source === "read"
+        ? "read"
+        : S.showingHome
+          ? S.homeTask
+          : S.mode;
   const isJoin = effectiveTask === "join";
   if (isJoin) {
     const pdfs = files.filter((f) => f.name.toLowerCase().endsWith(".pdf"));
@@ -1616,7 +1881,14 @@ function openFilePicker(purpose = "default") {
   setModeMenuOpen(false);
   const input = $("fileInput");
   if (!input) return;
-  const activeTask = purpose === "join" ? "join" : purpose === "read" ? "read" : S.showingHome ? S.homeTask : S.mode;
+  const activeTask =
+    purpose === "join" || purpose === "extract" || purpose === "ranges"
+      ? purpose
+      : purpose === "read"
+        ? "read"
+        : S.showingHome
+          ? S.homeTask
+          : S.mode;
   const isJoin = activeTask === "join";
   const pdfOnly = isJoin || activeTask === "extract" || activeTask === "ranges";
   input.multiple = isJoin;
@@ -1743,7 +2015,7 @@ function bindReadTopbarAutoHide() {
           state.lastTop = track.el.scrollTop;
           return;
         }
-        if (S.mode !== "read" || S.focusMode || !S.doc || S.showingHome || S.showingResults || library.isOpen) {
+        if (S.mode !== "read" || S.focusMode || !S.doc || S.showingHome || S.showingResults) {
           state.lastTop = track.el.scrollTop;
           return;
         }
@@ -1788,8 +2060,189 @@ function bindReadTopbarAutoHide() {
   }
 }
 
+function bindReadingScrubber() {
+  const wrap = $("readProgressWrap");
+  const range = $("readScrubberRange");
+  const tooltip = $("scrubberTooltip");
+  const progressBar = $("readProgressBar");
+  if (range) {
+    const updateTooltip = () => {
+      if (!S.doc || !tooltip) return;
+      const val = Number(range.value) || 0;
+      let pct = 0;
+      if (S.doc.isReflow) {
+        pct = clamp(val, 0, 100);
+        const chIdx = getReflowChapterAtPct(pct);
+        const chapTitle = getCurrentChapterTitle(chIdx);
+        tooltip.textContent = chapTitle ? `${Math.round(pct)}% · ${chapTitle}` : `${Math.round(pct)}%`;
+      } else {
+        const total = Math.max(1, S.doc.pageCount || 1);
+        const page = clamp(Math.round(val), 1, total);
+        pct = total > 1 ? ((page - 1) / (total - 1)) * 100 : 100;
+        const chap = getCurrentChapterTitle(page);
+        tooltip.textContent = chap && chap !== S.doc.title ? `Pág. ${page} · ${chap}` : `Página ${page} de ${total}`;
+      }
+      const pctStr = `${clamp(pct, 0, 100).toFixed(2)}%`;
+      range.style.setProperty("--scrubber-pct", pctStr);
+      if (progressBar) progressBar.style.width = pctStr;
+      tooltip.style.left = `clamp(68px, ${pctStr}, calc(100% - 68px))`;
+      tooltip.hidden = false;
+    };
+    range.addEventListener("input", () => {
+      isScrubberDragging = true;
+      wrap?.classList.add("is-scrubbing");
+      updateTooltip();
+    });
+    const finishDrag = () => {
+      if (!isScrubberDragging) return;
+      isScrubberDragging = false;
+      wrap?.classList.remove("is-scrubbing");
+      if (tooltip) tooltip.hidden = true;
+    };
+    range.addEventListener("change", async () => {
+      const val = Number(range.value) || 0;
+      finishDrag();
+      if (!S.doc) return;
+      if (S.doc.isReflow) {
+        const pct = clamp(val, 0, 100);
+        const targetCh = getReflowChapterAtPct(pct);
+        if (targetCh !== S.chapterIndex) {
+          await reflowReader.goToChapter(targetCh, "", { restoreScroll: false });
+        } else if (S.ebookPrefs.layout !== "paged" && $("reflowViewport")) {
+          const vp = $("reflowViewport");
+          const totalWords = Math.max(0, S.doc.totalWords || 0);
+          const ch = S.doc.chapters[targetCh] || { wordStart: 0, wordCount: 0 };
+          let intraFrac = 0;
+          if (totalWords > 0) {
+            const targetWord = (pct / 100) * totalWords;
+            intraFrac = clamp((targetWord - (ch.wordStart || 0)) / Math.max(1, ch.wordCount || 1), 0, 1);
+          } else {
+            const chCount = Math.max(1, S.doc.chapters.length);
+            intraFrac = clamp((pct / 100) * chCount - targetCh, 0, 1);
+          }
+          const maxScroll = Math.max(0, vp.scrollHeight - vp.clientHeight);
+          vp.scrollTop = intraFrac * maxScroll;
+          syncReaderStatus(targetCh + 1, S.doc.pageCount);
+        }
+      } else {
+        const total = Math.max(1, S.doc.pageCount || 1);
+        reader.goToPage(clamp(Math.round(val), 1, total));
+      }
+    });
+    range.addEventListener("pointercancel", finishDrag);
+    range.addEventListener("blur", finishDrag);
+  }
+
+  $("readStatusBtn")?.addEventListener("click", () => {
+    if (!S.doc) return;
+    if (S.doc.isReflow) {
+      setPillPopover(null);
+      toggleSidebarTab("outline");
+    } else {
+      setPillPopover($("pillJumpPopover")?.hidden ? "jump" : null);
+    }
+  });
+}
+
+function bindCenterTapToggle() {
+  const stage = $("stage");
+  const ws = $("viewWorkspace");
+  if (stage) {
+    let downInfo = null;
+    stage.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.button !== 0 || !e.isPrimary) {
+          downInfo = null;
+          return;
+        }
+        if (S.mode !== "read" || !S.doc || S.focusMode || S.showingHome || S.showingResults) {
+          downInfo = null;
+          return;
+        }
+        if (S.annotTool !== "select") {
+          downInfo = null;
+          return;
+        }
+        if (
+          e.target.closest(
+            "a, button, input, textarea, select, label, [role='button'], .annot-popover, .selection-popover, .footnote-popover, .read-progress-track, .focus-exit-fab, .annot-dock, .pill-popover, .reader-nav-overlay, .annot-note-pin, .annot-comment-badge",
+          )
+        ) {
+          downInfo = null;
+          return;
+        }
+        const anyPopoverOpen =
+          ($("pillViewPopover") && !$("pillViewPopover").hidden) ||
+          ($("pillMorePopover") && !$("pillMorePopover").hidden) ||
+          ($("pillJumpPopover") && !$("pillJumpPopover").hidden) ||
+          ($("annotPopover") && !$("annotPopover").hidden) ||
+          ($("selectionPopover") && !$("selectionPopover").hidden) ||
+          (reflowReader.footnotePopover && !reflowReader.footnotePopover.hidden);
+        if (anyPopoverOpen) {
+          downInfo = null;
+          return;
+        }
+        downInfo = {
+          pointerId: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          t: performance.now(),
+          hadSel: Boolean(window.getSelection()?.toString().trim()),
+        };
+      },
+      { passive: true },
+    );
+
+    stage.addEventListener(
+      "pointerup",
+      (e) => {
+        if (!downInfo || e.pointerId !== downInfo.pointerId) return;
+        const info = downInfo;
+        downInfo = null;
+        if (performance.now() - info.t > 400) return;
+        if (Math.hypot(e.clientX - info.x, e.clientY - info.y) > 8) return;
+        if (S.mode !== "read" || !S.doc || S.focusMode || S.annotTool !== "select") return;
+        if (info.hadSel || window.getSelection()?.toString().trim()) return;
+        const rect = stage.getBoundingClientRect();
+        if (rect.width <= 0) return;
+        const relX = (e.clientX - rect.left) / rect.width;
+        const isContinuous = S.doc.isReflow
+          ? S.ebookPrefs.layout !== "paged"
+          : reader.effectiveLayout() === "continuous";
+        if (!isContinuous && (relX < 0.22 || relX > 0.78)) return;
+        suppressTopbarAutoHide(350);
+        setTopbarHidden(!S.topbarHidden);
+      },
+      { passive: true },
+    );
+
+    stage.addEventListener("pointercancel", () => {
+      downInfo = null;
+    });
+  }
+
+  if (ws) {
+    ws.addEventListener(
+      "pointermove",
+      (e) => {
+        if (e.pointerType !== "mouse") return;
+        if (S.mode !== "read" || S.focusMode || !S.doc || S.showingHome || S.showingResults) return;
+        if (!S.topbarHidden) return;
+        if (e.clientY <= 44) {
+          suppressTopbarAutoHide(600);
+          setTopbarHidden(false);
+        }
+      },
+      { passive: true },
+    );
+  }
+}
+
 function bindEvents() {
   bindReadTopbarAutoHide();
+  bindReadingScrubber();
+  bindCenterTapToggle();
   syncTheme(S.theme);
   $("homeThemeBtn").onclick = (e) => {
     e.stopPropagation();
@@ -1811,26 +2264,33 @@ function bindEvents() {
     btn.onclick = () => setPaper(btn.dataset.paperChoice);
   });
 
-  document.querySelectorAll(".task-choice[data-task]").forEach((btn) => {
-    btn.onclick = () => {
-      S.homeTask = btn.dataset.task;
-      if (S.homeTask === "read") {
-        document.querySelector(".home-tools-bar")?.classList.remove("is-tools-open");
-        $("homeToolsToggleBtn")?.setAttribute("aria-expanded", "false");
-      }
-      syncHomeCards();
-    };
+  $("homeOpenBtn")?.addEventListener("click", () => {
+    S.homeTask = "read";
+    openFilePicker("default");
   });
-  $("homeToolsToggleBtn")?.addEventListener("click", () => {
-    const bar = document.querySelector(".home-tools-bar");
-    const btn = $("homeToolsToggleBtn");
-    if (!bar || !btn) return;
-    const open = bar.classList.toggle("is-tools-open");
-    btn.setAttribute("aria-expanded", String(open));
-    if (!open && S.homeTask !== "read") {
-      S.homeTask = "read";
-      syncHomeCards();
-    }
+  $("homePdfToolsBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setHomePdfToolsOpen($("homePdfToolsPopover")?.hidden);
+  });
+  document.addEventListener("pointerdown", (e) => {
+    const pop = $("homePdfToolsPopover");
+    if (!pop || pop.hidden) return;
+    if (e.target.closest("#homePdfToolsWrap")) return;
+    setHomePdfToolsOpen(false);
+  });
+  document.querySelectorAll("[data-home-tool]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const tool = btn.dataset.homeTool;
+      setHomePdfToolsOpen(false);
+      if (!tool) return;
+      if (tool === "join" && S.join.length > 0) {
+        setMode("join");
+        showWorkspace();
+        return;
+      }
+      S.homeTask = tool;
+      openFilePicker(tool);
+    });
   });
 
   const drop = $("drop");
@@ -1931,29 +2391,22 @@ function bindEvents() {
   $("wsHomeBtn")?.addEventListener("click", () => showHome());
   $("menuOpenFileBtn").onclick = () => openFilePicker("default");
 
+  $("wsSidebarBtn")?.addEventListener("click", () => setSidebarOpen(!S.sidebarOpen));
+  $("sidebarCloseBtn")?.addEventListener("click", () => setSidebarOpen(false));
   $("sidebarEdgeHandle")?.addEventListener("click", () => setSidebarOpen(!S.sidebarOpen));
-  $("pillSidebarBtn")?.addEventListener("click", () => setSidebarOpen(!S.sidebarOpen));
   $("pillToolSidebarBtn")?.addEventListener("click", () => setSidebarOpen(!S.sidebarOpen));
-  $("pillStatusBtn")?.addEventListener("click", () => {
-    if (!S.doc) return;
-    if (S.doc.isReflow) {
-      setPillPopover(null);
-      setSidebarOpen(true);
-      setSidebarTab("outline");
-    } else {
-      setPillPopover($("pillJumpPopover")?.hidden ? "jump" : null);
-    }
-  });
   $("pillJumpPopover")?.addEventListener("submit", (e) => {
     e.preventDefault();
     const val = parseInt($("pillJumpInput")?.value || "", 10);
     if (!Number.isNaN(val)) reader.goToPage(val);
     setPillPopover(null);
   });
-  $("pillViewBtn")?.addEventListener("click", () => setPillPopover($("pillViewPopover").hidden ? "view" : null));
   $("desktopViewBtn")?.addEventListener("click", () => setPillPopover($("pillViewPopover").hidden ? "view" : null));
-  $("pillMoreBtn")?.addEventListener("click", () => setPillPopover($("pillMorePopover").hidden ? "more" : null));
   $("desktopMoreBtn")?.addEventListener("click", () => setPillPopover($("pillMorePopover").hidden ? "more" : null));
+  $("viewAdvancedPrefsBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    setInspectorOpen(!S.inspectorOpen);
+  });
   $("pillFocusBtn")?.addEventListener("click", () => {
     setPillPopover(null);
     setFocusMode(!S.focusMode);
@@ -1974,8 +2427,6 @@ function bindEvents() {
     setPillPopover(null);
     setMode("join");
   });
-  $("pillHideBtn")?.addEventListener("click", () => setBottomPillHidden(true));
-  $("bottomPillHandle")?.addEventListener("click", () => setBottomPillHidden(false));
   document.addEventListener("pointerdown", (e) => {
     const viewOpen = $("pillViewPopover") && !$("pillViewPopover").hidden;
     const moreOpen = $("pillMorePopover") && !$("pillMorePopover").hidden;
@@ -1983,7 +2434,7 @@ function bindEvents() {
     if (!viewOpen && !moreOpen && !jumpOpen) return;
     if (
       e.target.closest(
-        "#bottomPill, #desktopViewBtn, #desktopMoreBtn, #pillViewPopover, #pillMorePopover, #pillJumpPopover"
+        "#bottomPill, #readStatusBtn, #desktopViewBtn, #desktopMoreBtn, #pillViewPopover, #pillMorePopover, #pillJumpPopover"
       )
     ) {
       return;
@@ -1996,9 +2447,10 @@ function bindEvents() {
   $("inspectorBackdrop").onclick = () => setInspectorOpen(false);
   $("exitFocusBtn").onclick = () => setFocusMode(false);
 
-  // Sidebar & Read Inspector Tabs
+  // Sidebar Tabs (Sumário, Páginas, Anotações, Favoritos)
   $("sidebarTabOutline").onclick = () => setSidebarTab("outline");
   $("sidebarTabPages").onclick = () => setSidebarTab("pages");
+  if ($("sidebarTabAnnotations")) $("sidebarTabAnnotations").onclick = () => setSidebarTab("annotations");
   if ($("sidebarTabBookmarks")) $("sidebarTabBookmarks").onclick = () => setSidebarTab("bookmarks");
   if ($("pillBookmarkBtn")) {
     $("pillBookmarkBtn").onclick = () => {
@@ -2009,40 +2461,40 @@ function bindEvents() {
   $("pillAnnotsListBtn")?.addEventListener("click", () => {
     setPillPopover(null);
     if (S.mode !== "read") setMode("read");
-    setReadInspectorTab("annotations");
-    setInspectorOpen(true);
+    toggleSidebarTab("annotations");
+  });
+  $("toggleBalloonsBtn")?.addEventListener("click", () => {
+    annotations.setShowCommentBalloons(!annotations.areCommentBalloonsVisible());
+  });
+  $("pillToggleBalloonsBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    annotations.setShowCommentBalloons(!annotations.areCommentBalloonsVisible());
   });
   $("annotNavPrevBtn")?.addEventListener("click", () => stepActivePage(-1));
   $("annotNavNextBtn")?.addEventListener("click", () => stepActivePage(1));
   $("annotNavStatusBtn")?.addEventListener("click", () => {
-    setSidebarOpen(true);
-    setSidebarTab("outline");
+    toggleSidebarTab("outline");
   });
-  $("readInsTabSettings").onclick = () => setReadInspectorTab("settings");
-  $("readInsTabAnnots").onclick = () => setReadInspectorTab("annotations");
 
   // Annotation Dock Triggers
   $("readAnnotBtn").onclick = () => toggleAnnotDock();
-  $("pillAnnotBtn").onclick = () => toggleAnnotDock();
   $("readSearchBtn").onclick = () => search.toggle();
   $("pillSearchBtn")?.addEventListener("click", () => {
     setPillPopover(null);
     if (S.mode !== "read") setMode("read");
-    search.open();
+    search.toggle();
   });
   $("pillInspectorBtn")?.addEventListener("click", () => {
     setPillPopover(null);
-    setInspectorOpen(true);
+    setInspectorOpen(!S.inspectorOpen);
   });
-  $("homeCmdkBtn").onclick = () => palette.open();
+  $("homeCmdkBtn").onclick = () => palette.toggle();
 
-  // Reader Navigation Overlay + Unified Bottom Pill + Ebook controls
+  // Reader Navigation Overlay + Ebook controls
   $("overlayPrevBtn").onclick = () => stepActivePage(-1);
   $("overlayNextBtn").onclick = () => stepActivePage(1);
   $("overlayPillPrevBtn").onclick = () => stepActivePage(-1);
   $("overlayPillNextBtn").onclick = () => stepActivePage(1);
-  $("pillPrevBtn").onclick = () => stepActivePage(-1);
-  $("pillNextBtn").onclick = () => stepActivePage(1);
 
   if ($("pillFontDecBtn")) {
     $("pillFontDecBtn").onclick = () => {
@@ -2123,7 +2575,7 @@ function bindEvents() {
   $("runSplit").onclick = () => executeJob();
   $("runJoin").onclick = () => executeJob();
   $("pillRunBtn").onclick = () => executeJob();
-  $("pillOptionsBtn").onclick = () => setInspectorOpen(true);
+  $("pillOptionsBtn").onclick = () => setInspectorOpen(!S.inspectorOpen);
 
   $("returnToEditor").onclick = () => {
     S.showingResults = false;
@@ -2155,7 +2607,6 @@ function bindEvents() {
       (e.metaKey || e.ctrlKey) &&
       !S.showingHome &&
       !S.showingResults &&
-      !library.isOpen &&
       S.mode === "read" &&
       S.doc
     ) {
@@ -2199,8 +2650,8 @@ function bindEvents() {
         decideLargeFile(false);
         return;
       }
-      if (library.isOpen) {
-        library.closeModal();
+      if ($("homePdfToolsPopover") && !$("homePdfToolsPopover").hidden) {
+        setHomePdfToolsOpen(false);
         return;
       }
       if ($("homeAppearancePopover") && !$("homeAppearancePopover").hidden) {
@@ -2225,6 +2676,10 @@ function bindEvents() {
       }
       if (!$("annotPopover").hidden) {
         annotations.closeNotePopover();
+        return;
+      }
+      if ($("annotActionsMenu") && !$("annotActionsMenu").hidden) {
+        annotations.setAnnotActionsMenuOpen(false);
         return;
       }
       if (!$("selectionPopover").hidden) {
@@ -2353,13 +2808,13 @@ function bindEvents() {
     if (silentHistorySync) {
       silentHistorySync = false;
       clearTimeout(silentHistoryTimer);
-      if (!S.showingHome || library.isOpen) {
+      if (!S.showingHome) {
         enterAppHistoryEntry();
       }
       return;
     }
 
-    if (library.isOpen || !S.showingHome) {
+    if (!S.showingHome) {
       library.closeRemoveModal();
       if ($("largeWarning") && !$("largeWarning").hidden) {
         decideLargeFile(false);
@@ -2374,9 +2829,6 @@ function bindEvents() {
       setPillPopover(null);
       setSidebarOpen(false);
       setInspectorOpen(false);
-      if (library.isOpen) {
-        library.closeModal({ fromHistory: true });
-      }
       showHome({ fromHistory: true });
       showBackExitHint();
       return;
@@ -2396,6 +2848,7 @@ function bindEvents() {
   });
 
   window.addEventListener("resize", () => {
+    applyPanelWidths();
     if (isDesktopWide() && !S.focusMode) {
       $("sidebarBackdrop").hidden = true;
       $("inspectorBackdrop").hidden = true;
@@ -2405,7 +2858,6 @@ function bindEvents() {
     }
     if (S.showingHome) {
       syncHomeCards();
-      if (!library.isOpen) library.syncHomeRecentOnResize();
     }
     syncBottomPill();
   });
@@ -2516,12 +2968,12 @@ function bootstrap() {
   palette.init();
   Promise.resolve(library.init()).finally(dismissAppSplash);
   bindEvents();
+  initPanelResizers();
   registerPwaFeatures();
 
   setSidebarOpen(false);
   setInspectorOpen(false);
   setSidebarTab("outline");
-  setReadInspectorTab("settings");
   syncReadLayoutButtons();
   syncDocumentKindUI();
   setPaper(S.paper);
