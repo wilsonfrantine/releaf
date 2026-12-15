@@ -52,8 +52,10 @@
           "name": "files",
           "accept": [
             "application/pdf",
+            "application/x-pdf",
             ".pdf",
             "application/epub+zip",
+            "application/epub",
             ".epub",
             "text/markdown",
             "text/x-markdown",

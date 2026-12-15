@@ -108,7 +108,9 @@ let swReloadTriggered = false;
 let isScrubberDragging = false;
 let centerTapTimer = null;
 let consumingShare = false;
+let libraryReadyPromise = Promise.resolve();
 const SHARE_CACHE = "releaf-share-v1";
+const APP_BASE_URL = new URL("../", import.meta.url);
 
 function cancelCenterTapToggle() {
   clearTimeout(centerTapTimer);
@@ -1902,6 +1904,27 @@ function normalizeSharedFileName(rawName, mimeType) {
   return base;
 }
 
+async function sniffSharedFileType(blob, rawName, rawMime) {
+  let mime = String(rawMime || blob?.type || "").split(";")[0].trim().toLowerCase();
+  const base = String(rawName || "documento").trim() || "documento";
+  if (/\.(pdf|epub|md|markdown|txt)$/i.test(base)) {
+    return { name: base, type: mime };
+  }
+  if (!mime || mime === "application/octet-stream") {
+    try {
+      const head = new Uint8Array(await blob.slice(0, 8).arrayBuffer());
+      if (head.length >= 4 && head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46) {
+        mime = "application/pdf";
+      } else if (head.length >= 4 && head[0] === 0x50 && head[1] === 0x4b && head[2] === 0x03 && head[3] === 0x04) {
+        mime = "application/epub+zip";
+      }
+    } catch {
+      // Ignore header read error.
+    }
+  }
+  return { name: normalizeSharedFileName(base, mime), type: mime };
+}
+
 async function consumeSharedFiles() {
   if (location.search.includes("share-target")) {
     try {
@@ -1915,8 +1938,9 @@ async function consumeSharedFiles() {
   if (consumingShare || !("caches" in window)) return;
   consumingShare = true;
   try {
+    await libraryReadyPromise;
     const cache = await caches.open(SHARE_CACHE);
-    const manifestKey = new URL("releaf-shared/manifest.json", location.href).href;
+    const manifestKey = new URL("releaf-shared/manifest.json", APP_BASE_URL).href;
     const manifestRes = await cache.match(manifestKey);
     if (!manifestRes) return;
 
@@ -1927,8 +1951,7 @@ async function consumeSharedFiles() {
         const fileRes = meta?.key ? await cache.match(meta.key) : null;
         if (!fileRes) continue;
         const blob = await fileRes.blob();
-        const type = meta.type || blob.type || "";
-        const name = normalizeSharedFileName(meta.name, type);
+        const { name, type } = await sniffSharedFileType(blob, meta.name, meta.type);
         files.push(
           new File([blob], name, {
             type,
@@ -2483,6 +2506,61 @@ function bindEvents() {
   });
   window.addEventListener("dragend", resetHomeDrag);
   window.addEventListener("blur", resetHomeDrag);
+
+  const wsView = $("viewWorkspace");
+  let wsDragDepth = 0;
+  const resetWsDrag = () => {
+    wsDragDepth = 0;
+    wsView?.classList.remove("is-drag-active");
+  };
+  wsView?.addEventListener("dragenter", (e) => {
+    if (!hasDraggedFiles(e) || e.target.closest("#joinDrop")) return;
+    e.preventDefault();
+    wsDragDepth++;
+    wsView.classList.add("is-drag-active");
+  });
+  wsView?.addEventListener("dragover", (e) => {
+    if (!hasDraggedFiles(e) || e.target.closest("#joinDrop")) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+  });
+  wsView?.addEventListener("dragleave", (e) => {
+    if (e.target.closest("#joinDrop")) return;
+    wsDragDepth = Math.max(0, wsDragDepth - 1);
+    if (!e.relatedTarget || wsDragDepth <= 0) {
+      resetWsDrag();
+    }
+  });
+  wsView?.addEventListener("drop", (e) => {
+    if (!hasDraggedFiles(e) || e.target.closest("#joinDrop")) return;
+    e.preventDefault();
+    resetWsDrag();
+    const dropped = [...e.dataTransfer.files];
+    const allPdfs = dropped.length > 1 && dropped.every((f) => isPdfFile(f));
+    handleFiles(dropped, S.mode === "join" || allPdfs ? "join" : "read");
+  });
+  window.addEventListener("dragend", resetWsDrag);
+  window.addEventListener("blur", resetWsDrag);
+
+  window.addEventListener("paste", (e) => {
+    const active = document.activeElement;
+    if (
+      active &&
+      (active.tagName === "INPUT" ||
+        active.tagName === "TEXTAREA" ||
+        active.tagName === "SELECT" ||
+        active.isContentEditable)
+    ) {
+      return;
+    }
+    const pasted = [...(e.clipboardData?.files || [])];
+    if (!pasted.length) return;
+    const supported = pasted.filter((f) => isPdfFile(f) || EbookDocumentAdapter.canHandle(f));
+    if (!supported.length) return;
+    e.preventDefault();
+    const allPdfs = supported.length > 1 && supported.every((f) => isPdfFile(f));
+    handleFiles(supported, allPdfs ? "join" : "read");
+  });
 
   const joinDrop = $("joinDrop");
   ["dragenter", "dragover"].forEach((evt) => {
@@ -3061,13 +3139,20 @@ function registerPwaFeatures() {
 
   if (window.launchQueue?.setConsumer) {
     window.launchQueue.setConsumer(async (launchParams) => {
+      await libraryReadyPromise;
       const handles = launchParams?.files || [];
       if (handles.length) {
         const files = [];
         for (const h of handles) {
           try {
             if (typeof h.getFile === "function") {
-              files.push(await h.getFile());
+              const rawFile = await h.getFile();
+              const { name, type } = await sniffSharedFileType(rawFile, rawFile.name, rawFile.type);
+              files.push(
+                name !== rawFile.name || type !== rawFile.type
+                  ? new File([rawFile], name, { type, lastModified: rawFile.lastModified || Date.now() })
+                  : rawFile,
+              );
             }
           } catch {
             // Ignore inaccessible file handles
@@ -3111,7 +3196,7 @@ function bootstrap() {
   organizer.init();
   joiner.init();
   palette.init();
-  Promise.resolve(library.init()).finally(() => {
+  libraryReadyPromise = Promise.resolve(library.init()).finally(() => {
     dismissAppSplash();
     consumeSharedFiles();
   });

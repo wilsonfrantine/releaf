@@ -7,7 +7,7 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.6.0";
+const SHELL_CACHE = "releaf-shell-v0.6.1";
 const VENDOR_CACHE = "releaf-vendor-v1";
 const FONT_CACHE = "releaf-fonts-v1";
 const SHARE_CACHE = "releaf-share-v1";
@@ -100,60 +100,89 @@ async function cacheFirst(request, cacheName) {
   return fresh || Response.error();
 }
 
+function getScopeUrl() {
+  return new URL(self.registration?.scope || ".", self.location.href);
+}
+
+async function storeSharePayload({ files = [], title = "", text = "", url = "" }) {
+  const scopeUrl = getScopeUrl();
+  const cache = await caches.open(SHARE_CACHE);
+  const existingKeys = await cache.keys();
+  await Promise.all(existingKeys.map((k) => cache.delete(k)));
+
+  const fileEntries = [];
+  for (let i = 0; i < files.length; i++) {
+    const file = files[i];
+    const buf = await file.arrayBuffer();
+    if (!buf || buf.byteLength === 0) continue;
+    const key = new URL(`releaf-shared/file-${i}`, scopeUrl).href;
+    await cache.put(
+      key,
+      new Response(buf, {
+        headers: {
+          "Content-Type": file.type || "application/octet-stream",
+        },
+      }),
+    );
+    fileEntries.push({
+      key,
+      name: file.name || `shared-${i}`,
+      type: file.type || "",
+      lastModified: file.lastModified || Date.now(),
+    });
+  }
+
+  const manifestKey = new URL("releaf-shared/manifest.json", scopeUrl).href;
+  await cache.put(
+    manifestKey,
+    new Response(
+      JSON.stringify({
+        sharedAt: Date.now(),
+        files: fileEntries,
+        title,
+        text,
+        url,
+      }),
+      { headers: { "Content-Type": "application/json; charset=utf-8" } },
+    ),
+  );
+
+  const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  for (const client of clientsList) {
+    client.postMessage({ type: "RELEAF_SHARE_READY" });
+  }
+}
+
 async function handleShareTargetPost(request) {
-  const redirectUrl = new URL("?share-target=1", self.location.href).href;
+  const scopeUrl = getScopeUrl();
+  const redirectUrl = new URL("?share-target=1", scopeUrl).href;
   try {
     const formData = await request.formData();
-    const rawFiles = formData.getAll("files").filter((item) => item && typeof item.arrayBuffer === "function" && item.size >= 0);
+    const rawFiles = formData
+      .getAll("files")
+      .filter((item) => item && typeof item.arrayBuffer === "function");
     const title = String(formData.get("title") || "").trim();
     const text = String(formData.get("text") || "").trim();
     const url = String(formData.get("url") || "").trim();
-
-    const cache = await caches.open(SHARE_CACHE);
-    const existingKeys = await cache.keys();
-    await Promise.all(existingKeys.map((k) => cache.delete(k)));
-
-    const fileEntries = [];
-    for (let i = 0; i < rawFiles.length; i++) {
-      const file = rawFiles[i];
-      const key = new URL(`releaf-shared/file-${i}`, self.location.href).href;
-      await cache.put(
-        key,
-        new Response(file, {
-          headers: {
-            "Content-Type": file.type || "application/octet-stream",
-          },
-        }),
-      );
-      fileEntries.push({
-        key,
-        name: file.name || `shared-${i}`,
-        type: file.type || "",
-        lastModified: file.lastModified || Date.now(),
-      });
-    }
-
-    const manifestKey = new URL("releaf-shared/manifest.json", self.location.href).href;
-    await cache.put(
-      manifestKey,
-      new Response(
-        JSON.stringify({
-          sharedAt: Date.now(),
-          files: fileEntries,
-          title,
-          text,
-          url,
-        }),
-        { headers: { "Content-Type": "application/json" } },
-      ),
-    );
-
-    const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
-    for (const client of clientsList) {
-      client.postMessage({ type: "RELEAF_SHARE_READY" });
-    }
+    await storeSharePayload({ files: rawFiles, title, text, url });
   } catch {
     // Redirect cleanly to the app shell even if formData parsing fails.
+  }
+  return Response.redirect(redirectUrl, 303);
+}
+
+async function handleShareTargetGet(url) {
+  const scopeUrl = getScopeUrl();
+  const redirectUrl = new URL("?share-target=1", scopeUrl).href;
+  try {
+    const title = String(url.searchParams.get("title") || "").trim();
+    const text = String(url.searchParams.get("text") || "").trim();
+    const sharedUrl = String(url.searchParams.get("url") || "").trim();
+    if (title || text || sharedUrl) {
+      await storeSharePayload({ files: [], title, text, url: sharedUrl });
+    }
+  } catch {
+    // Ignore query share parsing failures.
   }
   return Response.redirect(redirectUrl, 303);
 }
@@ -181,13 +210,18 @@ async function networkFirst(request, cacheName, isNavigation) {
 self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
-  if (
-    request.method === "POST" &&
-    url.origin === self.location.origin &&
-    url.pathname === new URL("share-target", self.location.href).pathname
-  ) {
-    event.respondWith(handleShareTargetPost(request));
-    return;
+  const scopeUrl = getScopeUrl();
+  const shareTargetPath = new URL("share-target", scopeUrl).pathname;
+
+  if (url.origin === self.location.origin && url.pathname === shareTargetPath) {
+    if (request.method === "POST") {
+      event.respondWith(handleShareTargetPost(request));
+      return;
+    }
+    if (request.method === "GET") {
+      event.respondWith(handleShareTargetGet(url));
+      return;
+    }
   }
   if (request.method !== "GET") return;
   if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
@@ -197,7 +231,7 @@ self.addEventListener("fetch", (event) => {
 
   if (url.origin !== self.location.origin) return;
 
-  const basePath = new URL("./", self.location.href).pathname;
+  const basePath = scopeUrl.pathname;
   if (!url.pathname.startsWith(basePath)) return;
   const relPath = url.pathname.slice(basePath.length);
 

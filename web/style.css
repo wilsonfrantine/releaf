@@ -1190,6 +1190,22 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   user-select: none;
   cursor: col-resize;
 }
+.workspace.is-drag-active::after {
+  content: "Solte o arquivo (PDF, EPUB, MD ou TXT) para abrir";
+  position: fixed;
+  inset: 14px;
+  z-index: 95;
+  display: grid;
+  place-items: center;
+  border-radius: 20px;
+  border: 2px dashed var(--accent);
+  background: color-mix(in srgb, var(--bg-app) 84%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
 .workspace.is-resizing-panel .ws-body {
   transition: none !important;
 }
