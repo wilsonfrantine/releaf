@@ -3,12 +3,16 @@
   "short_name": "Releaf",
   "description": "Leitor e editor local de PDF, EPUB, Markdown e TXT sem envio de arquivos a servidores.",
   "lang": "pt-BR",
+  "categories": ["books", "productivity", "utilities"],
   "id": "./",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#101216",
   "theme_color": "#15171c",
+  "launch_handler": {
+    "client_mode": ["focus-existing", "auto"]
+  },
   "icons": [
     {
       "src": "./icons/icon.svg",
@@ -35,13 +39,111 @@
       "purpose": "maskable"
     }
   ],
+  "share_target": {
+    "action": "./share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [
+        {
+          "name": "files",
+          "accept": [
+            "application/pdf",
+            ".pdf",
+            "application/epub+zip",
+            ".epub",
+            "text/markdown",
+            "text/x-markdown",
+            ".md",
+            ".markdown",
+            "text/plain",
+            ".txt"
+          ]
+        }
+      ]
+    }
+  },
   "file_handlers": [
     {
+      "name": "Documento PDF",
       "action": "./",
+      "launch_type": "single-client",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/icon-512.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ],
       "accept": {
-        "application/pdf": [".pdf"],
-        "application/epub+zip": [".epub"],
-        "text/markdown": [".md", ".markdown"],
+        "application/pdf": [".pdf"]
+      }
+    },
+    {
+      "name": "Livro EPUB",
+      "action": "./",
+      "launch_type": "single-client",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/icon-512.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ],
+      "accept": {
+        "application/epub+zip": [".epub"]
+      }
+    },
+    {
+      "name": "Documento Markdown",
+      "action": "./",
+      "launch_type": "single-client",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/icon-512.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ],
+      "accept": {
+        "text/markdown": [".md", ".markdown"]
+      }
+    },
+    {
+      "name": "Texto simples",
+      "action": "./",
+      "launch_type": "single-client",
+      "icons": [
+        {
+          "src": "./icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/icon-512.png",
+          "sizes": "512x512",
+          "type": "image/png"
+        }
+      ],
+      "accept": {
         "text/plain": [".txt"]
       }
     }

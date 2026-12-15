@@ -11,6 +11,14 @@ const FORMAT_META = {
   txt: { kind: "txt", formatLabel: "TXT" },
 };
 
+const MIME_TO_EXT = {
+  "application/epub+zip": "epub",
+  "application/epub": "epub",
+  "text/markdown": "md",
+  "text/x-markdown": "md",
+  "text/plain": "txt",
+};
+
 const STRIP_TAGS = new Set([
   "script",
   "style",
@@ -294,13 +302,22 @@ function parseMarkdownToHtml(mdText, usedIds) {
 }
 
 export class EbookDocumentAdapter {
+  static resolveExt(file) {
+    const rawName = String(file?.name || "");
+    if (rawName.includes(".")) {
+      const ext = rawName.split(".").pop()?.toLowerCase() || "";
+      if (FORMAT_META[ext]) return ext;
+    }
+    const mime = String(file?.type || "").split(";")[0].trim().toLowerCase();
+    return MIME_TO_EXT[mime] || "";
+  }
+
   static canHandle(file) {
-    const ext = String(file?.name || "").split(".").pop()?.toLowerCase() || "";
-    return Boolean(FORMAT_META[ext]);
+    return Boolean(EbookDocumentAdapter.resolveExt(file));
   }
 
   async open(file) {
-    const ext = String(file?.name || "").split(".").pop()?.toLowerCase() || "";
+    const ext = EbookDocumentAdapter.resolveExt(file);
     const meta = FORMAT_META[ext];
     if (!meta) {
       throw new Error(`Formato não suportado: .${ext || "?"}`);

@@ -830,10 +830,20 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  left: auto;
-  bottom: auto;
-  transform: none;
   z-index: 60;
+  width: min(230px, calc(100vw - 24px));
+  padding: 5px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
+  backdrop-filter: blur(22px) saturate(1.25);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.home-more-menu[hidden] {
+  display: none !important;
 }
 .home-appearance-wrap {
   position: relative;
@@ -993,6 +1003,8 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 .home-settings-panel {
+  position: relative;
+  z-index: 10;
   padding: 10px clamp(16px, 3.5vw, 32px);
   border-bottom: 1px solid var(--border);
   background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
@@ -1136,6 +1148,22 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   gap: 10px;
   font-size: 12px;
   color: var(--ink-muted);
+}
+.home-foot-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.app-version {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  opacity: 0.65;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  flex: none;
 }
 .privacy-pill {
   display: inline-flex;
@@ -1788,9 +1816,16 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .sidebar-privacy {
   display: flex;
   align-items: center;
-  gap: 7px;
+  justify-content: space-between;
+  gap: 8px;
   font-size: 11px;
   color: var(--ink-muted);
+}
+.sidebar-privacy-copy {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
 }
 
 /* ── Main Stage ────────────────────────────────────────────────────────── */

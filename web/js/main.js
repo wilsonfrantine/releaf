@@ -12,6 +12,7 @@ import { ReaderController } from "./reader.js";
 import { ReflowReaderController } from "./reflow-reader.js";
 import { SearchController } from "./search.js";
 import {
+  APP_VERSION,
   S,
   applyPaper,
   applyTheme,
@@ -105,6 +106,8 @@ let pendingSwReload = false;
 let swReloadTriggered = false;
 let isScrubberDragging = false;
 let centerTapTimer = null;
+let consumingShare = false;
+const SHARE_CACHE = "releaf-share-v1";
 
 function cancelCenterTapToggle() {
   clearTimeout(centerTapTimer);
@@ -1863,6 +1866,80 @@ async function queueJoinPdf(file) {
   }
 }
 
+function isPdfFile(file) {
+  const name = String(file?.name || "").toLowerCase();
+  if (name.endsWith(".pdf")) return true;
+  const mime = String(file?.type || "").split(";")[0].trim().toLowerCase();
+  return mime === "application/pdf" || mime === "application/x-pdf";
+}
+
+function normalizeSharedFileName(rawName, mimeType) {
+  const base = String(rawName || "documento").trim() || "documento";
+  if (/\.(pdf|epub|md|markdown|txt)$/i.test(base)) return base;
+  const mime = String(mimeType || "").split(";")[0].trim().toLowerCase();
+  if (mime === "application/pdf" || mime === "application/x-pdf") return `${base}.pdf`;
+  if (mime === "application/epub+zip" || mime === "application/epub") return `${base}.epub`;
+  if (mime === "text/markdown" || mime === "text/x-markdown") return `${base}.md`;
+  if (mime === "text/plain") return `${base}.txt`;
+  return base;
+}
+
+async function consumeSharedFiles() {
+  if (location.search.includes("share-target")) {
+    try {
+      const url = new URL(location.href);
+      url.searchParams.delete("share-target");
+      history.replaceState(history.state || { releafView: "home" }, "", url.pathname + url.search + url.hash);
+    } catch {
+      // Ignore history API restrictions.
+    }
+  }
+  if (consumingShare || !("caches" in window)) return;
+  consumingShare = true;
+  try {
+    const cache = await caches.open(SHARE_CACHE);
+    const manifestKey = new URL("releaf-shared/manifest.json", location.href).href;
+    const manifestRes = await cache.match(manifestKey);
+    if (!manifestRes) return;
+
+    const payload = await manifestRes.json().catch(() => null);
+    const files = [];
+    if (payload?.files?.length) {
+      for (const meta of payload.files) {
+        const fileRes = meta?.key ? await cache.match(meta.key) : null;
+        if (!fileRes) continue;
+        const blob = await fileRes.blob();
+        const type = meta.type || blob.type || "";
+        const name = normalizeSharedFileName(meta.name, type);
+        files.push(
+          new File([blob], name, {
+            type,
+            lastModified: meta.lastModified || Date.now(),
+          }),
+        );
+      }
+    }
+
+    const keys = await cache.keys();
+    await Promise.all(keys.map((k) => cache.delete(k)));
+
+    if (!files.length && (payload?.text || payload?.url || payload?.title)) {
+      const content = [payload.title, payload.text, payload.url].filter(Boolean).join("\n\n");
+      const rawTitle = (payload.title || "nota-compartilhada").slice(0, 48).replace(/[\\/:*?"<>|]+/g, "-");
+      files.push(new File([content], `${rawTitle || "nota-compartilhada"}.txt`, { type: "text/plain" }));
+    }
+
+    if (files.length) {
+      const allPdfs = files.length > 1 && files.every((f) => isPdfFile(f));
+      await handleFiles(files, allPdfs ? "join" : "read");
+    }
+  } catch {
+    // Ignore cache read errors on restricted contexts.
+  } finally {
+    consumingShare = false;
+  }
+}
+
 async function handleFiles(files, source = "default") {
   if (!files.length) return;
   const effectiveTask =
@@ -1875,7 +1952,7 @@ async function handleFiles(files, source = "default") {
           : S.mode;
   const isJoin = effectiveTask === "join";
   if (isJoin) {
-    const pdfs = files.filter((f) => f.name.toLowerCase().endsWith(".pdf"));
+    const pdfs = files.filter((f) => isPdfFile(f));
     if (!pdfs.length) {
       toast("O modo Juntar aceita apenas arquivos PDF.");
       return;
@@ -1885,9 +1962,7 @@ async function handleFiles(files, source = "default") {
     }
     return;
   }
-  const supported = files.filter(
-    (f) => f.name.toLowerCase().endsWith(".pdf") || EbookDocumentAdapter.canHandle(f),
-  );
+  const supported = files.filter((f) => isPdfFile(f) || EbookDocumentAdapter.canHandle(f));
   if (!supported.length) {
     toast("Selecione um arquivo PDF, EPUB, Markdown (.md) ou TXT válido.");
     return;
@@ -2917,8 +2992,14 @@ function registerPwaFeatures() {
       location.hostname === "127.0.0.1";
     if (isSecure) {
       const hadController = Boolean(navigator.serviceWorker.controller);
+      navigator.serviceWorker.addEventListener("message", (event) => {
+        if (event.data?.type === "RELEAF_SHARE_READY") {
+          consumeSharedFiles();
+        }
+      });
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (!hadController) return;
+        if (consumingShare || location.search.includes("share-target")) return;
         if (!S.doc && !S.join.length && !S.isRunning) {
           triggerSwAutoReload();
         } else {
@@ -2960,23 +3041,34 @@ function registerPwaFeatures() {
   if (window.launchQueue?.setConsumer) {
     window.launchQueue.setConsumer(async (launchParams) => {
       const handles = launchParams?.files || [];
-      if (!handles.length) return;
-      const files = [];
-      for (const h of handles) {
-        try {
-          if (typeof h.getFile === "function") {
-            files.push(await h.getFile());
+      if (handles.length) {
+        const files = [];
+        for (const h of handles) {
+          try {
+            if (typeof h.getFile === "function") {
+              files.push(await h.getFile());
+            }
+          } catch {
+            // Ignore inaccessible file handles
           }
-        } catch {
-          // Ignore inaccessible file handles
         }
+        if (files.length) {
+          const allPdfs = files.length > 1 && files.every((f) => isPdfFile(f));
+          handleFiles(files, allPdfs ? "join" : "read");
+        }
+        return;
       }
-      if (files.length) handleFiles(files, "default");
+      if (launchParams?.targetURL?.includes("share-target")) {
+        consumeSharedFiles();
+      }
     });
   }
 }
 
 function bootstrap() {
+  document.querySelectorAll("[data-app-version]").forEach((node) => {
+    node.textContent = `v${APP_VERSION}`;
+  });
   const splash = $("appSplash");
   let splashDismissed = false;
   const dismissAppSplash = () => {
@@ -2998,7 +3090,10 @@ function bootstrap() {
   organizer.init();
   joiner.init();
   palette.init();
-  Promise.resolve(library.init()).finally(dismissAppSplash);
+  Promise.resolve(library.init()).finally(() => {
+    dismissAppSplash();
+    consumeSharedFiles();
+  });
   bindEvents();
   initPanelResizers();
   registerPwaFeatures();

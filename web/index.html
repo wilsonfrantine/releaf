@@ -141,7 +141,7 @@ try {
         <button type="button" class="icon-btn" id="homeMoreBtn" aria-label="Mais opções" aria-expanded="false" aria-haspopup="menu" title="Mais opções">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.75" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.75" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.75" fill="currentColor" stroke="none"/></svg>
         </button>
-        <div class="pill-popover pill-popover-menu home-more-menu" id="homeMorePopover" role="menu" hidden>
+        <div class="home-more-menu" id="homeMorePopover" role="menu" hidden>
           <p class="pill-menu-heading">UTILITÁRIOS PDF</p>
           <button type="button" class="pill-menu-item" data-home-tool="extract" role="menuitem">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 14l2 2 4-4"/></svg>
@@ -242,7 +242,10 @@ try {
 
       <footer class="home-foot">
         <span class="privacy-pill"><span class="dot"></span> Processamento local · Sem conta · Grátis</span>
-        <span class="shortcut-hint hide-touch">Dica: pressione <kbd>⌘K</kbd> a qualquer momento</span>
+        <div class="home-foot-meta">
+          <span class="shortcut-hint hide-touch">Dica: pressione <kbd>⌘K</kbd> a qualquer momento</span>
+          <span class="app-version" data-app-version title="Versão do Releaf Reader">v0.5.0</span>
+        </div>
       </footer>
     </section>
   </main>
@@ -471,7 +474,10 @@ try {
           <div><dt>Tamanho</dt><dd id="statSize">—</dd></div>
           <div><dt>Índices</dt><dd id="statToc">—</dd></div>
         </dl>
-        <div class="sidebar-privacy"><span class="dot"></span> 100% local no navegador</div>
+        <div class="sidebar-privacy">
+          <span class="sidebar-privacy-copy"><span class="dot"></span> 100% local no navegador</span>
+          <span class="app-version" data-app-version title="Versão do Releaf Reader">v0.5.0</span>
+        </div>
       </footer>
       <div class="panel-resizer is-right" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="Ajustar largura do painel do livro" title="Arraste para redimensionar · Duplo clique para restaurar"></div>
     </aside>

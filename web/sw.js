@@ -7,10 +7,11 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.4.1";
+const SHELL_CACHE = "releaf-shell-v0.5.0";
 const VENDOR_CACHE = "releaf-vendor-v1";
 const FONT_CACHE = "releaf-fonts-v1";
-const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, FONT_CACHE]);
+const SHARE_CACHE = "releaf-share-v1";
+const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, FONT_CACHE, SHARE_CACHE]);
 
 const SHELL_ASSETS = [
   "./",
@@ -99,11 +100,70 @@ async function cacheFirst(request, cacheName) {
   return fresh || Response.error();
 }
 
+async function handleShareTargetPost(request) {
+  const redirectUrl = new URL("?share-target=1", self.location.href).href;
+  try {
+    const formData = await request.formData();
+    const rawFiles = formData.getAll("files").filter((item) => item && typeof item.arrayBuffer === "function" && item.size >= 0);
+    const title = String(formData.get("title") || "").trim();
+    const text = String(formData.get("text") || "").trim();
+    const url = String(formData.get("url") || "").trim();
+
+    const cache = await caches.open(SHARE_CACHE);
+    const existingKeys = await cache.keys();
+    await Promise.all(existingKeys.map((k) => cache.delete(k)));
+
+    const fileEntries = [];
+    for (let i = 0; i < rawFiles.length; i++) {
+      const file = rawFiles[i];
+      const key = new URL(`releaf-shared/file-${i}`, self.location.href).href;
+      await cache.put(
+        key,
+        new Response(file, {
+          headers: {
+            "Content-Type": file.type || "application/octet-stream",
+          },
+        }),
+      );
+      fileEntries.push({
+        key,
+        name: file.name || `shared-${i}`,
+        type: file.type || "",
+        lastModified: file.lastModified || Date.now(),
+      });
+    }
+
+    const manifestKey = new URL("releaf-shared/manifest.json", self.location.href).href;
+    await cache.put(
+      manifestKey,
+      new Response(
+        JSON.stringify({
+          sharedAt: Date.now(),
+          files: fileEntries,
+          title,
+          text,
+          url,
+        }),
+        { headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const clientsList = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of clientsList) {
+      client.postMessage({ type: "RELEAF_SHARE_READY" });
+    }
+  } catch {
+    // Redirect cleanly to the app shell even if formData parsing fails.
+  }
+  return Response.redirect(redirectUrl, 303);
+}
+
 async function networkFirst(request, cacheName, isNavigation) {
   const cache = await caches.open(cacheName);
   try {
     const response = await fetch(request);
-    if (response && response.status === 200) {
+    const hasSearch = Boolean(new URL(request.url).search);
+    if (response && response.status === 200 && !(isNavigation && hasSearch)) {
       cache.put(request, response.clone()).catch(() => {});
     }
     return response;
@@ -120,9 +180,16 @@ async function networkFirst(request, cacheName, isNavigation) {
 
 self.addEventListener("fetch", (event) => {
   const { request } = event;
-  if (request.method !== "GET") return;
-
   const url = new URL(request.url);
+  if (
+    request.method === "POST" &&
+    url.origin === self.location.origin &&
+    url.pathname === new URL("share-target", self.location.href).pathname
+  ) {
+    event.respondWith(handleShareTargetPost(request));
+    return;
+  }
+  if (request.method !== "GET") return;
   if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") {
     event.respondWith(cacheFirst(request, FONT_CACHE));
     return;
