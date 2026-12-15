@@ -501,16 +501,6 @@ export class EbookDocumentAdapter {
       };
     });
 
-    const finalOutline = outline.length
-      ? outline
-      : chapters.map((ch, idx) => ({
-          level: 1,
-          title: ch.title,
-          page: idx + 1,
-          chapterIndex: idx,
-          anchorId: "",
-        }));
-
     // Locate cover image (EPUB3 properties="cover-image", EPUB2 meta[name="cover"], or manifest id/path)
     let coverItem = [...manifest.values()].find((m) =>
       m.properties.split(/\s+/).includes("cover-image"),
@@ -531,6 +521,52 @@ export class EbookDocumentAdapter {
       );
     }
     const coverUrl = coverItem ? await getChapterBlobUrl(-1, coverItem.path, coverItem.mediaType) : null;
+
+    // Ensure the cover / opening pre-textual page (chapter 0) is always reachable from the outline
+    const guideCoverRef = allByTag(opfDoc, "reference").find(
+      (r) => (r.getAttribute("type") || "").toLowerCase() === "cover",
+    );
+    const guideCoverPath = guideCoverRef?.getAttribute("href")
+      ? resolveZipPath(opfPath, guideCoverRef.getAttribute("href")).path
+      : "";
+    const firstSpine = spineItems[0];
+    const firstLooksLikeCover =
+      Boolean(coverUrl) ||
+      Boolean(guideCoverPath && firstSpine && firstSpine.path.toLowerCase() === guideCoverPath.toLowerCase()) ||
+      /(?:^|\/)(?:cover|capa|titlepage)/i.test(`${firstSpine?.id || ""}/${firstSpine?.path || ""}`);
+
+    const finalOutline = outline.length
+      ? [...outline]
+      : chapters.map((ch, idx) => ({
+          level: 1,
+          title: ch.title,
+          page: idx + 1,
+          chapterIndex: idx,
+          anchorId: "",
+        }));
+
+    const hasOpeningInOutline = finalOutline.some(
+      (o) => (o.chapterIndex ?? o.page - 1) === 0 && !o.anchorId,
+    );
+    if (!hasOpeningInOutline && chapters.length > 0) {
+      const coverLabel = firstLooksLikeCover ? "Capa" : "Início / Capa";
+      if (!chapters[0]._hasOutlineTitle) {
+        chapters[0].title = coverLabel;
+      }
+      finalOutline.unshift({
+        level: 1,
+        title: coverLabel,
+        page: 1,
+        chapterIndex: 0,
+        anchorId: "",
+      });
+    } else if (chapters.length > 0 && !chapters[0]._hasOutlineTitle && firstLooksLikeCover) {
+      chapters[0].title = "Capa";
+      const firstEntry = finalOutline.find((o) => (o.chapterIndex ?? o.page - 1) === 0 && !o.anchorId);
+      if (firstEntry && /^Capítulo 1$/i.test(firstEntry.title)) {
+        firstEntry.title = "Capa";
+      }
+    }
 
     const recomputeWordTotals = (docRef) => {
       let running = 0;

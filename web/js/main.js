@@ -17,6 +17,7 @@ import {
   applyPaper,
   applyTheme,
   isDesktopWide,
+  isEbookPaged,
   isMobileViewport,
   saveAnnotPrefs,
   saveEbookPrefs,
@@ -425,7 +426,10 @@ function buildCommandList() {
     ...(isReflow
       ? [
           { group: "Leitor", label: "Ebook: Rolagem contínua", requiresDoc: true, run: () => updateEbookPref("layout", "scroll") },
-          { group: "Leitor", label: "Ebook: Paginado (colunas)", requiresDoc: true, run: () => updateEbookPref("layout", "paged") },
+          { group: "Leitor", label: "Ebook: Página única", requiresDoc: true, run: () => updateEbookPref("layout", "paged") },
+          { group: "Leitor", label: "Ebook: Duas páginas (lado a lado)", requiresDoc: true, run: () => updateEbookPref("layout", "spread") },
+          { group: "Leitor", label: "Ebook: Girar página 90°", requiresDoc: true, run: () => setEbookRotation((S.ebookRotation + 90) % 360) },
+          { group: "Leitor", label: "Ebook: Restaurar rotação (0°)", requiresDoc: true, run: () => setEbookRotation(0) },
           { group: "Leitor", label: "Ebook: Aumentar tamanho da fonte", requiresDoc: true, run: () => updateEbookPref("fontSize", clamp(S.ebookPrefs.fontSize + 2, 14, 28)) },
           { group: "Leitor", label: "Ebook: Diminuir tamanho da fonte", requiresDoc: true, run: () => updateEbookPref("fontSize", clamp(S.ebookPrefs.fontSize - 2, 14, 28)) },
           { group: "Leitor", label: "Fonte: Literata (Serif)", requiresDoc: true, run: () => updateEbookPref("font", "serif") },
@@ -1360,6 +1364,14 @@ function updateEbookPref(key, val) {
   syncBottomPill();
 }
 
+function setEbookRotation(deg) {
+  const norm = (((Math.round(Number(deg) || 0) % 360) + 360) % 360);
+  const valid = [0, 90, 180, 270].includes(norm) ? norm : 0;
+  S.ebookRotation = valid;
+  syncEbookPrefsUI();
+  reflowReader.applyPreferences();
+}
+
 function syncEbookPrefsUI() {
   const p = S.ebookPrefs;
   document.querySelectorAll("[data-ebook-layout]").forEach((btn) => {
@@ -1384,7 +1396,12 @@ function syncEbookPrefsUI() {
   });
   if ($("pillFontSizeLabel")) $("pillFontSizeLabel").textContent = `${p.fontSize}px`;
   if ($("rfLineHeightLabel")) $("rfLineHeightLabel").textContent = `${p.lineHeight.toFixed(1)}`;
-  if ($("rfVirtualBreaksGroup")) $("rfVirtualBreaksGroup").hidden = p.layout === "paged";
+  const rotBtn = $("rfRotateResetBtn");
+  if (rotBtn) {
+    rotBtn.textContent = `${S.ebookRotation || 0}°`;
+    rotBtn.classList.toggle("is-active", Boolean(S.ebookRotation));
+  }
+  if ($("rfVirtualBreaksGroup")) $("rfVirtualBreaksGroup").hidden = isEbookPaged(p);
   if ($("rfVirtualBreaksCheck")) $("rfVirtualBreaksCheck").checked = Boolean(p.virtualBreaks);
   if ($("rfVirtualBreakHeight")) {
     $("rfVirtualBreakHeight").value = String(p.virtualBreakHeight);
@@ -1744,6 +1761,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
 
       S.doc = adapter;
       S.chapterIndex = 0;
+      S.ebookRotation = 0;
       S.readPage = 1;
       S.annotTool = "select";
       S.cuts.clear();
@@ -2110,7 +2128,7 @@ function bindReadTopbarAutoHide() {
     track.el.addEventListener(
       "scroll",
       () => {
-        if (track.isEbook && S.ebookPrefs.layout === "paged") return;
+        if (track.isEbook && isEbookPaged()) return;
         if (!track.isEbook && (reader.pinchState || reader.isZooming)) {
           state.lastTop = track.el.scrollTop;
           return;
@@ -2208,7 +2226,7 @@ function bindReadingScrubber() {
         const targetCh = getReflowChapterAtPct(pct);
         if (targetCh !== S.chapterIndex) {
           await reflowReader.goToChapter(targetCh, "", { restoreScroll: false });
-        } else if (S.ebookPrefs.layout !== "paged" && $("reflowViewport")) {
+        } else if (!isEbookPaged() && $("reflowViewport")) {
           const vp = $("reflowViewport");
           const totalWords = Math.max(0, S.doc.totalWords || 0);
           const ch = S.doc.chapters[targetCh] || { wordStart: 0, wordCount: 0 };
@@ -2309,7 +2327,7 @@ function bindCenterTapToggle() {
         if (rect.width <= 0) return;
         const relX = (e.clientX - rect.left) / rect.width;
         const isContinuous = S.doc.isReflow
-          ? S.ebookPrefs.layout !== "paged"
+          ? !isEbookPaged()
           : reader.effectiveLayout() === "continuous";
         if (!isContinuous && (relX < 0.22 || relX > 0.78)) return;
         cancelCenterTapToggle();
@@ -2641,6 +2659,9 @@ function bindEvents() {
   document.querySelectorAll("[data-ebook-align]").forEach((btn) => {
     btn.onclick = () => updateEbookPref("align", btn.dataset.ebookAlign);
   });
+  $("rfRotateLeftBtn")?.addEventListener("click", () => setEbookRotation((S.ebookRotation + 270) % 360));
+  $("rfRotateRightBtn")?.addEventListener("click", () => setEbookRotation((S.ebookRotation + 90) % 360));
+  $("rfRotateResetBtn")?.addEventListener("click", () => setEbookRotation(0));
 
   $("readPageInput").onchange = (e) => {
     const val = parseInt(e.target.value, 10);
@@ -2902,7 +2923,7 @@ function bindEvents() {
         stepActivePage(1);
       } else if (
         (e.key === "PageUp" || e.key === "PageDown") &&
-        ((isReflow && S.ebookPrefs.layout === "paged") || (!isReflow && reader.effectiveLayout() !== "continuous"))
+        ((isReflow && isEbookPaged()) || (!isReflow && reader.effectiveLayout() !== "continuous"))
       ) {
         e.preventDefault();
         stepActivePage(e.key === "PageDown" ? 1 : -1);

@@ -1,5 +1,7 @@
-import { S, resolveAnnotStyle } from "./state.js";
+import { S, isEbookPaged, resolveAnnotStyle } from "./state.js";
 import { $, clamp, debounce, el } from "./utils.js";
+
+const EBOOK_SPREAD_MIN_WIDTH = 720;
 
 const FONT_STACKS = {
   serif: "'Literata', Georgia, Cambria, 'Times New Roman', serif",
@@ -116,7 +118,7 @@ export class ReflowReaderController {
       "load",
       (e) => {
         if (e.target?.tagName === "IMG" && S.doc?.isReflow) {
-          if (S.ebookPrefs.layout === "paged") {
+          if (this.isPaged()) {
             this.measurePagedColumns({ keepIndex: !this._pendingScrollRatio || this._userScrolled });
             if (this._pendingScrollRatio && !this._userScrolled) {
               const targetCol = Math.round(this._pendingScrollRatio * Math.max(0, this.pagedTotal - 1));
@@ -139,7 +141,7 @@ export class ReflowReaderController {
       (e) => {
         this._userScrolled = true;
         this._pendingScrollRatio = null;
-        if (!S.doc?.isReflow || S.ebookPrefs.layout !== "paged" || e.ctrlKey || e.metaKey) return;
+        if (!S.doc?.isReflow || !this.isPaged() || e.ctrlKey || e.metaKey) return;
         const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
         if (Math.abs(delta) < 16) return;
         e.preventDefault();
@@ -243,7 +245,7 @@ export class ReflowReaderController {
       (e) => {
         this._userScrolled = true;
         this._pendingScrollRatio = null;
-        if (!S.doc?.isReflow || S.ebookPrefs.layout !== "paged" || e.touches.length !== 1) {
+        if (!S.doc?.isReflow || !this.isPaged() || e.touches.length !== 1) {
           this._touchStart = null;
           return;
         }
@@ -258,12 +260,15 @@ export class ReflowReaderController {
       (e) => {
         const st = this._touchStart;
         this._touchStart = null;
-        if (!st || !S.doc?.isReflow || S.ebookPrefs.layout !== "paged") return;
+        if (!st || !S.doc?.isReflow || !this.isPaged()) return;
         if (window.getSelection()?.toString().trim()) return;
         const t = e.changedTouches?.[0];
         if (!t) return;
-        const dx = t.clientX - st.x;
-        const dy = t.clientY - st.y;
+        const rawDx = t.clientX - st.x;
+        const rawDy = t.clientY - st.y;
+        const rot = S.ebookRotation || 0;
+        const dx = rot === 90 ? rawDy : rot === 180 ? -rawDx : rot === 270 ? -rawDy : rawDx;
+        const dy = rot === 90 ? -rawDx : rot === 180 ? -rawDy : rot === 270 ? rawDx : rawDy;
         const elapsed = performance.now() - st.time;
         if (elapsed < 650 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
           if (dx < 0) this.next();
@@ -277,7 +282,7 @@ export class ReflowReaderController {
       "scroll",
       () => {
         if (!S.doc?.isReflow) return;
-        if (S.ebookPrefs.layout === "paged") {
+        if (this.isPaged()) {
           const stride = Math.max(1, this.viewport.clientWidth);
           this.pagedIndex = Math.max(0, Math.round(this.viewport.scrollLeft / stride));
           this.#syncEdgeButtons();
@@ -294,15 +299,18 @@ export class ReflowReaderController {
 
     this.viewport?.addEventListener("click", (e) => {
       if (!S.doc?.isReflow) return;
-      if (S.ebookPrefs.layout !== "paged") return;
+      if (!this.isPaged()) return;
       if (window.getSelection()?.toString().trim()) return;
       if (e.target.closest("a, button, mark.rf-highlight, .reflow-margin-card, .footnote-popover, input, select")) return;
 
       const rect = this.viewport.getBoundingClientRect();
+      const rot = S.ebookRotation || 0;
       const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
-      if (relX < 0.22) {
+      const relY = (e.clientY - rect.top) / Math.max(1, rect.height);
+      const axisPos = rot === 90 ? relY : rot === 180 ? 1 - relX : rot === 270 ? 1 - relY : relX;
+      if (axisPos < 0.22) {
         this.prev();
-      } else if (relX > 0.78) {
+      } else if (axisPos > 0.78) {
         this.next();
       }
     });
@@ -312,7 +320,8 @@ export class ReflowReaderController {
       debounce(() => {
         if (!S.doc?.isReflow) return;
         this.closeFootnotePopover();
-        if (S.ebookPrefs.layout === "paged") {
+        this.#syncSpreadClass();
+        if (this.isPaged()) {
           this.measurePagedColumns();
           this.#syncEdgeButtons();
         } else {
@@ -322,6 +331,22 @@ export class ReflowReaderController {
         this.renderMarginComments();
       }, 160),
     );
+  }
+
+  isPaged() {
+    return isEbookPaged(S.ebookPrefs);
+  }
+
+  isSpreadActive() {
+    if (S.ebookPrefs.layout !== "spread") return false;
+    const w = this.viewport?.clientWidth || window.innerWidth;
+    return w >= EBOOK_SPREAD_MIN_WIDTH;
+  }
+
+  #syncSpreadClass() {
+    const spread = this.isSpreadActive();
+    this.reflowView?.classList.toggle("is-spread-mode", spread);
+    this.viewport?.classList.toggle("is-spread", spread);
   }
 
   open(doc, savedState = null) {
@@ -352,7 +377,9 @@ export class ReflowReaderController {
       this.marginComments.hidden = true;
     }
     if (this.pinsLayer) this.pinsLayer.innerHTML = "";
-    this.reflowView?.classList.remove("has-margin-comments", "is-paged-mode");
+    this.reflowView?.classList.remove("has-margin-comments", "is-paged-mode", "is-spread-mode");
+    this.viewport?.classList.remove("is-paged", "is-spread");
+    if (this.reflowView) this.reflowView.dataset.rotation = "0";
     if (this.edgePrevBtn) this.edgePrevBtn.hidden = true;
     if (this.edgeNextBtn) this.edgeNextBtn.hidden = true;
     if (this.metricsBar) this.metricsBar.textContent = "";
@@ -372,9 +399,11 @@ export class ReflowReaderController {
     this.reflowView.style.setProperty("--rf-max-width", WIDTH_MAP[p.width] || WIDTH_MAP.comfort);
     this.reflowView.style.setProperty("--rf-text-align", p.align === "justify" ? "justify" : "left");
 
-    const isPaged = p.layout === "paged";
+    const isPaged = this.isPaged();
+    this.reflowView.dataset.rotation = String(S.ebookRotation || 0);
     this.reflowView.classList.toggle("is-paged-mode", isPaged);
     this.viewport?.classList.toggle("is-paged", isPaged);
+    this.#syncSpreadClass();
     if (this.footerNav) {
       this.footerNav.hidden = isPaged;
     }
@@ -383,6 +412,7 @@ export class ReflowReaderController {
 
     if (S.doc?.isReflow) {
       requestAnimationFrame(() => {
+        this.#syncSpreadClass();
         if (isPaged) {
           if (this.pageBreaksLayer) this.pageBreaksLayer.replaceChildren();
           this.measurePagedColumns();
@@ -427,10 +457,11 @@ export class ReflowReaderController {
     this.renderChapterAnnotations();
     this.onAfterRender?.();
 
-    const isPaged = S.ebookPrefs.layout === "paged";
+    const isPaged = this.isPaged();
     this.onBeforeScrollJump?.();
     requestAnimationFrame(() => {
       if (!this.viewport) return;
+      this.#syncSpreadClass();
       if (isPaged) {
         this.measurePagedColumns({ keepIndex: false });
         if (opts.anchorId) {
@@ -559,7 +590,7 @@ export class ReflowReaderController {
     let readFrac = 0;
     let remFrac = 1;
 
-    if (S.ebookPrefs.layout === "paged") {
+    if (this.isPaged()) {
       const tot = Math.max(1, this.pagedTotal);
       readFrac = clamp((this.pagedIndex + 1) / tot, 0, 1);
       remFrac = clamp(1 - this.pagedIndex / tot, 0, 1);
@@ -625,7 +656,7 @@ export class ReflowReaderController {
     this.pageBreaksLayer.replaceChildren();
     if (
       !S.doc?.isReflow ||
-      S.ebookPrefs.layout === "paged" ||
+      this.isPaged() ||
       !S.ebookPrefs.virtualBreaks ||
       !this.content ||
       !this.article
@@ -702,7 +733,7 @@ export class ReflowReaderController {
 
   next() {
     if (!S.doc?.isReflow) return;
-    if (S.ebookPrefs.layout === "paged") {
+    if (this.isPaged()) {
       if (this.pagedIndex < this.pagedTotal - 1) {
         this.goToPagedColumn(this.pagedIndex + 1, true);
         return;
@@ -715,19 +746,19 @@ export class ReflowReaderController {
 
   prev() {
     if (!S.doc?.isReflow) return;
-    if (S.ebookPrefs.layout === "paged") {
+    if (this.isPaged()) {
       if (this.pagedIndex > 0) {
         this.goToPagedColumn(this.pagedIndex - 1, true);
         return;
       }
     }
     if (S.chapterIndex > 0) {
-      this.renderChapter(S.chapterIndex - 1, { atEnd: S.ebookPrefs.layout === "paged" });
+      this.renderChapter(S.chapterIndex - 1, { atEnd: this.isPaged() });
     }
   }
 
   measurePagedColumns({ keepIndex = true } = {}) {
-    if (!this.viewport || S.ebookPrefs.layout !== "paged") return;
+    if (!this.viewport || !this.isPaged()) return;
     if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
     const stride = Math.max(1, this.viewport.clientWidth);
     const total = Math.max(1, Math.ceil((this.viewport.scrollWidth - 4) / stride));
@@ -765,13 +796,17 @@ export class ReflowReaderController {
       this.content.querySelector(`[id="${CSS.escape(clean)}"]`) ||
       this.content.querySelector(`a[name="${CSS.escape(clean)}"]`);
     if (!target) return;
-    if (S.ebookPrefs.layout === "paged" && this.viewport) {
-      const stride = Math.max(1, this.viewport.clientWidth);
-      const vpRect = this.viewport.getBoundingClientRect();
-      const tRect = target.getBoundingClientRect();
-      const absLeft = tRect.left - vpRect.left + this.viewport.scrollLeft;
-      const col = Math.floor(Math.max(0, absLeft) / stride);
-      this.goToPagedColumn(col, true);
+    if (this.isPaged() && this.viewport) {
+      if (S.ebookRotation) {
+        target.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+      } else {
+        const stride = Math.max(1, this.viewport.clientWidth);
+        const vpRect = this.viewport.getBoundingClientRect();
+        const tRect = target.getBoundingClientRect();
+        const absLeft = tRect.left - vpRect.left + this.viewport.scrollLeft;
+        const col = Math.floor(Math.max(0, absLeft) / stride);
+        this.goToPagedColumn(col, true);
+      }
     } else {
       target.scrollIntoView({ behavior: "smooth", block: "start" });
     }
@@ -781,13 +816,17 @@ export class ReflowReaderController {
     if (!this.content) return;
     const mark = this.content.querySelector(`mark.rf-highlight[data-annot-id="${CSS.escape(annotId)}"]`);
     if (!mark) return;
-    if (S.ebookPrefs.layout === "paged" && this.viewport) {
-      const stride = Math.max(1, this.viewport.clientWidth);
-      const vpRect = this.viewport.getBoundingClientRect();
-      const mRect = mark.getBoundingClientRect();
-      const absLeft = mRect.left - vpRect.left + this.viewport.scrollLeft;
-      const col = Math.floor(Math.max(0, absLeft) / stride);
-      this.goToPagedColumn(col, true);
+    if (this.isPaged() && this.viewport) {
+      if (S.ebookRotation) {
+        mark.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+      } else {
+        const stride = Math.max(1, this.viewport.clientWidth);
+        const vpRect = this.viewport.getBoundingClientRect();
+        const mRect = mark.getBoundingClientRect();
+        const absLeft = mRect.left - vpRect.left + this.viewport.scrollLeft;
+        const col = Math.floor(Math.max(0, absLeft) / stride);
+        this.goToPagedColumn(col, true);
+      }
     } else {
       mark.scrollIntoView({ behavior: "smooth", block: "center" });
     }
@@ -800,7 +839,7 @@ export class ReflowReaderController {
       return { chapterIndex: 0, page: 1, scrollRatio: 0 };
     }
     let scrollRatio = 0;
-    if (S.ebookPrefs.layout === "paged") {
+    if (this.isPaged()) {
       scrollRatio = this.pagedTotal > 1 ? this.pagedIndex / (this.pagedTotal - 1) : 0;
     } else {
       const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
@@ -817,7 +856,7 @@ export class ReflowReaderController {
     if (!S.doc?.isReflow) return "";
     const chTotal = S.doc.chapters.length;
     const base = `Cap. ${S.chapterIndex + 1} / ${chTotal}`;
-    if (S.ebookPrefs.layout === "paged" && this.pagedTotal > 1) {
+    if (this.isPaged() && this.pagedTotal > 1) {
       return `${base} · ${this.pagedIndex + 1}/${this.pagedTotal}`;
     }
     return base;
@@ -935,14 +974,14 @@ export class ReflowReaderController {
     if (hadSearchHits) {
       this.onAfterRender?.();
     }
-    if (S.ebookPrefs.layout === "paged") {
+    if (this.isPaged()) {
       this.measurePagedColumns({ keepIndex: true });
     }
   }
 
   renderMarginComments() {
     if (!this.marginComments || !this.reflowView || !this.content || !S.doc?.isReflow) return;
-    const isWide = window.innerWidth >= 1280 && S.ebookPrefs.layout !== "paged";
+    const isWide = window.innerWidth >= 1280 && !this.isPaged() && !S.ebookRotation;
     const commented = S.annotations
       .filter((a) => a.chapterIndex === S.chapterIndex && (a.comment || a.note)?.trim())
       .sort((a, b) => (a.startOffset ?? 0) - (b.startOffset ?? 0));

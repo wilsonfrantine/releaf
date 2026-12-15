@@ -1,6 +1,6 @@
 /** Bookmarks controller ("Marca-página", IndexedDB-backed, separate from study annotations). */
 
-import { S, isMobileViewport } from "./state.js";
+import { S, isEbookPaged, isMobileViewport } from "./state.js";
 import { idbLoadBookmarks, idbSaveBookmarks } from "./storage.js";
 import { $, clamp, el, toast, uid } from "./utils.js";
 
@@ -95,7 +95,7 @@ export class BookmarksController {
     if (!S.doc) return -1;
     if (S.doc.isReflow) {
       const chIdx = S.chapterIndex;
-      const isPaged = S.ebookPrefs.layout === "paged";
+      const isPaged = isEbookPaged();
       const st = this.reflowReader.getProgressState();
       return S.bookmarks.findIndex((bm) => {
         if (bm.chapterIndex !== chIdx) return false;
@@ -441,7 +441,7 @@ export class BookmarksController {
             isReflow: true,
             chapterIndex: S.chapterIndex,
             page: S.chapterIndex + 1,
-            pagedIndex: S.ebookPrefs.layout === "paged" ? this.reflowReader.pagedIndex : undefined,
+            pagedIndex: isEbookPaged() ? this.reflowReader.pagedIndex : undefined,
             scrollRatio: st.scrollRatio || 0,
             title: ch?.title || `Capítulo ${S.chapterIndex + 1}`,
             label: this.reflowReader.getPageStatusLabel() || `Cap. ${S.chapterIndex + 1}`,

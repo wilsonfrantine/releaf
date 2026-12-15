@@ -4549,6 +4549,7 @@ mark.search-hit.is-current {
   position: relative;
   height: 100%;
   overflow: hidden;
+  container-type: size;
   --rf-font-family: 'Literata', Georgia, Cambria, serif;
   --rf-font-size: 18px;
   --rf-line-height: 1.7;
@@ -4772,6 +4773,51 @@ mark.search-hit.is-current {
   column-width: calc(100cqi - var(--rf-pad-x) * 2);
   column-gap: calc(var(--rf-pad-x) * 2);
   column-fill: auto;
+}
+.reflow-viewport.is-paged .reflow-content img {
+  max-height: calc(100cqh - 76px);
+  object-fit: contain;
+  break-inside: avoid;
+}
+.reflow-viewport.is-paged.is-spread .reflow-article {
+  --rf-spread-pad: clamp(22px, 3.2cqi, 52px);
+  padding-inline: var(--rf-spread-pad);
+  column-width: calc(50cqi - var(--rf-spread-pad) * 2);
+  column-gap: calc(var(--rf-spread-pad) * 2);
+  column-rule: 1px solid color-mix(in srgb, var(--rf-border) 70%, transparent);
+}
+.reflow-view[data-rotation="180"] .reflow-viewport {
+  transform: rotate(180deg);
+  transform-origin: center center;
+}
+.reflow-view[data-rotation="90"] .reflow-viewport,
+.reflow-view[data-rotation="270"] .reflow-viewport {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100cqh;
+  height: 100cqw;
+  transform-origin: center center;
+}
+.reflow-view[data-rotation="90"] .reflow-viewport {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.reflow-view[data-rotation="270"] .reflow-viewport {
+  transform: translate(-50%, -50%) rotate(270deg);
+}
+.reflow-view[data-rotation="90"] .reflow-viewport:not(.is-paged),
+.reflow-view[data-rotation="270"] .reflow-viewport:not(.is-paged) {
+  padding: 20px 20px 44px;
+}
+.reflow-view[data-rotation="90"] .reflow-viewport:not(.is-paged) .reflow-content img,
+.reflow-view[data-rotation="270"] .reflow-viewport:not(.is-paged) .reflow-content img {
+  max-height: calc(100cqw - 56px);
+  object-fit: contain;
+}
+.reflow-view[data-rotation="90"] .reflow-viewport.is-paged .reflow-article,
+.reflow-view[data-rotation="270"] .reflow-viewport.is-paged .reflow-article,
+.reflow-view[data-rotation="180"] .reflow-viewport.is-paged .reflow-article {
+  padding-top: 24px;
 }
 .reflow-viewport.is-paged .reflow-chapter-meta {
   height: calc(100cqh - 64px);
@@ -5113,6 +5159,10 @@ mark.rf-highlight.is-flash {
   .reflow-viewport.is-paged .reflow-article {
     --rf-pad-x: 18px;
     padding: 22px 18px 28px;
+  }
+  .reflow-viewport.is-paged.is-spread .reflow-article {
+    --rf-spread-pad: 18px;
+    padding-inline: var(--rf-spread-pad);
   }
   .reflow-footer-nav {
     flex-wrap: wrap;

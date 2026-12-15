@@ -1,6 +1,6 @@
 /** Progressive accent-insensitive full-text PDF search controller (Ctrl/Cmd+F). */
 
-import { S } from "./state.js";
+import { S, isEbookPaged } from "./state.js";
 import { $, debounce, el } from "./utils.js";
 
 function foldText(str) {
@@ -293,14 +293,18 @@ export class SearchController {
 
     const activeMark = container.querySelector("mark.search-hit.is-current");
     if (activeMark) {
-      if (S.ebookPrefs.layout === "paged" && this.reflowReader?.viewport) {
-        const vp = this.reflowReader.viewport;
-        const stride = Math.max(1, vp.clientWidth);
-        const vpRect = vp.getBoundingClientRect();
-        const mRect = activeMark.getBoundingClientRect();
-        const absLeft = mRect.left - vpRect.left + vp.scrollLeft;
-        const col = Math.floor(Math.max(0, absLeft) / stride);
-        this.reflowReader.goToPagedColumn(col, true);
+      if (isEbookPaged() && this.reflowReader?.viewport) {
+        if (S.ebookRotation) {
+          activeMark.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+        } else {
+          const vp = this.reflowReader.viewport;
+          const stride = Math.max(1, vp.clientWidth);
+          const vpRect = vp.getBoundingClientRect();
+          const mRect = activeMark.getBoundingClientRect();
+          const absLeft = mRect.left - vpRect.left + vp.scrollLeft;
+          const col = Math.floor(Math.max(0, absLeft) / stride);
+          this.reflowReader.goToPagedColumn(col, true);
+        }
       } else {
         activeMark.scrollIntoView({ behavior: "smooth", block: "center" });
       }

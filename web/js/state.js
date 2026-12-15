@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.5.0";
+export const APP_VERSION = "0.6.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_PAPERS = ["original", "sepia", "night"];
@@ -47,7 +47,7 @@ export const DEFAULT_ANNOT_PREFS = {
 };
 
 export const DEFAULT_EBOOK_PREFS = {
-  layout: "scroll", // "scroll" | "paged"
+  layout: "scroll", // "scroll" | "paged" | "spread"
   font: "serif", // "serif" | "sans" | "dyslexic" | "mono"
   fontSize: 18, // 14..28
   lineHeight: 1.7, // 1.3..2.2
@@ -59,8 +59,12 @@ export const DEFAULT_EBOOK_PREFS = {
 
 const EBOOK_FONTS = ["serif", "sans", "dyslexic", "mono"];
 const EBOOK_WIDTHS = ["narrow", "comfort", "wide"];
-const EBOOK_LAYOUTS = ["scroll", "paged"];
+const EBOOK_LAYOUTS = ["scroll", "paged", "spread"];
 const EBOOK_ALIGNS = ["left", "justify"];
+
+export function isEbookPaged(prefs = S.ebookPrefs) {
+  return prefs?.layout === "paged" || prefs?.layout === "spread";
+}
 
 export function loadEbookPrefs() {
   try {
@@ -268,6 +272,7 @@ export const S = {
   readZoom: 1.0,
   readPage: 1,
   chapterIndex: 0,
+  ebookRotation: 0, // 0 | 90 | 180 | 270
   ebookPrefs: loadEbookPrefs(),
   libraryPrefs: loadLibraryPrefs(),
   libraryItems: [],
