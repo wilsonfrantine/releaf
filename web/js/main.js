@@ -15,6 +15,7 @@ import {
   APP_VERSION,
   S,
   applyPaper,
+  applyPaperInk,
   applyTheme,
   isDesktopWide,
   isEbookPaged,
@@ -54,15 +55,23 @@ const THEME_ICONS = {
   light: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
   sepia: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
 };
-const PAPER_ORDER = ["original", "sepia", "night"];
+const PAPER_ORDER = ["original", "sepia", "dark", "night"];
 const PAPER_LABELS = {
   original: "Aparência da página: Original",
   sepia: "Aparência da página: Sépia",
-  night: "Aparência da página: Noturno",
+  dark: "Aparência da página: Escuro",
+  night: "Aparência da página: Noturno (AMOLED)",
+};
+const PAPER_PREVIEW_CAPTIONS = {
+  original: "Aparência padrão da página",
+  sepia: "Sépia suave para leitura prolongada",
+  dark: "Escuro grafite com contraste suave",
+  night: "Noturno AMOLED · pixels pretos desligados",
 };
 const PAPER_ICONS = {
   original: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>`,
   sepia: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="12" cy="14" r="2.6" fill="currentColor" stroke="none"/></svg>`,
+  dark: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="12" cy="14" r="3" opacity="0.65" fill="currentColor" stroke="none"/></svg>`,
   night: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M14.5 15.2a3.3 3.3 0 1 1-3.7-3.7 2.7 2.7 0 0 0 3.7 3.7z" fill="currentColor" stroke="none"/></svg>`,
 };
 const FIT_ICONS = {
@@ -447,7 +456,8 @@ function buildCommandList() {
         ]),
     { group: "Leitor", label: "Papel: Original", requiresDoc: true, run: () => setPaper("original") },
     { group: "Leitor", label: "Papel: Sépia confortável", requiresDoc: true, run: () => setPaper("sepia") },
-    { group: "Leitor", label: "Papel: Noturno invertido", requiresDoc: true, run: () => setPaper("night") },
+    { group: "Leitor", label: "Papel: Escuro (grafite suave)", requiresDoc: true, run: () => setPaper("dark") },
+    { group: "Leitor", label: "Papel: Noturno (AMOLED preto puro)", requiresDoc: true, run: () => setPaper("night") },
     { group: "Tema", label: "Tema: Automático (sistema)", run: () => syncTheme("auto") },
     { group: "Tema", label: "Tema: Escuro (Linear)", run: () => syncTheme("dark") },
     { group: "Tema", label: "Tema: Claro", run: () => syncTheme("light") },
@@ -563,6 +573,38 @@ function syncTheme(theme) {
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", String(active));
   });
+  syncBrowserChromeColor();
+}
+
+function syncBrowserChromeColor() {
+  const inReadMode = !S.showingHome && !S.showingResults && S.mode === "read";
+  if (inReadMode) {
+    document.documentElement.dataset.readPaper = S.paper;
+  } else {
+    delete document.documentElement.dataset.readPaper;
+  }
+  const meta = $("themeColorMeta");
+  if (!meta) return;
+  if (inReadMode && S.paper === "night") {
+    meta.setAttribute("content", "#000000");
+    return;
+  }
+  if (inReadMode && S.paper === "dark") {
+    meta.setAttribute("content", "#0f1115");
+    return;
+  }
+  if (inReadMode && S.paper === "sepia") {
+    meta.setAttribute("content", "#e7dcc7");
+    return;
+  }
+  const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
+  const color =
+    S.theme === "sepia"
+      ? "#efe8d8"
+      : S.theme === "dark" || (S.theme === "auto" && prefersDark)
+        ? "#141517"
+        : "#f6f6f4";
+  meta.setAttribute("content", color);
 }
 
 function cyclePaper() {
@@ -573,14 +615,34 @@ function cyclePaper() {
 
 function setPaper(paper) {
   applyPaper(paper);
-  reader.setPaper(paper);
-  if ($("reflowView")) $("reflowView").dataset.paper = paper;
-  if ($("viewWorkspace")) $("viewWorkspace").dataset.paper = paper;
-  syncPaperSelectors(paper);
+  reader.setPaper(S.paper);
+  if ($("reflowView")) $("reflowView").dataset.paper = S.paper;
+  if ($("viewWorkspace")) $("viewWorkspace").dataset.paper = S.paper;
+  syncPaperSelectors(S.paper);
+  syncBrowserChromeColor();
+}
+
+function setPaperInk(value) {
+  const pct = applyPaperInk(value);
+  const str = String(pct);
+  const label = `${pct}%`;
+  const homeRange = $("homePaperInkRange");
+  if (homeRange && homeRange.value !== str) homeRange.value = str;
+  const homeVal = $("homePaperInkVal");
+  if (homeVal) homeVal.textContent = label;
+  const pillRange = $("pillPaperInkRange");
+  if (pillRange && pillRange.value !== str) pillRange.value = str;
+  const pillVal = $("pillPaperInkVal");
+  if (pillVal) pillVal.textContent = label;
 }
 
 function syncPaperSelectors(paper) {
   $("homePaperPreview")?.setAttribute("data-paper-preview", paper);
+  const cap = $("homePaperPreviewCaption");
+  if (cap) cap.textContent = PAPER_PREVIEW_CAPTIONS[paper] || "Aplicado às páginas na leitura";
+  const showInkSlider = paper === "dark" || paper === "night";
+  if ($("homePaperInkWrap")) $("homePaperInkWrap").hidden = !showInkSlider;
+  if ($("pillPaperInkWrap")) $("pillPaperInkWrap").hidden = !showInkSlider;
   document.querySelectorAll("[data-paper-choice]").forEach((btn) => {
     const active = btn.dataset.paperChoice === paper;
     btn.classList.toggle("is-active", active);
@@ -1664,6 +1726,7 @@ function syncActionStates() {
   }
 
   syncBottomPill();
+  syncBrowserChromeColor();
 }
 
 function clearResultsState() {
@@ -2414,6 +2477,12 @@ function bindEvents() {
   syncPaperSelectors(S.paper);
   document.querySelectorAll("[data-paper-choice]").forEach((btn) => {
     btn.onclick = () => setPaper(btn.dataset.paperChoice);
+  });
+  const onPaperInkInput = (e) => setPaperInk(e.target.value);
+  $("homePaperInkRange")?.addEventListener("input", onPaperInkInput);
+  $("pillPaperInkRange")?.addEventListener("input", onPaperInkInput);
+  window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => {
+    syncBrowserChromeColor();
   });
 
   $("homeOpenBtn")?.addEventListener("click", () => {
@@ -3210,6 +3279,7 @@ function bootstrap() {
   setSidebarTab("outline");
   syncReadLayoutButtons();
   syncDocumentKindUI();
+  setPaperInk(S.paperInk);
   setPaper(S.paper);
   organizer.syncViewClass();
   organizer.syncThumbSize();

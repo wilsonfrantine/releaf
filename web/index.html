@@ -3,8 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#f7f8fa" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#15171c" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" id="themeColorMeta" content="#141517">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -12,7 +11,15 @@
 <script>
 try {
   const theme = localStorage.getItem("releaf-theme") ?? localStorage.getItem("folio-theme");
-  document.documentElement.dataset.theme = ["light", "dark", "sepia", "auto"].includes(theme) ? theme : "auto";
+  const resolved = ["light", "dark", "sepia", "auto"].includes(theme) ? theme : "auto";
+  document.documentElement.dataset.theme = resolved;
+  const isDark = resolved === "dark" || (resolved === "auto" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  const meta = document.getElementById("themeColorMeta");
+  if (meta) meta.setAttribute("content", resolved === "sepia" ? "#efe8d8" : isDark ? "#141517" : "#f6f6f4");
+  const inkRaw = localStorage.getItem("releaf-paper-ink");
+  const ink = inkRaw !== null && Number.isFinite(Number(inkRaw)) ? Math.min(100, Math.max(45, Math.round(Number(inkRaw)))) : 78;
+  document.documentElement.style.setProperty("--paper-ink-pct", `${ink}%`);
+  document.documentElement.style.setProperty("--paper-ink-level", (ink / 100).toFixed(2));
 } catch {
   document.documentElement.dataset.theme = "auto";
 }
@@ -128,11 +135,19 @@ try {
             <div class="seg-group" role="group" aria-label="Aparência da página">
               <button type="button" class="seg-btn is-active" data-paper-choice="original">Original</button>
               <button type="button" class="seg-btn" data-paper-choice="sepia">Sépia</button>
+              <button type="button" class="seg-btn" data-paper-choice="dark">Escuro</button>
               <button type="button" class="seg-btn" data-paper-choice="night">Noturno</button>
+            </div>
+            <div class="pill-pop-slider" id="homePaperInkWrap" hidden>
+              <label class="pref-slider-row" for="homePaperInkRange">
+                <span>Intensidade da letra</span>
+                <input type="range" id="homePaperInkRange" min="45" max="100" step="1" value="78">
+                <output id="homePaperInkVal" for="homePaperInkRange">78%</output>
+              </label>
             </div>
             <div class="paper-preview-strip" id="homePaperPreview" data-paper-preview="original" aria-hidden="true">
               <span class="paper-preview-page">Aa</span>
-              <span class="paper-preview-caption">Aplicado às páginas na leitura</span>
+              <span class="paper-preview-caption" id="homePaperPreviewCaption">Aplicado às páginas na leitura</span>
             </div>
           </div>
         </div>
@@ -1071,7 +1086,15 @@ try {
         <div class="seg-group" role="group" aria-label="Aparência da página">
           <button type="button" class="seg-btn is-active" data-paper-choice="original">Original</button>
           <button type="button" class="seg-btn" data-paper-choice="sepia">Sépia</button>
+          <button type="button" class="seg-btn" data-paper-choice="dark">Escuro</button>
           <button type="button" class="seg-btn" data-paper-choice="night">Noturno</button>
+        </div>
+        <div class="pill-pop-slider" id="pillPaperInkWrap" hidden>
+          <label class="pref-slider-row" for="pillPaperInkRange">
+            <span>Intensidade da letra</span>
+            <input type="range" id="pillPaperInkRange" min="45" max="100" step="1" value="78">
+            <output id="pillPaperInkVal" for="pillPaperInkRange">78%</output>
+          </label>
         </div>
       </div>
       <div class="pill-pop-stack">

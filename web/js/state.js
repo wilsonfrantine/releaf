@@ -1,15 +1,29 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.6.1";
+export const APP_VERSION = "0.7.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
-const VALID_PAPERS = ["original", "sepia", "night"];
+const VALID_PAPERS = ["original", "sepia", "dark", "night"];
 const VALID_VIEWS = ["grid", "strip"];
+export const PAPER_INK_MIN = 45;
+export const PAPER_INK_MAX = 100;
+export const PAPER_INK_DEFAULT = 78;
 
 function readPref(key, allowed, fallback, legacyKey = null) {
   try {
     const val = localStorage.getItem(key) ?? (legacyKey ? localStorage.getItem(legacyKey) : null);
     return allowed.includes(val) ? val : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function readIntPref(key, min, max, fallback) {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    const n = Math.round(Number(raw));
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
   } catch {
     return fallback;
   }
@@ -267,6 +281,7 @@ export const S = {
   homeTask: "read", // "read" | "extract" | "ranges" | "join"
   theme: readPref("releaf-theme", VALID_THEMES, "auto", "folio-theme"),
   paper: readPref("releaf-paper", VALID_PAPERS, "original", "folio-paper"),
+  paperInk: readIntPref("releaf-paper-ink", PAPER_INK_MIN, PAPER_INK_MAX, PAPER_INK_DEFAULT),
   readLayout: "continuous", // "continuous" | "single" | "spread"
   readFit: "width", // "width" | "page" | "custom"
   readZoom: 1.0,
@@ -340,6 +355,18 @@ export function applyPaper(paper) {
   const valid = VALID_PAPERS.includes(paper) ? paper : "original";
   S.paper = valid;
   savePref("releaf-paper", valid);
+}
+
+export function applyPaperInk(value) {
+  const n = Math.round(Number(value));
+  const clamped = Number.isFinite(n)
+    ? Math.min(PAPER_INK_MAX, Math.max(PAPER_INK_MIN, n))
+    : PAPER_INK_DEFAULT;
+  S.paperInk = clamped;
+  document.documentElement.style.setProperty("--paper-ink-pct", `${clamped}%`);
+  document.documentElement.style.setProperty("--paper-ink-level", (clamped / 100).toFixed(2));
+  savePref("releaf-paper-ink", String(clamped));
+  return clamped;
 }
 
 export function applyOrgView(view) {
