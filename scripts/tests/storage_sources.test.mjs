@@ -604,9 +604,17 @@ function makeFakeFile(name, size, seed = 1) {
 
 // ── 6. OneDrive source, approot sync & LibraryController cloud pointer flow ──
 {
-  assert.equal(onedrive.isOneDriveConfigured(), false);
-  onedrive.saveOneDriveConfig({ clientId: "00000000-1111-2222-3333-444444444444" });
   assert.equal(onedrive.isOneDriveConfigured(), true);
+  assert.ok(onedrive.loadOneDriveConfig().clientId.length > 10);
+
+  onedrive.saveOneDriveConfig({ clientId: "00000000-1111-2222-3333-444444444444" });
+  assert.equal(onedrive.loadCustomOneDriveConfig().clientId, "00000000-1111-2222-3333-444444444444");
+
+  onedrive.saveOneDriveConfig({ clientId: "" });
+  assert.equal(onedrive.loadCustomOneDriveConfig().clientId, "");
+  assert.equal(onedrive.isOneDriveConfigured(), true);
+
+  onedrive.saveOneDriveConfig({ clientId: "00000000-1111-2222-3333-444444444444" });
   onedrive._setMockOneDriveTokenForTest("mock-od-token", 3600);
   assert.equal(onedrive.isOneDriveLinked(), true);
 

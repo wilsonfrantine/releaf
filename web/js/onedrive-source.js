@@ -18,7 +18,7 @@ const TOKEN_ENDPOINT = "https://login.microsoftonline.com/common/oauth2/v2.0/tok
 const GRAPH_BASE = "https://graph.microsoft.com/v1.0";
 
 const DEFAULT_ONEDRIVE_CONFIG = {
-  clientId: "",
+  clientId: "50e34465-d16f-4ab4-9989-fee90772d3f1",
 };
 
 const SUPPORTED_EXT_RE = /\.(pdf|epub|md|markdown|txt)$/i;
