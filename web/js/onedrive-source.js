@@ -8,9 +8,10 @@ import {
   sha256Hex,
 } from "./storage.js";
 
-const ONEDRIVE_SCOPES = "Files.Read Files.ReadWrite.AppFolder";
+const ONEDRIVE_SCOPES = "Files.Read Files.ReadWrite.AppFolder offline_access";
 const CONFIG_STORAGE_KEY = "releaf-onedrive-config";
 const STATE_STORAGE_KEY = "releaf-onedrive-state";
+const TOKEN_STORAGE_KEY = "releaf-onedrive-token";
 const SYNC_FILENAME = "releaf-sync.json";
 
 const AUTH_ENDPOINT = "https://login.microsoftonline.com/common/oauth2/v2.0/authorize";
@@ -23,10 +24,45 @@ const DEFAULT_ONEDRIVE_CONFIG = {
 
 const SUPPORTED_EXT_RE = /\.(pdf|epub|md|markdown|txt)$/i;
 
-const tokenState = {
-  accessToken: null,
-  expiresAt: 0,
-};
+function loadPersistedOneDriveToken() {
+  try {
+    const raw = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!raw) return { accessToken: null, expiresAt: 0, refreshToken: null };
+    const parsed = JSON.parse(raw);
+    const accessToken = typeof parsed?.accessToken === "string" ? parsed.accessToken : null;
+    const expiresAt = Number(parsed?.expiresAt || 0);
+    const refreshToken = typeof parsed?.refreshToken === "string" ? parsed.refreshToken : null;
+    const validAccess = accessToken && Date.now() < expiresAt - 30_000 ? accessToken : null;
+    return {
+      accessToken: validAccess,
+      expiresAt: validAccess ? expiresAt : 0,
+      refreshToken,
+    };
+  } catch {
+    return { accessToken: null, expiresAt: 0, refreshToken: null };
+  }
+}
+
+const tokenState = loadPersistedOneDriveToken();
+
+function persistOneDriveToken() {
+  try {
+    if (tokenState.accessToken || tokenState.refreshToken) {
+      localStorage.setItem(
+        TOKEN_STORAGE_KEY,
+        JSON.stringify({
+          accessToken: tokenState.accessToken,
+          expiresAt: tokenState.expiresAt,
+          refreshToken: tokenState.refreshToken,
+        }),
+      );
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function loadCustomOneDriveConfig() {
   try {
@@ -65,13 +101,26 @@ export function isOneDriveConfigured() {
   return Boolean(loadOneDriveConfig().clientId);
 }
 
-export function clearOneDriveToken() {
+export function clearOneDriveToken({ keepRefresh = false } = {}) {
   tokenState.accessToken = null;
   tokenState.expiresAt = 0;
+  if (!keepRefresh) {
+    tokenState.refreshToken = null;
+  }
+  persistOneDriveToken();
 }
 
 export function hasOneDriveToken() {
-  return Boolean(tokenState.accessToken && Date.now() < tokenState.expiresAt - 30_000);
+  if (!tokenState.accessToken && !tokenState.refreshToken) {
+    const restored = loadPersistedOneDriveToken();
+    tokenState.accessToken = restored.accessToken;
+    tokenState.expiresAt = restored.expiresAt;
+    tokenState.refreshToken = restored.refreshToken;
+  }
+  return Boolean(
+    (tokenState.accessToken && Date.now() < tokenState.expiresAt - 30_000) ||
+    tokenState.refreshToken,
+  );
 }
 
 export function getOneDriveLinkState() {
@@ -149,19 +198,72 @@ async function computePkceChallenge(verifier) {
   return bytesToBase64Url(hexToBytes(sha256Hex(encoded)));
 }
 
-export function _setMockOneDriveTokenForTest(token, expiresInSec = 3600) {
+export function _setMockOneDriveTokenForTest(token, expiresInSec = 3600, refreshToken = null) {
   tokenState.accessToken = token;
-  tokenState.expiresAt = Date.now() + expiresInSec * 1000;
-  if (token) saveOneDriveLinkState({ linked: true });
+  tokenState.expiresAt = token ? Date.now() + expiresInSec * 1000 : 0;
+  tokenState.refreshToken = refreshToken;
+  persistOneDriveToken();
+  if (token || refreshToken) saveOneDriveLinkState({ linked: true });
 }
 
-export async function ensureOneDriveToken({ prompt = "" } = {}) {
+async function refreshOneDriveAccessToken(clientId) {
+  if (!tokenState.refreshToken) return null;
+  try {
+    const body = new URLSearchParams({
+      client_id: clientId,
+      grant_type: "refresh_token",
+      refresh_token: tokenState.refreshToken,
+      scope: ONEDRIVE_SCOPES,
+    });
+    const res = await fetch(TOKEN_ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: body.toString(),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || !json?.access_token) {
+      if (res.status === 400 || res.status === 401) {
+        tokenState.refreshToken = null;
+        persistOneDriveToken();
+      }
+      return null;
+    }
+    const expiresIn = Math.max(60, Number(json.expires_in) || 3600);
+    tokenState.accessToken = json.access_token;
+    tokenState.expiresAt = Date.now() + expiresIn * 1000;
+    if (json.refresh_token) {
+      tokenState.refreshToken = json.refresh_token;
+    }
+    persistOneDriveToken();
+    saveOneDriveLinkState({ linked: true });
+    return tokenState.accessToken;
+  } catch {
+    return null;
+  }
+}
+
+export async function ensureOneDriveToken({ prompt = "", silent = false } = {}) {
+  if (!tokenState.accessToken && !tokenState.refreshToken) {
+    const restored = loadPersistedOneDriveToken();
+    tokenState.accessToken = restored.accessToken;
+    tokenState.expiresAt = restored.expiresAt;
+    tokenState.refreshToken = restored.refreshToken;
+  }
   if (tokenState.accessToken && Date.now() < tokenState.expiresAt - 30_000) {
     return tokenState.accessToken;
   }
   const { clientId } = loadOneDriveConfig();
   if (!clientId) {
     throw new Error("Configure o Client ID do OneDrive nas configurações da estante (Avançado).");
+  }
+
+  if (tokenState.refreshToken && !prompt) {
+    const refreshed = await refreshOneDriveAccessToken(clientId);
+    if (refreshed) return refreshed;
+  }
+
+  if (silent) {
+    throw new Error("Sessão do OneDrive expirada.");
   }
 
   const redirectUri = getOneDriveRedirectUri();
@@ -242,6 +344,10 @@ export async function ensureOneDriveToken({ prompt = "" } = {}) {
   const expiresIn = Math.max(60, Number(tokenJson.expires_in) || 3600);
   tokenState.accessToken = tokenJson.access_token;
   tokenState.expiresAt = Date.now() + expiresIn * 1000;
+  if (tokenJson.refresh_token) {
+    tokenState.refreshToken = tokenJson.refresh_token;
+  }
+  persistOneDriveToken();
   saveOneDriveLinkState({ linked: true });
   return tokenState.accessToken;
 }
@@ -268,16 +374,16 @@ export async function disconnectOneDrive() {
   return { ok: true };
 }
 
-async function graphFetch(path, options = {}, { retryAuth = true } = {}) {
-  const token = await ensureOneDriveToken();
+async function graphFetch(path, options = {}, { retryAuth = true, silent = false } = {}) {
+  const token = await ensureOneDriveToken({ silent });
   const headers = new Headers(options.headers || {});
   headers.set("Authorization", `Bearer ${token}`);
   const url = path.startsWith("http") ? path : `${GRAPH_BASE}${path}`;
   const res = await fetch(url, { ...options, headers });
 
   if (res.status === 401 && retryAuth) {
-    clearOneDriveToken();
-    const freshToken = await ensureOneDriveToken({ prompt: "select_account" });
+    clearOneDriveToken({ keepRefresh: true });
+    const freshToken = await ensureOneDriveToken({ silent, prompt: silent ? "" : "select_account" });
     headers.set("Authorization", `Bearer ${freshToken}`);
     return fetch(url, { ...options, headers });
   }
@@ -410,7 +516,7 @@ export async function downloadOneDriveFile(itemId, { name = "documento", mimeTyp
   }
 }
 
-export async function syncBackupWithOneDrive({ appVersion = "0.9.0" } = {}) {
+export async function syncBackupWithOneDrive({ appVersion = "0.10.0", silent = false } = {}) {
   if (!isOneDriveConfigured()) {
     return { ok: false, reason: "unconfigured" };
   }
@@ -421,7 +527,7 @@ export async function syncBackupWithOneDrive({ appVersion = "0.9.0" } = {}) {
   try {
     let mergedFromOneDrive = null;
     const metaPath = `/me/drive/special/approot:/${encodeURIComponent(SYNC_FILENAME)}?$select=id,name,@microsoft.graph.downloadUrl`;
-    const metaRes = await graphFetch(metaPath);
+    const metaRes = await graphFetch(metaPath, {}, { silent });
     if (metaRes.status === 401 || metaRes.status === 403) {
       return { ok: false, reason: "permission-denied" };
     }
@@ -445,11 +551,15 @@ export async function syncBackupWithOneDrive({ appVersion = "0.9.0" } = {}) {
 
     const payload = await exportReleafBackupPayload(appVersion);
     const putPath = `/me/drive/special/approot:/${encodeURIComponent(SYNC_FILENAME)}:/content`;
-    const putRes = await graphFetch(putPath, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify(payload, null, 2),
-    });
+    const putRes = await graphFetch(
+      putPath,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+        body: JSON.stringify(payload, null, 2),
+      },
+      { silent },
+    );
 
     if (!putRes.ok) {
       return { ok: false, reason: putRes.status === 401 || putRes.status === 403 ? "permission-denied" : "error" };

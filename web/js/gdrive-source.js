@@ -10,6 +10,7 @@ import {
 const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 const CONFIG_STORAGE_KEY = "releaf-gdrive-config";
 const STATE_STORAGE_KEY = "releaf-gdrive-state";
+const TOKEN_STORAGE_KEY = "releaf-gdrive-token";
 const DRIVE_SYNC_FILENAME = "releaf-sync.json";
 
 const DEFAULT_GDRIVE_CONFIG = {
@@ -24,10 +25,39 @@ let gisLoadPromise = null;
 let gapiLoadPromise = null;
 let pickerReadyPromise = null;
 
-const tokenState = {
-  accessToken: null,
-  expiresAt: 0,
-};
+function loadPersistedDriveToken() {
+  try {
+    const raw = localStorage.getItem(TOKEN_STORAGE_KEY);
+    if (!raw) return { accessToken: null, expiresAt: 0 };
+    const parsed = JSON.parse(raw);
+    const accessToken = typeof parsed?.accessToken === "string" ? parsed.accessToken : null;
+    const expiresAt = Number(parsed?.expiresAt || 0);
+    if (!accessToken || Date.now() >= expiresAt - 30_000) {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      return { accessToken: null, expiresAt: 0 };
+    }
+    return { accessToken, expiresAt };
+  } catch {
+    return { accessToken: null, expiresAt: 0 };
+  }
+}
+
+const tokenState = loadPersistedDriveToken();
+
+function persistDriveToken() {
+  try {
+    if (tokenState.accessToken && tokenState.expiresAt > Date.now()) {
+      localStorage.setItem(
+        TOKEN_STORAGE_KEY,
+        JSON.stringify({ accessToken: tokenState.accessToken, expiresAt: tokenState.expiresAt }),
+      );
+    } else {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
 
 export function loadCustomGdriveConfig() {
   try {
@@ -65,8 +95,7 @@ export function saveGdriveConfig({ clientId = "", apiKey = "" } = {}) {
   } catch {
     // Ignore storage errors in restricted contexts
   }
-  tokenState.accessToken = null;
-  tokenState.expiresAt = 0;
+  clearDriveToken();
   return loadGdriveConfig();
 }
 
@@ -78,9 +107,19 @@ export function isGdriveConfigured() {
 export function clearDriveToken() {
   tokenState.accessToken = null;
   tokenState.expiresAt = 0;
+  try {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
 }
 
 export function hasDriveToken() {
+  if (!tokenState.accessToken) {
+    const restored = loadPersistedDriveToken();
+    tokenState.accessToken = restored.accessToken;
+    tokenState.expiresAt = restored.expiresAt;
+  }
   return Boolean(tokenState.accessToken && Date.now() < tokenState.expiresAt - 30_000);
 }
 
@@ -234,6 +273,7 @@ export async function ensureDriveToken({ prompt = "" } = {}) {
           const expiresIn = Math.max(60, Number(resp.expires_in) || 3600);
           tokenState.accessToken = resp.access_token;
           tokenState.expiresAt = Date.now() + expiresIn * 1000;
+          persistDriveToken();
           saveGdriveLinkState({ linked: true });
           resolve(resp.access_token);
         },

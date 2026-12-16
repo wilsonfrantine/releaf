@@ -392,7 +392,6 @@ function makeFakeFile(name, size, seed = 1) {
   // B) Mobile/legacy files without handle use dynamic LRU cap (cacheMaxMb)
   S.libraryPrefs.autoSave = true;
   S.libraryPrefs.cacheMaxMb = 250;
-  S.libraryPrefs.pdfMaxMb = 250;
   mockQuota = 2 * 1024 * 1024 * 1024; // 65% > 250 MB, so cap = 250 MB
 
   const mob1 = makeFakeFile("m1.pdf", 120 * 1024 * 1024, 21);
@@ -466,6 +465,12 @@ function makeFakeFile(name, size, seed = 1) {
   assert.equal(modal.hidden, false);
   assert.equal(deleteBtn.hidden, true);
   assert.equal(freeBtn.hidden, false);
+  assert.equal(await storage.idbHasLibraryFile("fp:mob-2"), true);
+
+  // clearRecentCache clears unpinned mob3 while keeping pinned mob2 intact
+  const recentRes = await lib.clearRecentCache();
+  assert.equal(recentRes.cleared, 1);
+  assert.equal(await storage.idbHasLibraryFile("fp:mob-3"), false);
   assert.equal(await storage.idbHasLibraryFile("fp:mob-2"), true);
 
   // Confirming via freeEntrySpace releases the copy while keeping library metadata
@@ -563,7 +568,6 @@ function makeFakeFile(name, size, seed = 1) {
 
     // Record Drive document (auto-cached in Disponível aqui), then free space -> becomes Na nuvem
     S.libraryPrefs.autoSave = true;
-    S.libraryPrefs.pdfMaxMb = 50;
     const rec = await libDrive.recordOpenedDocument({
       file: dl.file,
       contentId: "fp:drive-doc",
@@ -768,6 +772,102 @@ function makeFakeFile(name, size, seed = 1) {
   assert.equal(importedGd.driveFileId, "gd-remote-99");
   assert.equal(importedOd.sourceKind, "onedrive");
   assert.equal(importedOd.onedriveItemId, "od-remote-88");
+}
+
+// ── 7. Persisted OAuth token, OneDrive silent refresh_token & ZIP backup ─────
+{
+  // OneDrive silent refresh_token exchange without popup
+  onedrive.saveOneDriveConfig({ clientId: "00000000-1111-2222-3333-444444444444" });
+  onedrive._setMockOneDriveTokenForTest(null, 0, "mock-refresh-tok-1");
+  assert.equal(onedrive.hasOneDriveToken(), true);
+
+  let refreshCalled = false;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes("login.microsoftonline.com/common/oauth2/v2.0/token")) {
+      refreshCalled = true;
+      assert.ok(String(opts.body).includes("grant_type=refresh_token"));
+      assert.ok(String(opts.body).includes("mock-refresh-tok-1"));
+      return new Response(
+        JSON.stringify({
+          access_token: "fresh-od-access-token",
+          refresh_token: "mock-refresh-tok-2",
+          expires_in: 3600,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    return new Response("Not found", { status: 404 });
+  };
+  try {
+    const tok = await onedrive.ensureOneDriveToken({ silent: true });
+    assert.equal(refreshCalled, true);
+    assert.equal(tok, "fresh-od-access-token");
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // Full library ZIP export + inspect + restore
+  await storage.idbClearLibrary();
+  const samplePdf = new File([new Uint8Array([1, 2, 3, 4])], "guia.pdf", { type: "application/pdf" });
+  await storage.idbSaveLibraryMeta({
+    key: "fp:zip-doc",
+    name: "guia.pdf",
+    title: "Guia ZIP",
+    size: 4,
+    hasFile: true,
+    pinned: true,
+    lastOpenedAt: 1234,
+  });
+  await storage.idbSaveLibraryFile("fp:zip-doc", samplePdf);
+
+  class MockJSZip {
+    constructor() {
+      this._files = new Map();
+    }
+    file(pathName, data) {
+      if (data === undefined) {
+        const stored = this._files.get(pathName);
+        if (!stored) return null;
+        return {
+          async: async (kind) => {
+            if (kind === "string") return typeof stored === "string" ? stored : await stored.text();
+            if (kind === "uint8array") {
+              if (stored instanceof Uint8Array) return stored;
+              return new Uint8Array(await stored.arrayBuffer());
+            }
+            return stored;
+          },
+        };
+      }
+      this._files.set(pathName, data);
+      return this;
+    }
+    async generateAsync() {
+      return { _mockZip: this };
+    }
+    static async loadAsync(zipFile) {
+      return zipFile._mockZip;
+    }
+  }
+
+  const exportedZip = await storage.exportReleafZipBlob(MockJSZip, "0.10.0");
+  assert.equal(exportedZip.docCount, 1);
+  assert.equal(exportedZip.fileCount, 1);
+
+  await storage.idbClearLibrary();
+  assert.equal(await storage.idbHasLibraryFile("fp:zip-doc"), false);
+
+  const inspected = await storage.inspectReleafZip(MockJSZip, exportedZip.blob);
+  assert.equal(inspected.fileCount, 1);
+
+  const restored = await storage.importReleafZip(inspected.zip, inspected.payload, { mode: "merge" });
+  assert.equal(restored.filesRestored, 1);
+  assert.equal(await storage.idbHasLibraryFile("fp:zip-doc"), true);
+  const restoredMeta = await storage.idbGetLibraryMeta("fp:zip-doc");
+  assert.equal(restoredMeta.hasFile, true);
+  assert.equal(restoredMeta.pinned, true);
 }
 
 console.log("JS_UNIT_TESTS_OK");

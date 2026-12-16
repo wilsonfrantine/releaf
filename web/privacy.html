@@ -107,7 +107,7 @@
       <li><strong>Acesso restrito aos arquivos escolhidos:</strong> o Releaf só acessa os documentos que você seleciona explicitamente no Google Picker e o arquivo <code>releaf-sync.json</code> criado pelo próprio aplicativo para sincronizar suas anotações e progresso.</li>
       <li><strong>Sem acesso ao restante do Drive:</strong> o aplicativo não lista, lê nem modifica outros arquivos da sua conta Google.</li>
       <li><strong>Sem coleta de perfil:</strong> o Releaf não solicita escopos de e-mail, nome ou foto de perfil.</li>
-      <li><strong>Token temporário em memória:</strong> o token OAuth permanece apenas na memória da aba aberta e é descartado ao fechar ou desconectar.</li>
+      <li><strong>Sessão local temporária:</strong> o token OAuth temporário (1 hora) fica salvo apenas no armazenamento local do navegador (<code>localStorage</code>) para evitar logins repetidos ao recarregar a página, e é apagado imediatamente ao clicar em <em>Desconectar</em>.</li>
     </ul>
     <p>
       <strong>Declaração de Uso Limitado (Google API Services User Data Policy):</strong> o uso e a transferência pelo Releaf Reader de informações recebidas das APIs do Google seguem rigorosamente a
@@ -118,7 +118,7 @@
     <h2>3. Integração opcional com Microsoft OneDrive</h2>
     <p>Se você optar por conectar o Microsoft OneDrive (via OAuth 2.0 com PKCE direto no navegador):</p>
     <ul>
-      <li>O aplicativo solicita <code>Files.Read</code> (para navegar e baixar diretamente para o seu navegador os documentos que você escolher abrir) e <code>Files.ReadWrite.AppFolder</code> (para salvar e mesclar suas anotações exclusivamente dentro da pasta isolada <code>Apps/Releaf</code>).</li>
+      <li>O aplicativo solicita <code>Files.Read</code> (para navegar e baixar diretamente para o seu navegador os documentos que você escolher abrir), <code>Files.ReadWrite.AppFolder</code> (para salvar e mesclar suas anotações exclusivamente dentro da pasta isolada <code>Apps/Releaf</code>) e <code>offline_access</code> (para renovação silenciosa do token no navegador sem pedir login a cada recarregamento).</li>
       <li>O Releaf nunca grava nem altera arquivos fora da pasta dedicada <code>Apps/Releaf</code> e todo o tráfego ocorre diretamente entre o seu navegador e os servidores oficiais da Microsoft (Microsoft Graph).</li>
     </ul>
 

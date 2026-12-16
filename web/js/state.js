@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.9.0";
+export const APP_VERSION = "0.10.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_PAPERS = ["original", "sepia", "dark", "night"];
@@ -119,12 +119,10 @@ export function saveEbookPrefs(prefs) {
 export const DEFAULT_LIBRARY_PREFS = {
   autoSave: true,
   cacheMaxMb: 500, // 250 | 500 | 1024 | 2048
-  pdfMaxMb: 50, // 0 | 5 | 10 | 25 | 50 | 100 | 250
   recentCollapsed: false,
 };
 
 const LIB_CACHE_LIMITS = [250, 500, 1024, 2048];
-const LIB_PDF_LIMITS = [0, 5, 10, 25, 50, 100, 250];
 
 export function loadLibraryPrefs() {
   try {
@@ -139,9 +137,6 @@ export function loadLibraryPrefs() {
       cacheMaxMb: LIB_CACHE_LIMITS.includes(Number(parsed?.cacheMaxMb))
         ? Number(parsed.cacheMaxMb)
         : DEFAULT_LIBRARY_PREFS.cacheMaxMb,
-      pdfMaxMb: LIB_PDF_LIMITS.includes(Number(parsed?.pdfMaxMb))
-        ? Number(parsed.pdfMaxMb)
-        : DEFAULT_LIBRARY_PREFS.pdfMaxMb,
       recentCollapsed:
         typeof parsed?.recentCollapsed === "boolean"
           ? parsed.recentCollapsed

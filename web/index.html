@@ -267,89 +267,100 @@ try {
     </div>
   </header>
 
-  <div class="lib-settings-panel home-settings-panel" id="libSettingsPanel" hidden>
-    <label class="pref-toggle lib-autosave-toggle">
-      <span>Guardar últimas leituras para ler offline</span>
-      <input type="checkbox" id="libAutoSaveCheck" checked>
-    </label>
-    <div class="lib-foot-right">
-      <label class="lib-limit-wrap">
-        <span>Espaço reservado</span>
-        <select id="libCacheLimitSelect" class="select-input compact-select" aria-label="Espaço reservado para leituras recentes">
-          <option value="250">250 MB</option>
-          <option value="500" selected>500 MB</option>
-          <option value="1024">1 GB</option>
-          <option value="2048">2 GB</option>
-        </select>
-      </label>
-      <label class="lib-limit-wrap">
-        <span>PDFs de até</span>
-        <select id="libPdfLimitSelect" class="select-input compact-select" aria-label="Limite de tamanho automático para PDFs">
-          <option value="0">Só quando eu pedir</option>
-          <option value="5">5 MB</option>
-          <option value="10">10 MB</option>
-          <option value="25">25 MB</option>
-          <option value="50" selected>50 MB</option>
-          <option value="100">100 MB</option>
-          <option value="250">250 MB</option>
-        </select>
-      </label>
-      <div class="lib-sync-actions">
-        <button type="button" class="btn btn-ghost sm" id="libExportBackupBtn">Salvar notas (.json)</button>
-        <button type="button" class="btn btn-ghost sm" id="libImportBackupBtn">Restaurar notas (.json)</button>
-      </div>
-      <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar estante</button>
+  <div class="drawer-backdrop" id="libSettingsBackdrop" hidden></div>
+  <aside class="lib-settings-drawer" id="libSettingsPanel" role="dialog" aria-modal="true" aria-label="Configurações da estante" hidden>
+    <div class="inspector-head">
+      <h2>Configurações da estante</h2>
       <button type="button" class="icon-btn sm" id="libSettingsCloseBtn" aria-label="Fechar configurações da estante" title="Fechar">✕</button>
     </div>
-    <div class="lib-status-legend" aria-label="Legenda dos ícones de disponibilidade">
-      <span class="lib-legend-item">
-        <svg class="lib-legend-icon is-pinned" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="8.5" fill="currentColor" stroke="none"/>
-          <path d="M6.4 10.2 8.9 12.7 13.8 7.5" fill="none" stroke="var(--bg-surface)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span>Sempre disponível</span>
-      </span>
-      <span class="lib-legend-item">
-        <svg class="lib-legend-icon is-recent" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
-          <path d="M6.5 10.2 8.9 12.6 13.6 7.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span>Disponível aqui</span>
-      </span>
-      <span class="lib-legend-item">
-        <svg class="lib-legend-icon is-pointer" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M3 6.2A1.7 1.7 0 0 1 4.7 4.5h3.2l1.6 1.7h5.8A1.7 1.7 0 0 1 17 7.9v6.4a1.7 1.7 0 0 1-1.7 1.7H4.7A1.7 1.7 0 0 1 3 14.3V6.2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-        </svg>
-        <span>No computador</span>
-      </span>
-      <span class="lib-legend-item">
-        <svg class="lib-legend-icon is-cloud" viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M6.2 15.5h8.1a3.1 3.1 0 0 0 .45-6.16A4.35 4.35 0 0 0 6.3 8.05 3.35 3.35 0 0 0 6.2 15.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-        </svg>
-        <span>Na nuvem</span>
-      </span>
-      <span class="lib-legend-item">
-        <svg class="lib-legend-icon is-missing" viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M10 6.5v6.5m0 0-2.6-2.6M10 13l2.6-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span>Selecionar arquivo</span>
-      </span>
-      <details class="lib-gdrive-advanced" id="cloudAdvancedDetails">
-        <summary>Avançado (Nuvem)</summary>
-        <div class="lib-gdrive-adv-fields">
-          <input type="text" id="gdriveClientIdInput" class="lib-gdrive-input" placeholder="Google Drive Client ID (opcional)" autocomplete="off" spellcheck="false" aria-label="Google Drive Client ID personalizado">
-          <input type="password" id="gdriveApiKeyInput" class="lib-gdrive-input lib-gdrive-key" placeholder="Google API Key (opcional)" autocomplete="off" spellcheck="false" aria-label="Google Drive API Key personalizada">
-          <button type="button" class="btn btn-ghost sm" id="gdriveSaveConfigBtn">Salvar Google</button>
+
+    <div class="lib-drawer-body">
+      <section class="lib-drawer-section">
+        <p class="pill-menu-heading">ARMAZENAMENTO</p>
+        <label class="pref-toggle lib-autosave-toggle">
+          <span>Guardar últimas leituras offline</span>
+          <input type="checkbox" id="libAutoSaveCheck" checked>
+        </label>
+        <label class="pref-toggle">
+          <span>Espaço reservado</span>
+          <select id="libCacheLimitSelect" class="select-input compact-select" aria-label="Espaço reservado para leituras recentes">
+            <option value="250">250 MB</option>
+            <option value="500" selected>500 MB</option>
+            <option value="1024">1 GB</option>
+            <option value="2048">2 GB</option>
+          </select>
+        </label>
+        <div class="lib-drawer-actions">
+          <button type="button" class="btn btn-ghost sm" id="libClearRecentBtn">Liberar recentes</button>
+          <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar estante</button>
         </div>
-        <div class="lib-gdrive-adv-fields">
-          <input type="text" id="onedriveClientIdInput" class="lib-gdrive-input" placeholder="OneDrive Client ID personalizado (opcional)" autocomplete="off" spellcheck="false" aria-label="OneDrive Client ID personalizado">
-          <button type="button" class="btn btn-ghost sm" id="onedriveSaveConfigBtn">Salvar OneDrive</button>
+      </section>
+
+      <section class="lib-drawer-section">
+        <p class="pill-menu-heading">BACKUP &amp; BIBLIOTECA</p>
+        <p class="lib-drawer-hint">O backup leve (.json) salva toda a estante, progresso e anotações. O pacote .zip inclui também os arquivos guardados offline.</p>
+        <div class="lib-drawer-stack">
+          <button type="button" class="btn btn-ghost sm" id="libExportBackupBtn">Exportar estante e notas (.json)</button>
+          <button type="button" class="btn btn-ghost sm" id="libExportZipBtn">Exportar biblioteca completa (.zip)</button>
+          <button type="button" class="btn btn-ghost sm" id="libImportBackupBtn">Restaurar (.json ou .zip)</button>
         </div>
-      </details>
+      </section>
+
+      <section class="lib-drawer-section">
+        <p class="pill-menu-heading">ÍCONES DOS LIVROS</p>
+        <div class="lib-status-legend" aria-label="Legenda dos ícones de origem e disponibilidade">
+          <span class="lib-legend-item">
+            <svg class="lib-legend-icon is-cloud is-ref" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M5.6 15.6h8.9a3.3 3.3 0 0 0 .5-6.56A4.7 4.7 0 0 0 6 7.6 3.5 3.5 0 0 0 5.6 15.6Z" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>
+            </svg>
+            <span>Nuvem (Drive / OneDrive)</span>
+          </span>
+          <span class="lib-legend-item">
+            <svg class="lib-legend-icon is-local is-pointer" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M2.8 6a1.7 1.7 0 0 1 1.7-1.7h3.3l1.6 1.7h6.1A1.7 1.7 0 0 1 17.2 7.7v6.6A1.7 1.7 0 0 1 15.5 16h-11a1.7 1.7 0 0 1-1.7-1.7V6Z" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>
+            </svg>
+            <span>Dispositivo / pasta local</span>
+          </span>
+          <span class="lib-legend-item">
+            <svg class="lib-legend-icon is-local is-unlinked" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M2.8 6a1.7 1.7 0 0 1 1.7-1.7h3.3l1.6 1.7h6.1A1.7 1.7 0 0 1 17.2 7.7v6.6A1.7 1.7 0 0 1 15.5 16h-11a1.7 1.7 0 0 1-1.7-1.7V6Z" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>
+            </svg>
+            <span>Contorno vazio: só referência</span>
+          </span>
+          <span class="lib-legend-item">
+            <svg class="lib-legend-icon is-recent" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M5.6 15.6h8.9a3.3 3.3 0 0 0 .5-6.56A4.7 4.7 0 0 0 6 7.6 3.5 3.5 0 0 0 5.6 15.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M7.6 11.4 9.4 13.2 12.9 9.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Contorno com ✓: recente (cache)</span>
+          </span>
+          <span class="lib-legend-item">
+            <svg class="lib-legend-icon is-pinned" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M5.6 15.6h8.9a3.3 3.3 0 0 0 .5-6.56A4.7 4.7 0 0 0 6 7.6 3.5 3.5 0 0 0 5.6 15.6Z" fill="currentColor" stroke="none"/>
+              <path d="M7.5 11.4 9.4 13.3 13 9.4" fill="none" stroke="var(--bg-surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Preenchido com ✓: fixado offline</span>
+          </span>
+        </div>
+      </section>
+
+      <section class="lib-drawer-section">
+        <details class="lib-gdrive-advanced" id="cloudAdvancedDetails">
+          <summary>Credenciais personalizadas (dev)</summary>
+          <div class="lib-gdrive-adv-fields">
+            <input type="text" id="gdriveClientIdInput" class="lib-gdrive-input" placeholder="Google Drive Client ID (opcional)" autocomplete="off" spellcheck="false" aria-label="Google Drive Client ID personalizado">
+            <input type="password" id="gdriveApiKeyInput" class="lib-gdrive-input" placeholder="Google API Key (opcional)" autocomplete="off" spellcheck="false" aria-label="Google Drive API Key personalizada">
+            <button type="button" class="btn btn-ghost sm" id="gdriveSaveConfigBtn">Salvar Google</button>
+          </div>
+          <div class="lib-gdrive-adv-fields">
+            <input type="text" id="onedriveClientIdInput" class="lib-gdrive-input" placeholder="OneDrive Client ID personalizado (opcional)" autocomplete="off" spellcheck="false" aria-label="OneDrive Client ID personalizado">
+            <button type="button" class="btn btn-ghost sm" id="onedriveSaveConfigBtn">Salvar OneDrive</button>
+          </div>
+        </details>
+      </section>
     </div>
-    <input type="file" id="backupImportInput" accept=".json,application/json" hidden>
-  </div>
+    <input type="file" id="backupImportInput" accept=".json,.zip,application/json,application/zip" hidden>
+  </aside>
 
   <main class="home-main">
     <section class="home-card">

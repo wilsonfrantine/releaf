@@ -65,12 +65,16 @@ import {
 } from "./state.js";
 import {
   exportReleafBackupPayload,
+  exportReleafZipBlob,
   idbLoadReadingState,
   idbSaveReadingState,
   importReleafBackupPayload,
+  importReleafZip,
+  inspectReleafZip,
   isValidReleafBackup,
 } from "./storage.js";
 import { initTooltips } from "./tooltip.js";
+import { ensureJsZip } from "./vendor-loader.js";
 import {
   $,
   clamp,
@@ -1992,9 +1996,9 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
     syncSidebarBookHeader();
     if (resumePage > 1) {
       toast(`Retomando da página ${resumePage}`, 2600);
-    } else if (libRes?.skippedLargePdf) {
+    } else if (libRes?.skippedOversized) {
       toast(
-        `Abri "${adapter.name}" sem ocupar espaço extra (ele passa de ${libRes.limitMb} MB). Suas anotações continuam sendo salvas normalmente.`,
+        `Abri "${adapter.name}" sem ocupar espaço extra (ele passa do espaço reservado de ${libRes.budgetMb} MB). Suas anotações continuam sendo salvas normalmente.`,
         3800,
       );
     } else {
@@ -2688,12 +2692,35 @@ function bindEvents() {
     const stamp = new Date().toISOString().slice(0, 10);
     downloadText(JSON.stringify(payload, null, 2), `releaf-backup-${stamp}.json`, "application/json");
     const count = payload.libraryMeta.length;
-    toast(`Notas salvas (${count} ${count === 1 ? "livro" : "livros"}).`, 2600);
+    toast(`Backup leve salvo (${count} ${count === 1 ? "livro" : "livros"}).`, 2600);
   });
 
-  let pendingBackupPayload = null;
+  $("libExportZipBtn")?.addEventListener("click", async () => {
+    showAppLoader("Gerando pacote .zip da biblioteca…", 90);
+    try {
+      const JSZip = await ensureJsZip();
+      const res = await exportReleafZipBlob(JSZip, APP_VERSION);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const url = URL.createObjectURL(res.blob);
+      const anchor = document.createElement("a");
+      anchor.href = url;
+      anchor.download = `releaf-biblioteca-${stamp}.zip`;
+      anchor.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      toast(
+        `Biblioteca exportada (${res.docCount} ${res.docCount === 1 ? "livro" : "livros"}, ${res.fileCount} ${res.fileCount === 1 ? "arquivo" : "arquivos"} offline).`,
+        3200,
+      );
+    } catch (err) {
+      toast(`Não foi possível gerar o .zip: ${err.message}`);
+    } finally {
+      hideAppLoader();
+    }
+  });
+
+  let pendingBackupSource = null;
   const closeBackupImportModal = () => {
-    pendingBackupPayload = null;
+    pendingBackupSource = null;
     const modal = $("backupImportModal");
     if (modal) modal.hidden = true;
   };
@@ -2704,41 +2731,68 @@ function bindEvents() {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
+    const isZip = file.name.toLowerCase().endsWith(".zip") || file.type === "application/zip";
     try {
-      const parsed = JSON.parse(await file.text());
-      if (!isValidReleafBackup(parsed)) {
-        toast("Arquivo .json não é um backup válido do Releaf.");
-        return;
+      let parsed = null;
+      let zipInstance = null;
+      let zipFileCount = 0;
+      if (isZip) {
+        showAppLoader("Lendo pacote .zip…", 90);
+        try {
+          const JSZip = await ensureJsZip();
+          const inspected = await inspectReleafZip(JSZip, file);
+          parsed = inspected.payload;
+          zipInstance = inspected.zip;
+          zipFileCount = inspected.fileCount;
+        } finally {
+          hideAppLoader();
+        }
+      } else {
+        parsed = JSON.parse(await file.text());
+        if (!isValidReleafBackup(parsed)) {
+          toast("Arquivo .json não é um backup válido do Releaf.");
+          return;
+        }
       }
-      pendingBackupPayload = parsed;
+      pendingBackupSource = { kind: isZip ? "zip" : "json", payload: parsed, zip: zipInstance };
       const docCount = Array.isArray(parsed.libraryMeta) ? parsed.libraryMeta.length : Object.keys(parsed.annotations || {}).length;
       const annotDocs = Object.keys(parsed.annotations || {}).length;
       const bmDocs = Object.keys(parsed.bookmarks || {}).length;
       if ($("backupImportSummary")) {
-        $("backupImportSummary").textContent = `${file.name} · ${docCount} documentos · ${annotDocs} com anotações · ${bmDocs} com favoritos`;
+        const parts = [`${file.name}`, `${docCount} documentos`];
+        if (zipFileCount > 0) parts.push(`${zipFileCount} arquivos offline`);
+        parts.push(`${annotDocs} com anotações`, `${bmDocs} com favoritos`);
+        $("backupImportSummary").textContent = parts.join(" · ");
       }
       const modal = $("backupImportModal");
       if (modal) modal.hidden = false;
       requestAnimationFrame(() => $("backupMergeBtn")?.focus());
-    } catch {
-      toast("Não foi possível ler o arquivo de backup (.json).");
+    } catch (err) {
+      toast(err?.message || "Não foi possível ler o arquivo de backup (.json ou .zip).");
     }
   });
   const applyBackupImport = async (mode) => {
-    const payload = pendingBackupPayload;
+    const source = pendingBackupSource;
     closeBackupImportModal();
-    if (!payload) return;
+    if (!source?.payload) return;
+    showAppLoader(source.kind === "zip" ? "Restaurando biblioteca (.zip)…" : "Restaurando backup…", 90);
     try {
-      const stats = await importReleafBackupPayload(payload, { mode });
+      const stats =
+        source.kind === "zip" && source.zip
+          ? await importReleafZip(source.zip, source.payload, { mode })
+          : await importReleafBackupPayload(source.payload, { mode });
       await reloadAfterSyncOrImport();
+      const extraFiles = stats.filesRestored ? ` e ${stats.filesRestored} arquivos` : "";
       toast(
         mode === "replace"
-          ? `Backup restaurado (${stats.docsTouched} documentos).`
-          : `Backup mesclado (${stats.docsTouched} documentos atualizados).`,
-        3000,
+          ? `Backup restaurado (${stats.docsTouched} documentos${extraFiles}).`
+          : `Backup mesclado (${stats.docsTouched} documentos${extraFiles}).`,
+        3200,
       );
     } catch (err) {
       toast(`Erro ao importar backup: ${err.message}`);
+    } finally {
+      hideAppLoader();
     }
   };
   $("backupMergeBtn")?.addEventListener("click", () => applyBackupImport("merge"));
@@ -2833,8 +2887,10 @@ function bindEvents() {
     closeHomePopovers();
     if (!isGdriveConfigured()) {
       const panel = $("libSettingsPanel");
+      const backdrop = $("libSettingsBackdrop");
       const btn = $("libSettingsBtn");
       if (panel) panel.hidden = false;
+      if (backdrop) backdrop.hidden = false;
       if (btn) {
         btn.setAttribute("aria-expanded", "true");
         btn.classList.add("is-active");
@@ -2900,7 +2956,7 @@ function bindEvents() {
         syncGdriveConfigUI();
       }
       if (syncOd) {
-        const res = await syncBackupWithOneDrive({ appVersion: APP_VERSION });
+        const res = await syncBackupWithOneDrive({ appVersion: APP_VERSION, silent: true });
         if (res.ok && res.mergedFromOneDrive?.docsTouched > 0) pulledRemote = true;
         syncOneDriveUI();
       }
@@ -2914,6 +2970,9 @@ function bindEvents() {
   scheduleCloudAutoSync = debounce(() => {
     runCloudAutoSync();
   }, 3500);
+
+  // Silent background sync on initial load when a persisted token or OneDrive refresh token is ready
+  setTimeout(() => runCloudAutoSync(), 1200);
 
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") {
@@ -2998,15 +3057,17 @@ function bindEvents() {
   const promptOneDriveConfig = () => {
     closeHomePopovers();
     const panel = $("libSettingsPanel");
+    const backdrop = $("libSettingsBackdrop");
     const btn = $("libSettingsBtn");
     const adv = $("cloudAdvancedDetails");
     if (panel) panel.hidden = false;
+    if (backdrop) backdrop.hidden = false;
     if (btn) {
       btn.setAttribute("aria-expanded", "true");
       btn.classList.add("is-active");
     }
     if (adv) adv.open = true;
-    toast("Informe o Client ID do OneDrive (Azure Entra ID) em Avançado (Nuvem).", 3800);
+    toast("Informe o Client ID do OneDrive (Azure Entra ID) em Credenciais personalizadas.", 3800);
     requestAnimationFrame(() => odClientInput?.focus());
   };
 
@@ -3623,6 +3684,10 @@ function bindEvents() {
       }
       if ($("largeWarning") && !$("largeWarning").hidden) {
         decideLargeFile(false);
+        return;
+      }
+      if ($("libSettingsPanel") && !$("libSettingsPanel").hidden) {
+        library.closeModal();
         return;
       }
       if ($("onedrivePickerModal") && !$("onedrivePickerModal").hidden) {

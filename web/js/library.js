@@ -128,24 +128,24 @@ export class LibraryController {
       this.closeRemoveModal();
       if (item) await this.deleteLibraryEntry(item.key);
     });
+    const setSettingsDrawerOpen = (open) => {
+      const panel = $("libSettingsPanel");
+      const backdrop = $("libSettingsBackdrop");
+      const btn = $("libSettingsBtn");
+      const next = Boolean(open);
+      if (panel) panel.hidden = !next;
+      if (backdrop) backdrop.hidden = !next;
+      if (btn) {
+        btn.setAttribute("aria-expanded", String(next));
+        btn.classList.toggle("is-active", next);
+      }
+    };
     $("libSettingsBtn")?.addEventListener("click", () => {
       const panel = $("libSettingsPanel");
-      const btn = $("libSettingsBtn");
-      if (!panel || !btn) return;
-      const open = panel.hidden;
-      panel.hidden = !open;
-      btn.setAttribute("aria-expanded", String(open));
-      btn.classList.toggle("is-active", open);
+      setSettingsDrawerOpen(panel ? panel.hidden : false);
     });
-    $("libSettingsCloseBtn")?.addEventListener("click", () => {
-      const panel = $("libSettingsPanel");
-      const btn = $("libSettingsBtn");
-      if (panel) panel.hidden = true;
-      if (btn) {
-        btn.setAttribute("aria-expanded", "false");
-        btn.classList.remove("is-active");
-      }
-    });
+    $("libSettingsCloseBtn")?.addEventListener("click", () => setSettingsDrawerOpen(false));
+    $("libSettingsBackdrop")?.addEventListener("click", () => setSettingsDrawerOpen(false));
 
     $("libFilterToggleBtn")?.addEventListener("click", () => {
       const panel = $("libFilterPanel");
@@ -194,11 +194,7 @@ export class LibraryController {
       this.updateStorageBanner();
     });
 
-    $("libPdfLimitSelect")?.addEventListener("change", (e) => {
-      S.libraryPrefs.pdfMaxMb = Number(e.target.value) || 0;
-      saveLibraryPrefs(S.libraryPrefs);
-      this.syncPrefsUI();
-    });
+    $("libClearRecentBtn")?.addEventListener("click", () => this.clearRecentCache());
 
     const clearBtn = $("libClearAllBtn");
     clearBtn?.addEventListener("click", async () => {
@@ -209,7 +205,7 @@ export class LibraryController {
         clearTimeout(this._clearArmTimer);
         this._clearArmTimer = setTimeout(() => {
           clearBtn.classList.remove("is-armed");
-          clearBtn.textContent = "Limpar biblioteca";
+          clearBtn.textContent = "Limpar estante";
         }, 4000);
         return;
       }
@@ -218,6 +214,7 @@ export class LibraryController {
       clearBtn.textContent = "Limpar estante";
       await idbClearLibrary();
       this._currentHasFile = false;
+      this._currentPinned = false;
       await this.refresh();
       this.updateStorageBanner();
       toast("Estante local limpa (anotações mantidas).", 2600);
@@ -229,15 +226,10 @@ export class LibraryController {
   syncPrefsUI() {
     const autoCheck = $("libAutoSaveCheck");
     const cacheSel = $("libCacheLimitSelect");
-    const limitSel = $("libPdfLimitSelect");
     if (autoCheck) autoCheck.checked = Boolean(S.libraryPrefs.autoSave);
     if (cacheSel) {
       cacheSel.value = String(S.libraryPrefs.cacheMaxMb || 500);
       cacheSel.disabled = !S.libraryPrefs.autoSave;
-    }
-    if (limitSel) {
-      limitSel.value = String(S.libraryPrefs.pdfMaxMb);
-      limitSel.disabled = !S.libraryPrefs.autoSave;
     }
   }
 
@@ -316,8 +308,10 @@ export class LibraryController {
   closeModal() {
     this.closeRemoveModal();
     const panel = $("libSettingsPanel");
+    const backdrop = $("libSettingsBackdrop");
     const btn = $("libSettingsBtn");
     if (panel) panel.hidden = true;
+    if (backdrop) backdrop.hidden = true;
     if (btn) {
       btn.setAttribute("aria-expanded", "false");
       btn.classList.remove("is-active");
@@ -427,26 +421,19 @@ export class LibraryController {
       hasFile = false;
     }
 
-    let skippedLargePdf = false;
-    const maxPdfBytes = (Number(S.libraryPrefs.pdfMaxMb) || 0) * 1024 * 1024;
-    const maxEbookBytes = 100 * 1024 * 1024;
+    let skippedOversized = false;
+    const budgetMb = Number(S.libraryPrefs.cacheMaxMb) || 500;
 
     if (!hasHandle && !hasFile && doc.file && S.libraryPrefs.autoSave) {
-      const canSave = doc.isReflow
-        ? doc.size <= maxEbookBytes
-        : maxPdfBytes > 0 && doc.size <= maxPdfBytes;
-
-      if (canSave) {
-        const space = await this.#ensureAutoCacheSpace(doc.size || 0, key);
-        if (space.ok) {
-          const ok = await idbSaveLibraryFile(key, doc.file);
-          if (ok) {
-            hasFile = true;
-            requestPersistentStorage();
-          }
+      const space = await this.#ensureAutoCacheSpace(doc.size || 0, key);
+      if (space.ok) {
+        const ok = await idbSaveLibraryFile(key, doc.file);
+        if (ok) {
+          hasFile = true;
+          requestPersistentStorage();
         }
-      } else if (!doc.isReflow && maxPdfBytes > 0) {
-        skippedLargePdf = true;
+      } else if ((doc.size || 0) > budgetMb * 1024 * 1024) {
+        skippedOversized = true;
       }
     }
 
@@ -490,7 +477,7 @@ export class LibraryController {
     await idbSaveLibraryMeta(entry);
     await this.refresh();
     this.onLibraryMutated?.();
-    return { skippedLargePdf, limitMb: S.libraryPrefs.pdfMaxMb, hasFile, hasHandle };
+    return { skippedOversized, budgetMb, hasFile, hasHandle };
   }
 
   updateDocumentProgress(doc, stats) {
@@ -811,26 +798,58 @@ export class LibraryController {
     );
   }
 
-  #buildStatusBadgeIcon(statusKind) {
+  async clearRecentCache() {
+    const targets = S.libraryItems.filter((it) => it.hasFile && !it.pinned);
+    if (!targets.length) {
+      toast("Não há cópias recentes temporárias para liberar.", 2200);
+      return { cleared: 0, freedBytes: 0 };
+    }
+    let freedBytes = 0;
+    for (const item of targets) {
+      await idbDeleteLibraryFile(item.key);
+      await idbSaveLibraryMeta({ ...item, hasFile: false, pinned: false });
+      freedBytes += item.size || 0;
+    }
+    await this.refresh();
+    await this.updateStorageBanner();
+    toast(
+      `Espaço recente liberado (${fmtSize(freedBytes)}) — livros fixados e notas mantidos.`,
+      2800,
+    );
+    return { cleared: targets.length, freedBytes };
+  }
+
+  #buildStatusBadgeIcon(origin, state) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "0 0 20 20");
     svg.setAttribute("aria-hidden", "true");
-    if (statusKind === "pinned") {
+    if (origin === "cloud") {
+      const cloudPath = "M5.6 15.6h8.9a3.3 3.3 0 0 0 .5-6.56A4.7 4.7 0 0 0 6 7.6 3.5 3.5 0 0 0 5.6 15.6Z";
+      if (state === "pinned") {
+        svg.innerHTML =
+          `<path d="${cloudPath}" fill="currentColor" stroke="none"/>` +
+          `<path d="M7.5 11.4 9.4 13.3 13 9.4" fill="none" stroke="var(--bg-surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+      } else if (state === "recent") {
+        svg.innerHTML =
+          `<path d="${cloudPath}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>` +
+          `<path d="M7.6 11.4 9.4 13.2 12.9 9.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>`;
+      } else {
+        svg.innerHTML = `<path d="${cloudPath}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>`;
+      }
+      return svg;
+    }
+
+    const folderPath = "M2.8 6a1.7 1.7 0 0 1 1.7-1.7h3.3l1.6 1.7h6.1A1.7 1.7 0 0 1 17.2 7.7v6.6A1.7 1.7 0 0 1 15.5 16h-11a1.7 1.7 0 0 1-1.7-1.7V6Z";
+    if (state === "pinned") {
       svg.innerHTML =
-        `<circle cx="10" cy="10" r="8.5" fill="currentColor" stroke="none"/>` +
-        `<path d="M6.4 10.2 8.9 12.7 13.8 7.5" fill="none" stroke="var(--bg-surface)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
-    } else if (statusKind === "recent") {
+        `<path d="${folderPath}" fill="currentColor" stroke="none"/>` +
+        `<path d="M7.2 11.1 9.2 13.1 13.1 9" fill="none" stroke="var(--bg-surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (state === "recent") {
       svg.innerHTML =
-        `<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/>` +
-        `<path d="M6.5 10.2 8.9 12.6 13.6 7.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
-    } else if (statusKind === "pointer") {
-      svg.innerHTML = `<path d="M3 6.2A1.7 1.7 0 0 1 4.7 4.5h3.2l1.6 1.7h5.8A1.7 1.7 0 0 1 17 7.9v6.4a1.7 1.7 0 0 1-1.7 1.7H4.7A1.7 1.7 0 0 1 3 14.3V6.2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`;
-    } else if (statusKind === "cloud") {
-      svg.innerHTML = `<path d="M6.2 15.5h8.1a3.1 3.1 0 0 0 .45-6.16A4.35 4.35 0 0 0 6.3 8.05 3.35 3.35 0 0 0 6.2 15.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`;
+        `<path d="${folderPath}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>` +
+        `<path d="M7.3 11.1 9.2 13 13 9.1" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>`;
     } else {
-      svg.innerHTML =
-        `<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/>` +
-        `<path d="M10 6.5v6.5m0 0-2.6-2.6M10 13l2.6-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+      svg.innerHTML = `<path d="${folderPath}" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>`;
     }
     return svg;
   }
@@ -865,12 +884,15 @@ export class LibraryController {
     const grid = $("libGrid");
     const empty = $("libEmptyState");
     const clearBtn = $("libClearAllBtn");
+    const clearRecentBtn = $("libClearRecentBtn");
 
     const hasItems = S.libraryItems.length > 0;
+    const hasRecentCache = S.libraryItems.some((it) => it.hasFile && !it.pinned);
     if (shelfSec) shelfSec.hidden = !hasItems;
     if (emptyHome) emptyHome.hidden = hasItems;
     homeCard?.classList.toggle("has-books", hasItems);
     if (clearBtn) clearBtn.disabled = !hasItems;
+    if (clearRecentBtn) clearRecentBtn.disabled = !hasRecentCache;
     if (!grid) return;
 
     grid.replaceChildren();
@@ -934,37 +956,50 @@ export class LibraryController {
       const hasCloud =
         (item.sourceKind === "gdrive" && item.driveFileId) ||
         (item.sourceKind === "onedrive" && item.onedriveItemId);
+      const origin = hasCloud ? "cloud" : "local";
+      const state = item.hasFile ? (item.pinned ? "pinned" : "recent") : "ref";
       const cloudProvider = item.sourceKind === "onedrive" ? "OneDrive" : "Google Drive";
-      const statusKind = item.hasFile
-        ? (item.pinned ? "pinned" : "recent")
-        : item.hasHandle
-          ? "pointer"
-          : hasCloud
-            ? "cloud"
-            : "missing";
-      const statusSummary = {
-        pinned: "Sempre disponível",
-        recent: "Disponível aqui",
-        pointer: "No computador",
-        cloud: `Na nuvem (${cloudProvider})`,
-        missing: "Selecionar arquivo",
-      }[statusKind];
-      const statusTip = {
-        pinned: "Sempre disponível neste aparelho (use o ✕ na capa para liberar espaço)",
-        recent: "Disponível aqui (pode sair se faltar espaço) — toque para manter sempre disponível",
-        pointer: "Aberto direto do seu computador sem duplicar espaço — toque para salvar cópia aqui",
-        cloud: `No ${cloudProvider} — toque para baixar e manter sempre disponível`,
-        missing: "Apenas notas e página salvas — toque para selecionar o arquivo",
-      }[statusKind];
+      const originLabel = hasCloud ? cloudProvider : "Dispositivo";
+
+      let statusSummary = "";
+      let statusTip = "";
+      if (origin === "cloud") {
+        if (state === "pinned") {
+          statusSummary = `${cloudProvider} · Fixado offline`;
+          statusTip = `Do ${cloudProvider} — fixado offline neste aparelho (use o ✕ na capa para liberar espaço)`;
+        } else if (state === "recent") {
+          statusSummary = `${cloudProvider} · Recente`;
+          statusTip = `Do ${cloudProvider} — em cache recente (pode sair se faltar espaço). Toque para fixar offline`;
+        } else {
+          statusSummary = `Na nuvem (${cloudProvider})`;
+          statusTip = `Apenas no ${cloudProvider} — toque para baixar e fixar offline`;
+        }
+      } else if (state === "pinned") {
+        statusSummary = `${originLabel} · Fixado offline`;
+        statusTip = "Do dispositivo — fixado offline neste aparelho (use o ✕ na capa para liberar espaço)";
+      } else if (state === "recent") {
+        statusSummary = `${originLabel} · Recente`;
+        statusTip = "Do dispositivo — em cache recente (pode sair se faltar espaço). Toque para fixar offline";
+      } else if (item.hasHandle) {
+        statusSummary = "Direto da sua pasta";
+        statusTip = "Aberto direto da sua pasta sem duplicar espaço — toque para salvar cópia offline";
+      } else {
+        statusSummary = "Apenas referência";
+        statusTip = "Apenas notas e página salvas — toque para selecionar o arquivo novamente";
+      }
 
       openBtn.append(cover, body);
       openBtn.dataset.tip = `${docTitle} · ${fmtSize(item.size)} · ${statusSummary}`;
 
       const foot = el("div", "lib-card-foot");
-      const statusEl = statusKind === "pinned"
-        ? el("span", "lib-status-badge is-pinned")
-        : el("button", `lib-status-badge is-${statusKind}`);
-      if (statusKind === "pinned") {
+      const refVariant = origin === "local" && state === "ref"
+        ? (item.hasHandle ? " is-pointer" : " is-unlinked")
+        : "";
+      const badgeClass = `lib-status-badge is-${origin} is-${state}${refVariant}`;
+      const statusEl = state === "pinned"
+        ? el("span", badgeClass)
+        : el("button", badgeClass);
+      if (state === "pinned") {
         statusEl.setAttribute("role", "img");
       } else {
         statusEl.type = "button";
@@ -975,7 +1010,7 @@ export class LibraryController {
       }
       statusEl.dataset.tip = statusTip;
       statusEl.setAttribute("aria-label", `${docTitle}: ${statusTip}`);
-      statusEl.appendChild(this.#buildStatusBadgeIcon(statusKind));
+      statusEl.appendChild(this.#buildStatusBadgeIcon(origin, state));
 
       const rightFoot = el("div", "lib-card-actions");
       rightFoot.appendChild(el("span", "lib-time", relativeTimeLabel(item.lastOpenedAt)));
