@@ -659,22 +659,20 @@ function makeFakeFile(name, size, seed = 1) {
       assert.equal(new Headers(opts.headers || {}).get("Authorization"), null);
       return new Response(odPdfBytes, { status: 200, headers: { "Content-Type": "application/pdf" } });
     }
-    if (u.includes("/me/drive/special/approot:/releaf-sync.json?")) {
-      return new Response(
-        JSON.stringify({
-          id: "od-sync-1",
-          name: "releaf-sync.json",
-          "@microsoft.graph.downloadUrl": "https://download.1drv.mock/sync",
-        }),
-        { status: 200, headers: { "Content-Type": "application/json" } },
-      );
-    }
-    if (u === "https://download.1drv.mock/sync") {
+    if (u.includes("/me/drive/special/approot:/releaf-sync.json:/content") && (!opts.method || opts.method === "GET")) {
       return new Response(
         JSON.stringify({
           schema: "releaf-backup",
           schemaVersion: 1,
-          libraryMeta: [],
+          libraryMeta: [
+            {
+              key: "fp:od-remote-restored",
+              name: "restaurado-od.pdf",
+              title: "Restaurado do OneDrive",
+              onedriveItemId: "od-restored-id",
+              lastOpenedAt: 800,
+            },
+          ],
           annotations: { "fp:od-doc": [{ id: "od-a1", page: 2, quote: "onedrive note", createdAt: 777 }] },
           readingState: {},
           bookmarks: {},
@@ -727,10 +725,13 @@ function makeFakeFile(name, size, seed = 1) {
     await libOd.openLibraryEntry("fp:od-doc");
     assert.deepEqual(openedFromOd, ["manual.pdf"]);
 
-    const syncRes = await onedrive.syncBackupWithOneDrive({ appVersion: "0.9.0" });
+    const syncRes = await onedrive.syncBackupWithOneDrive({ appVersion: "0.10.1" });
     assert.equal(syncRes.ok, true);
     assert.equal(syncRes.mergedFromOneDrive.annotsMerged, 1);
     assert.ok(putSyncBody.includes("od-a1"));
+    const restoredOdEntry = await storage.idbGetLibraryMeta("fp:od-remote-restored");
+    assert.equal(restoredOdEntry.sourceKind, "onedrive");
+    assert.equal(restoredOdEntry.onedriveItemId, "od-restored-id");
     assert.ok(onedrive.getOneDriveLinkState().lastSyncedAt > 0);
 
     await onedrive.disconnectOneDrive();

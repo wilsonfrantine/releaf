@@ -430,15 +430,19 @@ export async function syncBackupWithDrive({ appVersion = "0.9.0" } = {}) {
     if (existingFile?.id) {
       const dlUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(existingFile.id)}?alt=media`;
       const dlRes = await driveFetch(dlUrl);
-      if (dlRes.ok) {
-        try {
-          const parsed = await dlRes.json();
-          if (isValidReleafBackup(parsed)) {
-            mergedFromDrive = await importReleafBackupPayload(parsed, { mode: "merge" });
-          }
-        } catch {
-          // Ignore malformed remote JSON and overwrite with fresh merged export
+      if (!dlRes.ok) {
+        return {
+          ok: false,
+          reason: dlRes.status === 401 || dlRes.status === 403 ? "permission-denied" : "error",
+        };
+      }
+      try {
+        const parsed = await dlRes.json();
+        if (isValidReleafBackup(parsed)) {
+          mergedFromDrive = await importReleafBackupPayload(parsed, { mode: "merge" });
         }
+      } catch {
+        // Ignore malformed remote JSON and overwrite with fresh merged export
       }
     }
 

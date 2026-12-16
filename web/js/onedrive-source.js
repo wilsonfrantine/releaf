@@ -516,7 +516,7 @@ export async function downloadOneDriveFile(itemId, { name = "documento", mimeTyp
   }
 }
 
-export async function syncBackupWithOneDrive({ appVersion = "0.10.0", silent = false } = {}) {
+export async function syncBackupWithOneDrive({ appVersion = "0.10.1", silent = false } = {}) {
   if (!isOneDriveConfigured()) {
     return { ok: false, reason: "unconfigured" };
   }
@@ -526,33 +526,53 @@ export async function syncBackupWithOneDrive({ appVersion = "0.10.0", silent = f
 
   try {
     let mergedFromOneDrive = null;
-    const metaPath = `/me/drive/special/approot:/${encodeURIComponent(SYNC_FILENAME)}?$select=id,name,@microsoft.graph.downloadUrl`;
-    const metaRes = await graphFetch(metaPath, {}, { silent });
-    if (metaRes.status === 401 || metaRes.status === 403) {
+    const contentPath = `/me/drive/special/approot:/${encodeURIComponent(SYNC_FILENAME)}:/content`;
+    const contentRes = await graphFetch(contentPath, {}, { silent });
+
+    if (contentRes.status === 401 || contentRes.status === 403) {
       return { ok: false, reason: "permission-denied" };
     }
-    if (metaRes.ok) {
-      const meta = await metaRes.json();
-      const dlUrl = meta?.["@microsoft.graph.downloadUrl"];
-      if (dlUrl) {
-        const dlRes = await fetch(dlUrl);
-        if (dlRes.ok) {
-          try {
-            const parsed = await dlRes.json();
-            if (isValidReleafBackup(parsed)) {
-              mergedFromOneDrive = await importReleafBackupPayload(parsed, { mode: "merge" });
-            }
-          } catch {
-            // Overwrite malformed remote JSON below
-          }
+
+    let remoteJsonText = null;
+    if (contentRes.ok) {
+      remoteJsonText = await contentRes.text();
+    } else if (contentRes.status !== 404) {
+      // Fallback: inspect full item metadata (without $select) for @microsoft.graph.downloadUrl
+      const metaPath = `/me/drive/special/approot:/${encodeURIComponent(SYNC_FILENAME)}`;
+      const metaRes = await graphFetch(metaPath, {}, { silent });
+      if (metaRes.status === 401 || metaRes.status === 403) {
+        return { ok: false, reason: "permission-denied" };
+      }
+      if (metaRes.ok) {
+        const meta = await metaRes.json();
+        const dlUrl = meta?.["@microsoft.graph.downloadUrl"];
+        if (!dlUrl) {
+          return { ok: false, reason: "error", error: new Error("Não foi possível ler o backup remoto.") };
         }
+        const dlRes = await fetch(dlUrl);
+        if (!dlRes.ok) {
+          return { ok: false, reason: "error", error: new Error(`HTTP ${dlRes.status}`) };
+        }
+        remoteJsonText = await dlRes.text();
+      } else if (metaRes.status !== 404) {
+        return { ok: false, reason: "error", error: new Error(`HTTP ${metaRes.status}`) };
+      }
+    }
+
+    if (remoteJsonText && remoteJsonText.trim()) {
+      try {
+        const parsed = JSON.parse(remoteJsonText);
+        if (isValidReleafBackup(parsed)) {
+          mergedFromOneDrive = await importReleafBackupPayload(parsed, { mode: "merge" });
+        }
+      } catch {
+        // Overwrite malformed remote JSON below
       }
     }
 
     const payload = await exportReleafBackupPayload(appVersion);
-    const putPath = `/me/drive/special/approot:/${encodeURIComponent(SYNC_FILENAME)}:/content`;
     const putRes = await graphFetch(
-      putPath,
+      contentPath,
       {
         method: "PUT",
         headers: { "Content-Type": "application/json; charset=utf-8" },
