@@ -137,7 +137,7 @@ try {
       <div class="home-cloud-wrap" id="homeCloudWrap">
         <button type="button" class="icon-btn home-cloud-btn" id="homeCloudBtn" aria-label="Nuvem e sincronização" aria-expanded="false" aria-haspopup="dialog" title="Nuvem e sincronização">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/></svg>
-          <span class="cloud-status-dot" id="homeCloudDot" hidden></span>
+          <span class="cloud-status-badge" id="homeCloudDot" aria-hidden="true" hidden></span>
         </button>
         <div class="home-cloud-popover" id="homeCloudPopover" role="dialog" aria-label="Nuvem e sincronização" hidden>
           <div class="cloud-pop-head">
@@ -150,7 +150,7 @@ try {
               <span class="cloud-pop-sub" id="cloudOneDriveMeta">Não vinculado</span>
             </div>
           </div>
-          <p class="cloud-pop-hint" id="cloudOneDriveHint">Sincroniza notas, progresso e biblioteca opcional em Apps/Releaf (sessão de até 24h no navegador).</p>
+          <p class="cloud-pop-hint" id="cloudOneDriveHint">Notas, capas e biblioteca opcional em Apps/Releaf (sessão de até 24h).</p>
           <div class="cloud-pop-actions">
             <button type="button" class="btn btn-primary sm" id="cloudOneDriveConnectBtn">Conectar OneDrive</button>
             <button type="button" class="pill-menu-item" id="cloudOneDriveOpenBtn" hidden>
@@ -174,7 +174,7 @@ try {
               <span class="cloud-pop-sub" id="cloudDriveMeta">Não vinculado</span>
             </div>
           </div>
-          <p class="cloud-pop-hint" id="cloudDriveHint">Salva notas em Releaf/ e abre arquivos escolhidos. Sessão de ~1h no navegador (pode pedir reconexão).</p>
+          <p class="cloud-pop-hint" id="cloudDriveHint">Notas em Releaf/ e arquivos escolhidos (sessão de ~1h).</p>
           <div class="cloud-pop-actions">
             <button type="button" class="btn btn-ghost sm" id="cloudDriveConnectBtn">Conectar Google Drive</button>
             <button type="button" class="pill-menu-item" id="cloudDriveOpenBtn" hidden>
@@ -195,19 +195,31 @@ try {
             <div class="cloud-pop-head">
               <span class="cloud-state-dot" id="cloudLocalFolderDot"></span>
               <div class="cloud-pop-titles">
-                <strong>Pasta local (Drive / Syncthing)</strong>
+                <div class="cloud-pop-title-row">
+                  <strong>Pasta local</strong>
+                  <button type="button" class="cloud-info-btn" id="cloudLocalFolderInfoBtn" aria-label="Sobre a pasta local" aria-expanded="false" aria-controls="cloudLocalFolderInfoText" title="Como funciona a pasta local?">?</button>
+                </div>
                 <span class="cloud-pop-sub" id="cloudLocalFolderMeta">Não vinculada</span>
               </div>
             </div>
+            <p class="cloud-pop-hint cloud-inline-info" id="cloudLocalFolderInfoText" hidden>Salva um arquivo leve (releaf-sync.json) com suas notas numa pasta escolhida. Se ela já sincroniza na nuvem, suas notas acompanham — os livros continuam onde estão.</p>
             <button type="button" class="pill-menu-item" id="libSyncFolderBtn">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
-              <span id="libSyncFolderLabel">Conectar pasta local</span>
+              <span id="libSyncFolderLabel">Escolher pasta para notas</span>
             </button>
             <button type="button" class="pill-menu-item danger-text" id="libUnlinkFolderBtn" hidden title="Desconectar pasta">
               <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               <span>Desconectar pasta</span>
             </button>
           </div>
+          <div class="pill-menu-divider"></div>
+          <button type="button" class="cloud-pop-footer-btn" id="cloudBooksShortcutBtn" hidden>
+            <span id="cloudBooksShortcutLabel">Livros na nuvem: só notas · Ajustar →</span>
+          </button>
+          <button type="button" class="cloud-pop-footer-btn is-muted" id="cloudStorageGuideBtn">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v4.5M10 6.2h.01" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+            <span>Onde ficam seus arquivos?</span>
+          </button>
         </div>
       </div>
       <button type="button" class="cmdk-trigger hide-touch" id="homeCmdkBtn" title="Paleta de comandos (⌘K)">
@@ -285,106 +297,99 @@ try {
 
     <div class="lib-drawer-body">
       <section class="lib-drawer-section">
-        <p class="pill-menu-heading">ARMAZENAMENTO</p>
+        <p class="pill-menu-heading">OPÇÕES GERAIS</p>
         <label class="pref-toggle lib-autosave-toggle">
           <span>Guardar últimas leituras offline</span>
           <input type="checkbox" id="libAutoSaveCheck" checked>
         </label>
-        <label class="pref-toggle">
-          <span>Espaço reservado</span>
-          <select id="libCacheLimitSelect" class="select-input compact-select" aria-label="Espaço reservado para leituras recentes">
-            <option value="250">250 MB</option>
-            <option value="500" selected>500 MB</option>
-            <option value="1024">1 GB</option>
-            <option value="2048">2 GB</option>
-          </select>
-        </label>
-        <div class="lib-drawer-actions">
-          <button type="button" class="btn btn-ghost sm" id="libClearRecentBtn">Liberar recentes</button>
-          <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar estante</button>
-        </div>
-      </section>
-
-      <section class="lib-drawer-section">
-        <p class="pill-menu-heading">BIBLIOTECA NA NUVEM</p>
-        <p class="lib-drawer-hint" id="cloudLibraryUsageInfo">Conecte o OneDrive (recomendado) ou Google Drive para compartilhar livros entre dispositivos.</p>
         <label class="pref-toggle lib-autosave-toggle">
           <span>Enviar livros locais para a nuvem</span>
           <input type="checkbox" id="cloudBooksAutoCheck">
         </label>
-        <label class="pref-toggle">
-          <span>Espaço na nuvem</span>
-          <select id="cloudBudgetSelect" class="select-input compact-select" aria-label="Espaço reservado na biblioteca da nuvem">
-            <option value="512">512 MB</option>
-            <option value="1024">1 GB</option>
-            <option value="2048" selected>2 GB</option>
-            <option value="5120">5 GB</option>
-            <option value="0">Sem limite</option>
-          </select>
-        </label>
+        <p class="lib-drawer-hint" id="cloudLibraryUsageInfo">Conecte o OneDrive ou Google Drive para sincronizar entre dispositivos.</p>
+        <button type="button" class="cloud-pop-footer-btn is-muted" id="settingsStorageGuideBtn">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v4.5M10 6.2h.01" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+          <span>Onde ficam seus arquivos?</span>
+        </button>
+      </section>
+
+      <section class="lib-drawer-section" id="cloudLibrarySettingsSection">
+        <details class="lib-settings-group" id="libStorageDetails">
+          <summary>Armazenamento</summary>
+          <div class="lib-settings-group-body">
+            <label class="pref-toggle">
+              <span>Neste dispositivo</span>
+              <select id="libCacheLimitSelect" class="select-input compact-select" aria-label="Espaço reservado neste dispositivo">
+                <option value="250">250 MB</option>
+                <option value="500" selected>500 MB</option>
+                <option value="1024">1 GB</option>
+                <option value="2048">2 GB</option>
+              </select>
+            </label>
+            <label class="pref-toggle">
+              <span>Na nuvem</span>
+              <select id="cloudBudgetSelect" class="select-input compact-select" aria-label="Espaço reservado na nuvem">
+                <option value="512">512 MB</option>
+                <option value="1024">1 GB</option>
+                <option value="2048" selected>2 GB</option>
+                <option value="5120">5 GB</option>
+                <option value="0">Sem limite</option>
+              </select>
+            </label>
+            <div class="lib-drawer-actions">
+              <button type="button" class="btn btn-ghost sm" id="libClearRecentBtn">Liberar recentes</button>
+              <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar estante</button>
+            </div>
+          </div>
+        </details>
       </section>
 
       <section class="lib-drawer-section">
-        <p class="pill-menu-heading">BACKUP &amp; BIBLIOTECA</p>
-        <p class="lib-drawer-hint">O backup leve (.json) salva toda a estante, progresso e anotações. O pacote .zip inclui também os arquivos guardados offline.</p>
-        <div class="lib-drawer-stack">
-          <button type="button" class="btn btn-ghost sm" id="libExportBackupBtn">Exportar estante e notas (.json)</button>
-          <button type="button" class="btn btn-ghost sm" id="libExportZipBtn">Exportar biblioteca completa (.zip)</button>
-          <button type="button" class="btn btn-ghost sm" id="libImportBackupBtn">Restaurar (.json ou .zip)</button>
-        </div>
+        <details class="lib-settings-group" id="libBackupDetails">
+          <summary>Backup</summary>
+          <div class="lib-settings-group-body">
+            <p class="lib-drawer-hint">O .json salva estante e notas; o .zip inclui os arquivos offline.</p>
+            <div class="lib-drawer-stack">
+              <button type="button" class="btn btn-ghost sm" id="libExportBackupBtn">Exportar notas (.json)</button>
+              <button type="button" class="btn btn-ghost sm" id="libExportZipBtn">Exportar biblioteca (.zip)</button>
+              <button type="button" class="btn btn-ghost sm" id="libImportBackupBtn">Restaurar (.json ou .zip)</button>
+            </div>
+          </div>
+        </details>
       </section>
 
       <section class="lib-drawer-section">
         <p class="pill-menu-heading">ÍCONES DOS LIVROS</p>
-        <div class="lib-status-legend" aria-label="Legenda dos ícones de origem e disponibilidade">
-          <span class="lib-legend-item">
-            <svg class="lib-legend-icon is-cloud is-ref" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M5.6 15.6h8.9a3.3 3.3 0 0 0 .5-6.56A4.7 4.7 0 0 0 6 7.6 3.5 3.5 0 0 0 5.6 15.6Z" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>
-            </svg>
-            <span>Nuvem (Drive / OneDrive)</span>
-          </span>
-          <span class="lib-legend-item">
-            <svg class="lib-legend-icon is-local is-pointer" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M2.8 6a1.7 1.7 0 0 1 1.7-1.7h3.3l1.6 1.7h6.1A1.7 1.7 0 0 1 17.2 7.7v6.6A1.7 1.7 0 0 1 15.5 16h-11a1.7 1.7 0 0 1-1.7-1.7V6Z" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>
-            </svg>
-            <span>Dispositivo / pasta local</span>
-          </span>
-          <span class="lib-legend-item">
-            <svg class="lib-legend-icon is-local is-unlinked" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M2.8 6a1.7 1.7 0 0 1 1.7-1.7h3.3l1.6 1.7h6.1A1.7 1.7 0 0 1 17.2 7.7v6.6A1.7 1.7 0 0 1 15.5 16h-11a1.7 1.7 0 0 1-1.7-1.7V6Z" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round"/>
-            </svg>
-            <span>Contorno vazio: só referência</span>
-          </span>
-          <span class="lib-legend-item">
-            <svg class="lib-legend-icon is-recent" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M5.6 15.6h8.9a3.3 3.3 0 0 0 .5-6.56A4.7 4.7 0 0 0 6 7.6 3.5 3.5 0 0 0 5.6 15.6Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-              <path d="M7.6 11.4 9.4 13.2 12.9 9.5" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span>Contorno com ✓: recente (cache)</span>
-          </span>
+        <div class="lib-status-legend" aria-label="Legenda dos ícones de disponibilidade">
           <span class="lib-legend-item">
             <svg class="lib-legend-icon is-pinned" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M5.6 15.6h8.9a3.3 3.3 0 0 0 .5-6.56A4.7 4.7 0 0 0 6 7.6 3.5 3.5 0 0 0 5.6 15.6Z" fill="currentColor" stroke="none"/>
-              <path d="M7.5 11.4 9.4 13.3 13 9.4" fill="none" stroke="var(--bg-surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="10" cy="10" r="7.6" fill="currentColor" stroke="none"/>
+              <path d="M6.8 10.2 9 12.4 13.4 7.8" fill="none" stroke="var(--bg-surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span>Preenchido com ✓: fixado offline</span>
+            <span>Fixado offline neste dispositivo</span>
+          </span>
+          <span class="lib-legend-item">
+            <svg class="lib-legend-icon is-available" viewBox="0 0 20 20" aria-hidden="true">
+              <circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.5"/>
+              <path d="M6.9 10.2 9 12.3 13.2 7.9" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Disponível neste dispositivo</span>
+          </span>
+          <span class="lib-legend-item">
+            <svg class="lib-legend-icon is-cloud-ref" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M5.6 15.2h8.9a3.1 3.1 0 0 0 .5-6.16A4.5 4.5 0 0 0 6 7.6 3.3 3.3 0 0 0 5.6 15.2Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+              <path d="M10 9.4v3.8M8.3 11.7 10 13.4l1.7-1.7" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Na nuvem (baixa ao abrir)</span>
+          </span>
+          <span class="lib-legend-item">
+            <svg class="lib-legend-icon is-notes-only" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M5.5 3.6h6.4l3.1 3.1v9.7a1.2 1.2 0 0 1-1.2 1.2H5.5a1.2 1.2 0 0 1-1.2-1.2V4.8a1.2 1.2 0 0 1 1.2-1.2Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+              <path d="M7.4 10.2h5.2M7.4 13h3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span>Só notas (outro dispositivo)</span>
           </span>
         </div>
-      </section>
-
-      <section class="lib-drawer-section">
-        <details class="lib-gdrive-advanced" id="cloudAdvancedDetails">
-          <summary>Credenciais personalizadas (dev)</summary>
-          <div class="lib-gdrive-adv-fields">
-            <input type="text" id="gdriveClientIdInput" class="lib-gdrive-input" placeholder="Google Drive Client ID (opcional)" autocomplete="off" spellcheck="false" aria-label="Google Drive Client ID personalizado">
-            <input type="password" id="gdriveApiKeyInput" class="lib-gdrive-input" placeholder="Google API Key (opcional)" autocomplete="off" spellcheck="false" aria-label="Google Drive API Key personalizada">
-            <button type="button" class="btn btn-ghost sm" id="gdriveSaveConfigBtn">Salvar Google</button>
-          </div>
-          <div class="lib-gdrive-adv-fields">
-            <input type="text" id="onedriveClientIdInput" class="lib-gdrive-input" placeholder="OneDrive Client ID personalizado (opcional)" autocomplete="off" spellcheck="false" aria-label="OneDrive Client ID personalizado">
-            <button type="button" class="btn btn-ghost sm" id="onedriveSaveConfigBtn">Salvar OneDrive</button>
-          </div>
-        </details>
       </section>
     </div>
     <input type="file" id="backupImportInput" accept=".json,.zip,application/json,application/zip" hidden>
@@ -449,7 +454,7 @@ try {
           <a class="home-legal-link" href="./privacy.html">Privacidade</a>
           <a class="home-legal-link" href="./terms.html">Termos</a>
           <span class="shortcut-hint hide-touch">Dica: pressione <kbd>⌘K</kbd> a qualquer momento</span>
-          <span class="app-version" data-app-version title="Versão do Releaf Reader">v0.10.2</span>
+          <span class="app-version" data-app-version title="Versão do Releaf Reader">v0.10.3</span>
         </div>
       </footer>
     </section>
@@ -1487,20 +1492,119 @@ try {
   </div>
 </div>
 
-<!-- ── Remove / Free Space Confirmation Modal ───────────────────────── -->
+<!-- ── Book Context Menu (floating, non-blocking) ───────────────────── -->
+<div class="book-context-menu" id="bookContextMenu" role="menu" aria-label="Opções do livro" hidden>
+  <div class="book-ctx-head">
+    <strong class="book-ctx-title" id="bookCtxTitle"></strong>
+    <span class="book-ctx-status" id="bookCtxStatus"></span>
+  </div>
+  <div class="pill-menu-divider"></div>
+  <button type="button" class="pill-menu-item" id="bookCtxOpenBtn" role="menuitem">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
+    <span id="bookCtxOpenLabel">Abrir livro</span>
+  </button>
+  <button type="button" class="pill-menu-item" id="bookCtxPinBtn" role="menuitem" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>
+    <span id="bookCtxPinLabel">Manter sempre offline</span>
+  </button>
+  <button type="button" class="pill-menu-item" id="bookCtxUploadCloudBtn" role="menuitem" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/><path d="M12 15v-5m-2.2 2.2L12 10l2.2 2.2"/></svg>
+    <span id="bookCtxUploadCloudLabel">Enviar para a nuvem</span>
+  </button>
+  <button type="button" class="pill-menu-item" id="bookCtxRemoveCloudBtn" role="menuitem" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/><path d="M9.5 13h5"/></svg>
+    <span>Remover cópia da nuvem</span>
+  </button>
+  <button type="button" class="pill-menu-item" id="bookCtxFreeSpaceBtn" role="menuitem" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    <span id="bookCtxFreeSpaceLabel">Liberar espaço</span>
+  </button>
+  <div class="pill-menu-divider"></div>
+  <button type="button" class="pill-menu-item" id="bookCtxPrintBtn" role="menuitem">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+    <span>Imprimir</span>
+  </button>
+  <button type="button" class="pill-menu-item" id="bookCtxExportMdBtn" role="menuitem" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+    <span>Exportar notas (.md)</span>
+  </button>
+  <button type="button" class="pill-menu-item" id="bookCtxExportPdfBtn" role="menuitem" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+    <span>Exportar PDF anotado</span>
+  </button>
+  <details class="book-ctx-sub" id="bookCtxPdfTools" hidden>
+    <summary class="pill-menu-item">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      <span>Editar PDF</span>
+    </summary>
+    <div class="book-ctx-sub-items">
+      <button type="button" class="pill-menu-item" id="bookCtxExtractBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 14l2 2 4-4"/></svg>
+        <span>Extrair páginas</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="bookCtxSplitBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg>
+        <span>Dividir PDF</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="bookCtxJoinBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/></svg>
+        <span>Juntar com outros PDFs</span>
+      </button>
+    </div>
+  </details>
+  <div class="pill-menu-divider"></div>
+  <button type="button" class="pill-menu-item" id="bookCtxGuideBtn" role="menuitem">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5.5M12 7.5h.01"/></svg>
+    <span>Onde ficam seus arquivos?</span>
+  </button>
+  <button type="button" class="pill-menu-item danger-text" id="bookCtxDeleteBtn" role="menuitem">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+    <span>Tirar da estante</span>
+  </button>
+</div>
+
+<!-- ── Strict Confirmation Modal (Delete / Picker-required Free Space) ─ -->
 <div class="large-warning-backdrop" id="recentRemoveModal" role="dialog" aria-modal="true" aria-labelledby="recentRemoveTitle" hidden>
   <div class="large-warning-dialog recent-remove-dialog">
     <div class="large-warning-copy">
-      <strong id="recentRemoveTitle">Liberar ou remover</strong>
+      <strong id="recentRemoveTitle">Confirmar ação</strong>
       <p class="recent-remove-doc" id="recentRemoveDocName"></p>
-      <p id="recentRemoveHint">Você pode liberar espaço removendo só o arquivo e mantendo suas notas, ou tirar o livro da estante.</p>
+      <p id="recentRemoveHint"></p>
     </div>
     <div class="recent-remove-actions">
-      <button type="button" class="btn btn-ghost" id="recentUploadCloudBtn" hidden>Enviar para a nuvem</button>
-      <button type="button" class="btn btn-ghost" id="recentRemoveCloudBtn" hidden>Remover da nuvem</button>
       <button type="button" class="btn btn-ghost" id="recentFreeSpaceBtn" hidden>Liberar espaço</button>
-      <button type="button" class="btn btn-danger" id="recentDeleteBtn">Tirar da estante</button>
+      <button type="button" class="btn btn-danger" id="recentDeleteBtn" hidden>Tirar da estante</button>
       <button type="button" class="btn btn-ghost" id="recentRemoveCancelBtn">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Storage & Sync Guide Modal ───────────────────────────────────── -->
+<div class="large-warning-backdrop" id="storageGuideModal" role="dialog" aria-modal="true" aria-labelledby="storageGuideTitle" hidden>
+  <div class="large-warning-dialog storage-guide-dialog">
+    <div class="large-warning-copy">
+      <strong id="storageGuideTitle">Onde ficam seus arquivos?</strong>
+      <ul class="storage-guide-list">
+        <li>
+          <strong>Neste dispositivo</strong>
+          <span>Suas notas, favoritos e progresso ficam no navegador. Quando suportado, arquivos do disco não são duplicados.</span>
+        </li>
+        <li>
+          <strong>Na nuvem</strong>
+          <span>Conecte o OneDrive ou Google Drive para levar notas e capas entre dispositivos. Se quiser, envie também seus livros dentro do espaço escolhido.</span>
+        </li>
+        <li>
+          <strong>Pasta local (opcional)</strong>
+          <span>Escolha uma pasta para salvar um arquivo leve com suas notas (releaf-sync.json), sem conectar nenhuma conta.</span>
+        </li>
+        <li>
+          <strong>Você no controle</strong>
+          <span>Sem conta própria nem servidor: tudo fica no seu dispositivo ou na sua nuvem. Exporte um backup quando quiser.</span>
+        </li>
+      </ul>
+    </div>
+    <div class="recent-remove-actions">
+      <button type="button" class="btn btn-primary" id="storageGuideCloseBtn">Entendi</button>
     </div>
   </div>
 </div>

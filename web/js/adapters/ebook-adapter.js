@@ -26,6 +26,7 @@ const STRIP_TAGS = new Set([
   "iframe",
   "object",
   "embed",
+  "applet",
   "form",
   "input",
   "button",
@@ -34,7 +35,24 @@ const STRIP_TAGS = new Set([
   "meta",
   "base",
   "noscript",
+  "template",
+  "foreignobject",
+  "animate",
+  "set",
+  "animatemotion",
+  "animatetransform",
+  "use",
 ]);
+
+function isUnsafeUri(raw) {
+  const cleaned = String(raw || "").replace(/[\u0000-\u0020]+/g, "").toLowerCase();
+  return (
+    cleaned.startsWith("javascript:") ||
+    cleaned.startsWith("vbscript:") ||
+    cleaned.startsWith("data:text/html") ||
+    cleaned.startsWith("data:image/svg")
+  );
+}
 
 const MIME_BY_EXT = {
   jpg: "image/jpeg",
@@ -813,10 +831,21 @@ export class EbookDocumentAdapter {
       if (/footnote|endnote|rearnote|noteref/i.test(semanticNote)) {
         node.setAttribute("data-rf-epub-type", semanticNote);
       }
-      // Strip event handlers & inline style to enforce Releaf typography
+      // Strip event handlers, unsafe URI attrs & inline style to enforce Releaf typography and prevent XSS
       for (const attr of [...node.attributes]) {
         const name = attr.name.toLowerCase();
-        if (name.startsWith("on") || name === "style") {
+        if (
+          name.startsWith("on") ||
+          name === "style" ||
+          name === "srcdoc" ||
+          name === "formaction" ||
+          name === "action"
+        ) {
+          node.removeAttribute(attr.name);
+        } else if (
+          (name === "href" || name === "xlink:href" || name === "src") &&
+          isUnsafeUri(attr.value)
+        ) {
           node.removeAttribute(attr.name);
         }
       }
@@ -826,8 +855,11 @@ export class EbookDocumentAdapter {
     const images = [...body.querySelectorAll("img")];
     for (const img of images) {
       const src = img.getAttribute("src");
-      if (!src) continue;
-      if (/^(https?:|data:image\/)/i.test(src)) {
+      if (!src || isUnsafeUri(src)) {
+        img.removeAttribute("src");
+        continue;
+      }
+      if (/^(https?:|data:image\/(png|jpe?g|gif|webp|avif);)/i.test(src)) {
         img.setAttribute("loading", "lazy");
         continue;
       }
@@ -859,8 +891,9 @@ export class EbookDocumentAdapter {
 
     // Rewrite internal links and sanitize external links
     for (const a of body.querySelectorAll("a")) {
+      a.removeAttribute("xlink:href");
       const href = (a.getAttribute("href") || "").trim();
-      if (!href || /^javascript:/i.test(href)) {
+      if (!href || isUnsafeUri(href)) {
         a.removeAttribute("href");
         continue;
       }
