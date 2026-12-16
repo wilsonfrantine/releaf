@@ -13,7 +13,13 @@ import {
   saveAnnotPrefs,
 } from "./state.js";
 import { SHAPE_NAMES, exportAnnotatedPdf, exportAnnotationsMarkdown } from "./exporters.js";
-import { idbLoadAnnotations, idbSaveAnnotations } from "./storage.js";
+import {
+  docKey,
+  idbClearTombstone,
+  idbLoadAnnotations,
+  idbRecordTombstone,
+  idbSaveAnnotations,
+} from "./storage.js";
 import { $, clamp, debounce, el, hideAppLoader, showAppLoader, toast, uid } from "./utils.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -1213,6 +1219,7 @@ export class AnnotationsController {
       delete item.rawPoints;
       delete item.shape;
       delete item.text;
+      item.updatedAt = Date.now();
       this.pushUndo({ type: "replace", id: item.id, prev, next: cloneAnnot(item) });
       this.closeNotePopover({ autoSaveDraft: false });
       this.persist();
@@ -1236,6 +1243,9 @@ export class AnnotationsController {
         const prev = item._isDraft ? null : cloneAnnot(item);
         item.color = nextColor;
         item.hex = getSlotColor(item.color);
+        if (!item._isDraft) {
+          item.updatedAt = Date.now();
+        }
         if (prev) {
           this.pushUndo({ type: "replace", id: item.id, prev, next: cloneAnnot(item) });
         }
@@ -1340,6 +1350,13 @@ export class AnnotationsController {
         setClearLabel("Limpar tudo");
         this.setAnnotActionsMenuOpen(false);
         const snapshot = S.annotations.map(cloneAnnot);
+        const key = docKey(S.doc);
+        if (key) {
+          const now = Date.now();
+          for (const a of snapshot) {
+            if (!a._isDraft && a.id) idbRecordTombstone("annot", [key, a.id], now);
+          }
+        }
         this.pushUndo({ type: "clear", items: snapshot });
         S.annotations = [];
         this.closeNotePopover({ autoSaveDraft: false });
@@ -1947,6 +1964,7 @@ export class AnnotationsController {
           }, 50);
           const updated = this.findById(st.itemId);
           if (updated) {
+            updated.updatedAt = Date.now();
             this.pushUndo({ type: "replace", id: st.itemId, prev: st.prev, next: cloneAnnot(updated) });
             this.persist();
             this.renderPage(st.pageNo);
@@ -1967,6 +1985,13 @@ export class AnnotationsController {
           // Ignore.
         }
         if (st.deletedEntries.length) {
+          const key = docKey(S.doc);
+          if (key) {
+            const now = Date.now();
+            for (const entry of st.deletedEntries) {
+              if (entry?.item?.id) idbRecordTombstone("annot", [key, entry.item.id], now);
+            }
+          }
           if (st.deletedEntries.length === 1) {
             this.pushUndo({
               type: "delete",
@@ -2321,11 +2346,36 @@ export class AnnotationsController {
     this.selectedAnnotId = null;
     this.undoStack = [];
     this.redoStack = [];
+    this._pendingReloadAfterSync = false;
     const loaded = doc ? await idbLoadAnnotations(doc) : [];
     S.annotations = loaded.filter((a) => !a._isDraft);
     this.renderAllMounted();
     this.renderInspectorList();
     this.syncCounters();
+  }
+
+  async reloadFromStoragePreservingUI(doc) {
+    if (!doc) return false;
+    const pop = $("annotPopover");
+    if (pop && !pop.hidden) {
+      this._pendingReloadAfterSync = true;
+      return false;
+    }
+    this._pendingReloadAfterSync = false;
+    const loaded = (await idbLoadAnnotations(doc)).filter((a) => !a._isDraft);
+    const prevClean = S.annotations.filter((a) => !a._isDraft);
+    if (JSON.stringify(prevClean) === JSON.stringify(loaded)) {
+      return false;
+    }
+    const drafts = S.annotations.filter((a) => a._isDraft);
+    S.annotations = [...loaded, ...drafts];
+    if (this.selectedAnnotId && !this.findById(this.selectedAnnotId)) {
+      this.selectedAnnotId = null;
+    }
+    this.renderAllMounted();
+    this.renderInspectorList();
+    this.syncCounters();
+    return true;
   }
 
   persist() {
@@ -2513,6 +2563,7 @@ export class AnnotationsController {
 
   #applyHistoryStep(step, targetStack) {
     const pages = new Set();
+    const key = docKey(S.doc);
 
     if (step.type === "add") {
       const idx = S.annotations.findIndex((a) => a.id === step.item.id);
@@ -2520,6 +2571,7 @@ export class AnnotationsController {
         const [removed] = S.annotations.splice(idx, 1);
         if (this.activePopoverId === removed.id) this.closeNotePopover({ autoSaveDraft: false });
         if (this.selectedAnnotId === removed.id) this.selectedAnnotId = null;
+        if (key && removed.id) idbRecordTombstone("annot", [key, removed.id]);
         targetStack.push({ type: "delete", item: cloneAnnot(removed), index: idx });
         pages.add(removed.page);
       }
@@ -2534,6 +2586,7 @@ export class AnnotationsController {
           const [removed] = S.annotations.splice(idx, 1);
           if (this.activePopoverId === removed.id) this.closeNotePopover({ autoSaveDraft: false });
           if (this.selectedAnnotId === removed.id) this.selectedAnnotId = null;
+          if (key && removed.id) idbRecordTombstone("annot", [key, removed.id]);
           removedList.push({ item: cloneAnnot(removed), index: idx });
           pages.add(removed.page);
         }
@@ -2546,6 +2599,8 @@ export class AnnotationsController {
 
     if (step.type === "delete") {
       const restored = cloneAnnot(step.item);
+      restored.updatedAt = Date.now();
+      if (key && restored.id) idbClearTombstone("annot", [key, restored.id]);
       const pos = clamp(step.index ?? S.annotations.length, 0, S.annotations.length);
       S.annotations.splice(pos, 0, restored);
       targetStack.push({ type: "add", item: cloneAnnot(restored) });
@@ -2556,8 +2611,11 @@ export class AnnotationsController {
     if (step.type === "delete-batch") {
       const sorted = [...step.entries].sort((a, b) => a.index - b.index);
       const restoredItems = [];
+      const now = Date.now();
       for (const entry of sorted) {
         const restored = cloneAnnot(entry.item);
+        restored.updatedAt = now;
+        if (key && restored.id) idbClearTombstone("annot", [key, restored.id]);
         const pos = clamp(entry.index, 0, S.annotations.length);
         S.annotations.splice(pos, 0, restored);
         restoredItems.push(cloneAnnot(restored));
@@ -2570,8 +2628,15 @@ export class AnnotationsController {
     if (step.type === "replace") {
       const idx = S.annotations.findIndex((a) => a.id === step.id);
       if (idx !== -1) {
-        S.annotations[idx] = cloneAnnot(step.prev);
-        targetStack.push({ type: "replace", id: step.id, prev: cloneAnnot(step.next), next: cloneAnnot(step.prev) });
+        const restored = cloneAnnot(step.prev);
+        restored.updatedAt = Date.now();
+        if (key && restored.id && Array.isArray(restored.comments)) {
+          for (const c of restored.comments) {
+            if (c?.id) idbClearTombstone("comment", [key, restored.id, c.id]);
+          }
+        }
+        S.annotations[idx] = restored;
+        targetStack.push({ type: "replace", id: step.id, prev: cloneAnnot(step.next), next: cloneAnnot(restored) });
         pages.add(S.annotations[idx].page);
       }
       return { pages, msg: "Alteração desfeita." };
@@ -2579,7 +2644,18 @@ export class AnnotationsController {
 
     if (step.type === "clear") {
       const prevAll = S.annotations.map(cloneAnnot);
-      S.annotations = step.items.map(cloneAnnot);
+      const now = Date.now();
+      if (key) {
+        for (const it of prevAll) {
+          if (it?.id) idbRecordTombstone("annot", [key, it.id], now);
+        }
+      }
+      S.annotations = step.items.map((it) => {
+        const copy = cloneAnnot(it);
+        copy.updatedAt = now;
+        if (key && copy.id) idbClearTombstone("annot", [key, copy.id]);
+        return copy;
+      });
       targetStack.push({ type: "clear", items: prevAll });
       return { pages: null, msg: step.items.length ? "Anotações restauradas." : "Anotações removidas." };
     }
@@ -2633,6 +2709,8 @@ export class AnnotationsController {
     const [removed] = S.annotations.splice(idx, 1);
     const wasDraft = Boolean(removed._isDraft);
     if (!wasDraft) {
+      const key = docKey(S.doc);
+      if (key && removed.id) idbRecordTombstone("annot", [key, removed.id]);
       this.pushUndo({ type: "delete", item: cloneAnnot(removed), index: idx });
     }
     if (this.selectedAnnotId === id) {
@@ -3009,6 +3087,7 @@ export class AnnotationsController {
           }
           if (st.moved) {
             if (!st.item._isDraft) {
+              st.item.updatedAt = Date.now();
               this.pushUndo({ type: "replace", id: st.item.id, prev: st.prev, next: cloneAnnot(st.item) });
               this.persist();
             }
@@ -3189,7 +3268,12 @@ export class AnnotationsController {
       delBtn.type = "button";
       delBtn.onclick = () => {
         const prev = cloneAnnot(item);
+        const key = docKey(S.doc);
+        if (key && item.id && entry.id) {
+          idbRecordTombstone("comment", [key, item.id, entry.id]);
+        }
         item.comments = getCommentEntries(item).filter((c) => c.id !== entry.id);
+        item.updatedAt = Date.now();
         syncPrimaryComment(item);
         this.pushUndo({ type: "replace", id: item.id, prev, next: cloneAnnot(item) });
         if (this.editingCommentId === entry.id) this.editingCommentId = null;
@@ -3408,8 +3492,10 @@ export class AnnotationsController {
 
     if (item._isDraft && list.length > 0) {
       delete item._isDraft;
+      item.updatedAt = Date.now();
       this.pushUndo({ type: "add", item: cloneAnnot(item) });
     } else if (prev && (text || (item.type === "glyph" && item.text !== prev.text))) {
+      item.updatedAt = Date.now();
       this.pushUndo({ type: "replace", id: item.id, prev, next: cloneAnnot(item) });
     }
 
@@ -3460,6 +3546,10 @@ export class AnnotationsController {
     this.activePopoverId = null;
     this.editingCommentId = null;
     this.composerOpen = false;
+    if (this._pendingReloadAfterSync && S.doc) {
+      this._pendingReloadAfterSync = false;
+      this.reloadFromStoragePreservingUI(S.doc);
+    }
   }
 
   syncCounters() {

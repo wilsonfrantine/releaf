@@ -41,11 +41,25 @@
           // Ignore cross-window messaging errors
         }
       }
+      try {
+        if (typeof BroadcastChannel === "function") {
+          const ch = new BroadcastChannel("releaf-onedrive-auth");
+          ch.postMessage(payload);
+          ch.close();
+        }
+      } catch {
+        // Ignore BroadcastChannel errors
+      }
+      try {
+        localStorage.setItem("releaf-onedrive-auth-result", JSON.stringify({ ...payload, ts: Date.now() }));
+      } catch {
+        // Ignore storage errors
+      }
       setTimeout(() => {
         window.close();
         const el = document.getElementById("msg");
         if (el) el.textContent = "Concluído. Você já pode fechar esta janela.";
-      }, 150);
+      }, 180);
     })();
   </script>
 </body>

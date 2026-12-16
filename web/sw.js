@@ -7,7 +7,7 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.10.1";
+const SHELL_CACHE = "releaf-shell-v0.10.2";
 const VENDOR_CACHE = "releaf-vendor-v1";
 const FONT_CACHE = "releaf-fonts-v1";
 const SHARE_CACHE = "releaf-share-v1";
@@ -29,6 +29,7 @@ const SHELL_ASSETS = [
   "./icons/apple-touch-icon.png",
   "./js/annotations.js",
   "./js/bookmarks.js",
+  "./js/cloud-sync.js",
   "./js/command-palette.js",
   "./js/exporters.js",
   "./js/gdrive-source.js",
@@ -203,7 +204,9 @@ async function networkFirst(request, cacheName, isNavigation) {
     }
     return response;
   } catch {
-    const cached = await cache.match(request);
+    const cached =
+      (await cache.match(request)) ||
+      (await cache.match(request, { ignoreSearch: true }));
     if (cached) return cached;
     if (isNavigation) {
       const indexFallback = (await cache.match("./index.html")) || (await cache.match("./"));

@@ -2,15 +2,16 @@
 
 import {
   exportReleafBackupPayload,
+  getBackupCompatibility,
   idbDeleteFileHandle,
   idbLoadFileHandle,
   idbSaveFileHandle,
   importReleafBackupPayload,
-  isValidReleafBackup,
 } from "./storage.js";
 
 export const SYNC_FOLDER_KEY = "__sync_folder__";
 const SYNC_FILENAME = "releaf-sync.json";
+const FOLDER_STATE_STORAGE_KEY = "releaf-folder-sync-state";
 
 const fileSourceMap = new WeakMap();
 
@@ -154,7 +155,40 @@ export async function getSyncFolderRecord() {
   return rec?.kind === "fs-dir" ? rec : null;
 }
 
+export function getSyncFolderLinkState() {
+  try {
+    const raw = localStorage.getItem(FOLDER_STATE_STORAGE_KEY);
+    if (!raw) return { lastSyncedAt: 0, lastError: "" };
+    const parsed = JSON.parse(raw);
+    return {
+      lastSyncedAt: Number(parsed?.lastSyncedAt || 0),
+      lastError: String(parsed?.lastError || ""),
+    };
+  } catch {
+    return { lastSyncedAt: 0, lastError: "" };
+  }
+}
+
+function saveSyncFolderLinkState(patch) {
+  const next = { ...getSyncFolderLinkState(), ...patch };
+  try {
+    if (!next.lastSyncedAt && !next.lastError) {
+      localStorage.removeItem(FOLDER_STATE_STORAGE_KEY);
+    } else {
+      localStorage.setItem(FOLDER_STATE_STORAGE_KEY, JSON.stringify(next));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
 export async function clearSyncFolder() {
+  try {
+    localStorage.removeItem(FOLDER_STATE_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
   return idbDeleteFileHandle(SYNC_FOLDER_KEY);
 }
 
@@ -180,7 +214,7 @@ export async function pickSyncFolder() {
   }
 }
 
-export async function syncBackupWithLinkedFolder({ appVersion = "0.8.0", prompt = true } = {}) {
+export async function syncBackupWithLinkedFolder({ appVersion = "0.10.2", prompt = true, forceOverwrite = false } = {}) {
   const rec = await getSyncFolderRecord();
   if (!rec?.handle) {
     return { ok: false, reason: "no-folder" };
@@ -191,21 +225,43 @@ export async function syncBackupWithLinkedFolder({ appVersion = "0.8.0", prompt 
   }
 
   let mergedFromFolder = null;
-  try {
-    const existingHandle = await rec.handle.getFileHandle(SYNC_FILENAME, { create: false });
-    const existingFile = await existingHandle.getFile();
-    const raw = await existingFile.text();
-    if (raw.trim()) {
-      const parsed = JSON.parse(raw);
-      if (isValidReleafBackup(parsed)) {
-        mergedFromFolder = await importReleafBackupPayload(parsed, { mode: "merge" });
-      }
-    }
-  } catch (err) {
-    if (err?.name !== "NotFoundError") {
-      // Ignore invalid or unreadable remote file only if missing; rethrow permission/IO errors
+  if (!forceOverwrite) {
+    let existingHandle = null;
+    try {
+      existingHandle = await rec.handle.getFileHandle(SYNC_FILENAME, { create: false });
+    } catch (err) {
       if (err?.name === "NotAllowedError") {
         return { ok: false, reason: "permission-denied" };
+      }
+      if (err?.name !== "NotFoundError") {
+        saveSyncFolderLinkState({ lastError: "Erro ao acessar arquivo na pasta sincronizada." });
+        return { ok: false, reason: "remote-read-error", error: err };
+      }
+    }
+
+    if (existingHandle) {
+      try {
+        const existingFile = await existingHandle.getFile();
+        const raw = await existingFile.text();
+        if (raw.trim()) {
+          const parsed = JSON.parse(raw);
+          const compat = getBackupCompatibility(parsed);
+          if (compat === "incompatible-version") {
+            saveSyncFolderLinkState({ lastError: "Backup na pasta pertence a versão mais recente." });
+            return { ok: false, reason: "incompatible-schema" };
+          }
+          if (compat !== "ok") {
+            saveSyncFolderLinkState({ lastError: "Arquivo na pasta sincronizada inválido." });
+            return { ok: false, reason: "remote-read-error" };
+          }
+          mergedFromFolder = await importReleafBackupPayload(parsed, { mode: "merge" });
+        }
+      } catch (err) {
+        if (err?.name === "NotAllowedError") {
+          return { ok: false, reason: "permission-denied" };
+        }
+        saveSyncFolderLinkState({ lastError: "Erro ao ler backup na pasta sincronizada." });
+        return { ok: false, reason: "remote-read-error", error: err };
       }
     }
   }
@@ -213,13 +269,25 @@ export async function syncBackupWithLinkedFolder({ appVersion = "0.8.0", prompt 
   const payload = await exportReleafBackupPayload(appVersion);
   const fileHandle = await rec.handle.getFileHandle(SYNC_FILENAME, { create: true });
   const writable = await fileHandle.createWritable();
-  await writable.write(JSON.stringify(payload, null, 2));
+  await writable.write(JSON.stringify(payload));
   await writable.close();
+
+  const syncedAt = Date.now();
+  saveSyncFolderLinkState({ lastSyncedAt: syncedAt, lastError: "" });
 
   return {
     ok: true,
     folderName: rec.name || rec.handle.name || "Pasta sincronizada",
     mergedFromFolder,
+    ...(mergedFromFolder || {
+      changed: false,
+      changedDocs: [],
+      changedAnnotsDocs: [],
+      changedBookmarksDocs: [],
+      changedReadingDocs: [],
+      changedMetaDocs: [],
+    }),
     exportedDocs: payload.libraryMeta.length,
+    syncedAt,
   };
 }

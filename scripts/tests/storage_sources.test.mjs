@@ -130,6 +130,7 @@ const storage = await import(modUrl("storage.js"));
 const sources = await import(modUrl("sources.js"));
 const gdrive = await import(modUrl("gdrive-source.js"));
 const onedrive = await import(modUrl("onedrive-source.js"));
+const cloudSyncMod = await import(modUrl("cloud-sync.js"));
 const { S } = await import(modUrl("state.js"));
 const { LibraryController } = await import(modUrl("library.js"));
 
@@ -512,7 +513,9 @@ function makeFakeFile(name, size, seed = 1) {
     },
   };
 
-  let uploadedMultipart = "";
+  let uploadedFiles = new Map();
+  let nextCreatedId = 1;
+  const folderIds = new Map();
   const drivePdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, opts = {}) => {
@@ -522,10 +525,36 @@ function makeFakeFile(name, size, seed = 1) {
       return new Response(drivePdfBytes, { status: 200, headers: { "Content-Type": "application/pdf" } });
     }
     if (u.includes("drive/v3/files?q=")) {
-      return new Response(JSON.stringify({ files: [{ id: "sync-file-1", name: "releaf-sync.json" }] }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
+      const q = decodeURIComponent(u.split("q=")[1].split("&")[0]);
+      if (q.includes("mimeType='application/vnd.google-apps.folder'")) {
+        const nameMatch = /name='([^']+)'/.exec(q);
+        const fName = nameMatch?.[1] || "";
+        const id = folderIds.get(fName);
+        return new Response(
+          JSON.stringify({ files: id ? [{ id, name: fName, mimeType: "application/vnd.google-apps.folder" }] : [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (q.includes("name='releaf-index.json'")) {
+        const idxRec = uploadedFiles.get("releaf-index.json");
+        return new Response(
+          JSON.stringify({ files: idxRec ? [{ id: "gd-index-1", name: "releaf-index.json", modifiedTime: "2026-12-16T00:00:00Z" }] : [] }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        );
+      }
+      if (q.includes("name='releaf-sync.json'")) {
+        return new Response(JSON.stringify({ files: [{ id: "sync-file-1", name: "releaf-sync.json" }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ files: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
+    if (u.includes("drive/v3/files?fields=id") && opts.method === "POST") {
+      const meta = JSON.parse(String(opts.body || "{}"));
+      const id = `gd-folder-${nextCreatedId++}`;
+      folderIds.set(meta.name, id);
+      return new Response(JSON.stringify({ id }), { status: 200, headers: { "Content-Type": "application/json" } });
     }
     if (u.includes("drive/v3/files/sync-file-1?alt=media")) {
       return new Response(
@@ -540,9 +569,14 @@ function makeFakeFile(name, size, seed = 1) {
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
     }
-    if (u.includes("upload/drive/v3/files/sync-file-1?uploadType=multipart")) {
-      uploadedMultipart = String(opts.body || "");
-      return new Response(JSON.stringify({ id: "sync-file-1" }), {
+    if (u.includes("upload/drive/v3/files") && u.includes("uploadType=multipart")) {
+      const bodyStr = String(opts.body || "");
+      const metaLine = bodyStr.split("\r\n\r\n")[1]?.split("\r\n--")[0] || "{}";
+      const fileContent = bodyStr.split("\r\n\r\n")[2]?.split("\r\n--")[0] || "";
+      const meta = JSON.parse(metaLine);
+      const id = meta.name === "releaf-index.json" ? "gd-index-1" : `gd-file-${nextCreatedId++}`;
+      uploadedFiles.set(meta.name, { id, body: fileContent });
+      return new Response(JSON.stringify({ id, modifiedTime: "2026-12-16T00:01:00Z" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
       });
@@ -591,11 +625,12 @@ function makeFakeFile(name, size, seed = 1) {
     await libDrive.openLibraryEntry("fp:drive-doc");
     assert.deepEqual(openedFromDrive, ["artigo-nuvem.pdf"]);
 
-    // 2-way backup sync with Google Drive marks linked + lastSyncedAt, disconnect clears it
-    const driveSync = await gdrive.syncBackupWithDrive({ appVersion: "0.9.0" });
+    // 2-way backup sync migrates v1 releaf-sync.json -> Releaf/releaf-index.json + docs/fp_drive-doc.json
+    const driveSync = await gdrive.syncBackupWithDrive({ appVersion: "0.10.2" });
     assert.equal(driveSync.ok, true);
     assert.equal(driveSync.mergedFromDrive.annotsMerged, 1);
-    assert.ok(uploadedMultipart.includes("gd-a1"));
+    assert.ok(uploadedFiles.has("releaf-index.json"));
+    assert.ok(uploadedFiles.get("fp_drive-doc.json")?.body.includes("gd-a1"));
     assert.equal(gdrive.isGdriveLinked(), true);
     assert.ok(gdrive.getGdriveLinkState().lastSyncedAt > 0);
 
@@ -623,6 +658,7 @@ function makeFakeFile(name, size, seed = 1) {
   assert.equal(onedrive.isOneDriveLinked(), true);
 
   let putSyncBody = "";
+  let uploadedDocs = new Map();
   const odPdfBytes = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x35]);
   const origFetch = globalThis.fetch;
   globalThis.fetch = async (url, opts = {}) => {
@@ -659,6 +695,24 @@ function makeFakeFile(name, size, seed = 1) {
       assert.equal(new Headers(opts.headers || {}).get("Authorization"), null);
       return new Response(odPdfBytes, { status: 200, headers: { "Content-Type": "application/pdf" } });
     }
+    if (u.includes("/me/drive/special/approot:/releaf-index.json")) {
+      if (opts.method === "PUT") {
+        putSyncBody = opts.body instanceof Blob ? await opts.body.text() : String(opts.body || "");
+        return new Response(JSON.stringify({ id: "od-idx-1", eTag: "etag-1" }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response("Not found", { status: 404 });
+    }
+    if (u.includes("/me/drive/special/approot:/docs/") && opts.method === "PUT") {
+      const txt = opts.body instanceof Blob ? await opts.body.text() : String(opts.body || "");
+      uploadedDocs.set(u, txt);
+      return new Response(JSON.stringify({ id: "od-doc-1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
     if (u.includes("/me/drive/special/approot:/releaf-sync.json:/content") && (!opts.method || opts.method === "GET")) {
       return new Response(
         JSON.stringify({
@@ -679,13 +733,6 @@ function makeFakeFile(name, size, seed = 1) {
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
-    }
-    if (u.includes("/me/drive/special/approot:/releaf-sync.json:/content") && opts.method === "PUT") {
-      putSyncBody = String(opts.body || "");
-      return new Response(JSON.stringify({ id: "od-sync-1" }), {
-        status: 200,
-        headers: { "Content-Type": "application/json" },
-      });
     }
     return new Response("Not found", { status: 404 });
   };
@@ -725,10 +772,11 @@ function makeFakeFile(name, size, seed = 1) {
     await libOd.openLibraryEntry("fp:od-doc");
     assert.deepEqual(openedFromOd, ["manual.pdf"]);
 
-    const syncRes = await onedrive.syncBackupWithOneDrive({ appVersion: "0.10.1" });
+    const syncRes = await onedrive.syncBackupWithOneDrive({ appVersion: "0.10.2" });
     assert.equal(syncRes.ok, true);
     assert.equal(syncRes.mergedFromOneDrive.annotsMerged, 1);
-    assert.ok(putSyncBody.includes("od-a1"));
+    assert.ok(putSyncBody.includes("fp:od-remote-restored"));
+    assert.ok([...uploadedDocs.values()].some((v) => v.includes("od-a1")));
     const restoredOdEntry = await storage.idbGetLibraryMeta("fp:od-remote-restored");
     assert.equal(restoredOdEntry.sourceKind, "onedrive");
     assert.equal(restoredOdEntry.onedriveItemId, "od-restored-id");
@@ -869,6 +917,382 @@ function makeFakeFile(name, size, seed = 1) {
   const restoredMeta = await storage.idbGetLibraryMeta("fp:zip-doc");
   assert.equal(restoredMeta.hasFile, true);
   assert.equal(restoredMeta.pinned, true);
+}
+
+// ── 8. Tombstones, strict tie-breaking, real diff & annotCount ────────────────
+{
+  await storage.idbClearLibrary();
+  await storage.idbClearTombstonesStore();
+  const docT = { name: "tomb.pdf", size: 512, pageCount: 4, contentId: "fp:tomb-1" };
+  const T0 = Date.now() - 10_000;
+
+  // Local edit without updatedAt must NOT be overwritten by remote with same createdAt
+  await storage.idbSaveAnnotations(docT, [
+    { id: "a1", page: 1, color: "green", quote: "local edit", createdAt: T0, comments: [{ id: "c1", text: "local c", createdAt: T0 }] },
+    { id: "a-del", page: 2, quote: "to delete", createdAt: T0 },
+  ]);
+  await storage.idbSaveBookmarks(docT, [{ id: "bm1", page: 1, title: "Local BM", createdAt: T0 }]);
+  await storage.idbRecordTombstone("annot", ["fp:tomb-1", "a-del"], T0 + 100);
+  await storage.idbRecordTombstone("comment", ["fp:tomb-1", "a1", "c-del"], T0 + 100);
+  await storage.idbSaveLibraryMeta({
+    key: "fp:tomb-1",
+    name: "tomb.pdf",
+    title: "Tomb",
+    annotCount: 1,
+    lastOpenedAt: T0 + 100,
+  });
+
+  const remotePayload = {
+    schema: "releaf-backup",
+    schemaVersion: 2,
+    libraryMeta: [{ key: "fp:tomb-1", name: "tomb.pdf", title: "Tomb", annotCount: 2, lastOpenedAt: T0 + 50 }],
+    annotations: {
+      "fp:tomb-1": [
+        {
+          id: "a1",
+          page: 1,
+          color: "yellow",
+          quote: "stale remote",
+          createdAt: T0,
+          comments: [
+            { id: "c1", text: "remote stale c", createdAt: T0 },
+            { id: "c-del", text: "deleted comment", createdAt: T0 + 50 },
+          ],
+        },
+        { id: "a-del", page: 2, quote: "to delete", createdAt: T0 },
+        { id: "a-remote-new", page: 3, quote: "brand new", createdAt: T0 + 200 },
+      ],
+    },
+    bookmarks: { "fp:tomb-1": [{ id: "bm1", page: 1, title: "Remote Stale BM", createdAt: T0 }] },
+    readingState: {},
+    tombstones: {},
+  };
+
+  const r1 = await storage.importReleafBackupPayload(remotePayload, { mode: "merge" });
+  assert.equal(r1.changed, true);
+  assert.deepEqual(r1.changedAnnotsDocs, ["fp:tomb-1"]);
+  const afterAnnots = await storage.idbLoadAnnotations(docT);
+  assert.equal(afterAnnots.length, 2); // a1 + a-remote-new (a-del stayed deleted!)
+  assert.equal(afterAnnots[0].color, "green"); // local tie preserved!
+  assert.equal(afterAnnots[0].comments.length, 1); // c-del stayed deleted!
+  assert.equal(afterAnnots[0].comments[0].text, "local c");
+  const afterBm = await storage.idbLoadBookmarks(docT);
+  assert.equal(afterBm[0].title, "Local BM");
+  const afterMeta = await storage.idbGetLibraryMeta("fp:tomb-1");
+  assert.equal(afterMeta.annotCount, 2); // true merged count, not Math.max
+
+  // Re-importing equivalent state reports changed === false (never resets UI/undo)
+  const r2 = await storage.importReleafBackupPayload(
+    {
+      schema: "releaf-backup",
+      schemaVersion: 2,
+      libraryMeta: [{ key: "fp:tomb-1", name: "tomb.pdf", title: "Tomb", annotCount: 2, lastOpenedAt: T0 + 100 }],
+      annotations: { "fp:tomb-1": afterAnnots },
+      bookmarks: { "fp:tomb-1": afterBm },
+      readingState: {},
+      tombstones: await storage.idbGetAllTombstones(),
+    },
+    { mode: "merge" },
+  );
+  assert.equal(r2.changed, false);
+  assert.deepEqual(r2.changedAnnotsDocs, []);
+
+  // Book deletion tombstone removes book and prevents resurrection
+  const libT = new LibraryController();
+  await libT.init();
+  await libT.deleteLibraryEntry("fp:tomb-1");
+  assert.equal(await storage.idbGetLibraryMeta("fp:tomb-1"), null);
+  await storage.importReleafBackupPayload(remotePayload, { mode: "merge" });
+  assert.equal(await storage.idbGetLibraryMeta("fp:tomb-1"), null);
+}
+
+// ── 9. Multi-pointer preservation, fallback & relative origin device ──────────
+{
+  await storage.idbClearLibrary();
+  await storage.idbClearTombstonesStore();
+  const openedNames = [];
+  const libP = new LibraryController({
+    onOpenFile: async (f) => openedNames.push(f.name),
+  });
+  await libP.init();
+
+  // Seed doc with OneDrive + Drive pointers
+  await storage.idbSaveLibraryMeta({
+    key: "fp:multi-1",
+    name: "multi.pdf",
+    title: "Multi",
+    size: 16,
+    pageCount: 2,
+    onedriveItemId: "od-multi-id",
+    driveFileId: "gd-multi-id",
+    hasFile: false,
+    hasHandle: false,
+    sourceKind: "onedrive",
+    lastOpenedAt: 100,
+  });
+
+  // Re-opening from a local fs-file handle must preserve BOTH cloud pointers
+  const localF = makeFakeFile("multi.pdf", 16, 5);
+  sources.attachFileSource(localF, { kind: "fs-file", handle: { name: "multi.pdf", getFile: async () => localF, queryPermission: async () => "granted" } });
+  await libP.recordOpenedDocument({
+    file: localF,
+    contentId: "fp:multi-1",
+    name: "multi.pdf",
+    size: 16,
+    pageCount: 2,
+    isReflow: false,
+  });
+  const mAfter = await storage.idbGetLibraryMeta("fp:multi-1");
+  assert.equal(mAfter.hasHandle, true);
+  assert.equal(mAfter.onedriveItemId, "od-multi-id");
+  assert.equal(mAfter.driveFileId, "gd-multi-id");
+
+  // Simulate missing local handle -> falls back to cloud pointer (OneDrive -> Drive)
+  await storage.idbSaveFileHandle("fp:multi-1", {
+    handle: {
+      name: "multi.pdf",
+      queryPermission: async () => "granted",
+      getFile: async () => {
+        const err = new Error("missing");
+        err.name = "NotFoundError";
+        throw err;
+      },
+    },
+    kind: "fs-file",
+  });
+  onedrive._setMockOneDriveTokenForTest("mock-od-token", 3600);
+  gdrive.saveGdriveConfig({ clientId: "test.apps.googleusercontent.com", apiKey: "k" });
+  globalThis.google = {
+    accounts: {
+      oauth2: {
+        initTokenClient: ({ callback }) => ({
+          requestAccessToken: () => callback({ access_token: "mock-gd-token", expires_in: 3600 }),
+        }),
+      },
+    },
+  };
+
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    // OneDrive returns 404 -> must fall back to Google Drive pointer!
+    if (u.includes("graph.microsoft.com")) return new Response("Not found", { status: 404 });
+    if (u.includes("drive/v3/files/gd-multi-id?alt=media")) {
+      return new Response(new Uint8Array([0x25, 0x50, 0x44, 0x46]), { status: 200 });
+    }
+    return new Response("Not found", { status: 404 });
+  };
+  try {
+    await libP.openLibraryEntry("fp:multi-1");
+    assert.deepEqual(openedNames, ["multi.pdf"]);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+
+  // Relative origin device: PC-only book imported on another device preserves originDeviceId
+  await storage.importReleafBackupPayload(
+    {
+      schema: "releaf-backup",
+      schemaVersion: 2,
+      libraryMeta: [
+        {
+          key: "fp:pc-only",
+          name: "pc.pdf",
+          title: "PC Only",
+          originDeviceId: "dev-other-pc",
+          originDeviceLabel: "Desktop",
+          lastOpenedAt: 999,
+        },
+      ],
+      annotations: {},
+      readingState: {},
+      bookmarks: {},
+    },
+    { mode: "merge" },
+  );
+  const pcMeta = await storage.idbGetLibraryMeta("fp:pc-only");
+  assert.equal(pcMeta.originDeviceId, "dev-other-pc");
+  assert.equal(pcMeta.originDeviceLabel, "Desktop");
+  assert.equal(pcMeta.hasFile, false);
+  assert.equal(pcMeta.hasHandle, false);
+}
+
+// ── 10. OneDrive CORS fallback, 401 refresh, malformed abort, chunked upload & LRU ──
+{
+  await storage.idbClearLibrary();
+  await storage.idbClearTombstonesStore();
+  onedrive.saveOneDriveConfig({ clientId: "00000000-1111-2222-3333-444444444444" });
+  onedrive._setMockOneDriveTokenForTest("expired-tok", 3600, "rt-1");
+
+  const origFetch = globalThis.fetch;
+  let tokenCalls = 0;
+  let putCalled = false;
+  let etagRetries = 0;
+  const chunkPutHeaders = [];
+
+  globalThis.fetch = async (url, opts = {}) => {
+    const u = String(url);
+    if (u.includes("oauth2/v2.0/token")) {
+      tokenCalls++;
+      return new Response(
+        JSON.stringify({ access_token: "refreshed-tok", refresh_token: "rt-2", expires_in: 3600 }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    // 1) Simulate CORS TypeError on /content redirect -> must fallback to metadata downloadUrl!
+    if (u.includes("/me/drive/items/od-cors/content")) {
+      throw new TypeError("Failed to fetch");
+    }
+    if (u.includes("/me/drive/items/od-cors")) {
+      return new Response(
+        JSON.stringify({
+          id: "od-cors",
+          name: "cors.pdf",
+          "@microsoft.graph.downloadUrl": "https://dl.1drv.mock/cors",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (u === "https://dl.1drv.mock/cors") {
+      return new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 });
+    }
+    // 2) Simulate 401 on first request -> graphFetch must refresh via refresh_token!
+    if (u.includes("/me/drive/special/approot:/releaf-index.json:/content") && (!opts.method || opts.method === "GET")) {
+      const auth = new Headers(opts.headers).get("Authorization");
+      if (auth === "Bearer expired-tok") {
+        return new Response("Unauthorized", { status: 401 });
+      }
+      if (etagRetries === 0) {
+        return new Response("{malformed json", { status: 200 });
+      }
+      return new Response("Not found", { status: 404 });
+    }
+    if (u.includes("/me/drive/special/approot:/releaf-sync.json")) {
+      return new Response("Not found", { status: 404 });
+    }
+    if (u.includes("/me/drive/special/approot:/releaf-index.json:/content") && opts.method === "PUT") {
+      putCalled = true;
+      return new Response(JSON.stringify({ id: "idx-1" }), { status: 200 });
+    }
+    if (u.includes(":/createUploadSession")) {
+      return new Response(JSON.stringify({ uploadUrl: "https://up.1drv.mock/session-1" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+    if (u === "https://up.1drv.mock/session-1") {
+      const hdrs = new Headers(opts.headers);
+      chunkPutHeaders.push({
+        auth: hdrs.get("Authorization"),
+        range: hdrs.get("Content-Range"),
+      });
+      const isLast = hdrs.get("Content-Range")?.startsWith("bytes 3276800-");
+      return new Response(
+        JSON.stringify(isLast ? { id: "od-big-book-1" } : { nextExpectedRanges: ["3276800-"] }),
+        { status: isLast ? 201 : 202, headers: { "Content-Type": "application/json" } },
+      );
+    }
+    if (u.includes("/me/drive/items/") && opts.method === "DELETE") {
+      return new Response(null, { status: 204 });
+    }
+    return new Response("Not found", { status: 404 });
+  };
+
+  try {
+    // CORS fallback works
+    const corsDl = await onedrive.downloadOneDriveFile("od-cors", { name: "cors.pdf" });
+    assert.equal(corsDl.ok, true);
+
+    // Malformed remote JSON aborts WITHOUT overwriting!
+    const aborted = await onedrive.syncBackupWithOneDrive({ appVersion: "0.10.2", silent: true });
+    assert.equal(aborted.ok, false);
+    assert.equal(aborted.reason, "remote-read-error");
+    assert.equal(putCalled, false);
+    assert.equal(tokenCalls, 1);
+
+    // Chunked upload (> 3.5 MB) uses 320 KiB chunks and NO Authorization header
+    etagRetries = 1;
+    const bigBytes = new Uint8Array(3_800_000);
+    const bigFile = new File([bigBytes], "grande.pdf", { type: "application/pdf" });
+    const upRes = await onedrive.uploadOneDriveAppFile("books/grande.pdf", bigFile);
+    assert.equal(upRes.ok, true);
+    assert.equal(chunkPutHeaders.length, 2);
+    assert.equal(chunkPutHeaders[0].auth, null);
+    assert.equal(chunkPutHeaders[0].range, "bytes 0-3276799/3800000");
+    assert.equal(chunkPutHeaders[1].auth, null);
+    assert.equal(chunkPutHeaders[1].range, "bytes 3276800-3799999/3800000");
+
+    // Cloud library LRU eviction when budget exceeded
+    cloudSyncMod.saveCloudPrefs({ activeProvider: "onedrive", cloudBudgetMb: 512, cloudAutoEvict: true });
+    await storage.idbSaveLibraryMeta({
+      key: "fp:old-cloud-book",
+      name: "old.pdf",
+      size: 400 * 1024 * 1024,
+      lastOpenedAt: 100,
+      cloudAppFile: { provider: "onedrive", itemId: "old-od-id", path: "books/old.pdf", size: 400 * 1024 * 1024, pinnedInCloud: false },
+    });
+    const cs = new cloudSyncMod.CloudSyncController({ appVersion: "0.10.2" });
+    const newFake = { size: 200 * 1024 * 1024, type: "application/pdf", slice: () => new Blob([new Uint8Array(100)]) };
+    // Test _evictCloudBooksIfNeeded directly with 200 MB + 400 MB > 512 MB
+    const ev = await cs._evictCloudBooksIfNeeded("onedrive", newFake.size, "fp:new-book");
+    assert.equal(ev.ok, true);
+    assert.equal(ev.evicted, 1);
+    const oldAfter = await storage.idbGetLibraryMeta("fp:old-cloud-book");
+    assert.equal(oldAfter.cloudAppFile, undefined);
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+}
+
+// ── 11. Google Drive silent expiration & Local Folder read-error guard ────────
+{
+  gdrive.clearDriveToken();
+  await gdrive.connectDrive();
+  assert.equal(gdrive.isGdriveLinked(), true);
+  gdrive.clearDriveToken();
+
+  // Silent sync when Drive token expired must NOT invoke interactive OAuth, and marks sessionExpired
+  let oauthCalls = 0;
+  globalThis.google = {
+    accounts: {
+      oauth2: {
+        initTokenClient: () => ({
+          requestAccessToken: () => { oauthCalls++; },
+        }),
+      },
+    },
+  };
+  const silentDrive = await gdrive.syncBackupWithDrive({ appVersion: "0.10.2", silent: true });
+  assert.equal(silentDrive.ok, false);
+  assert.equal(silentDrive.reason, "session-expired");
+  assert.equal(oauthCalls, 0);
+  assert.equal(gdrive.getGdriveLinkState().sessionExpired, true);
+
+  // saveGdriveConfig resets linked state
+  gdrive.saveGdriveConfig({ clientId: "", apiKey: "" });
+  assert.equal(gdrive.isGdriveLinked(), false);
+
+  // Local folder non-NotFoundError read error must abort WITHOUT overwriting file
+  let folderWritten = false;
+  await storage.idbSaveFileHandle(sources.SYNC_FOLDER_KEY, {
+    kind: "fs-dir",
+    name: "BadFolder",
+    handle: {
+      name: "BadFolder",
+      queryPermission: async () => "granted",
+      getFileHandle: async () => ({
+        getFile: async () => ({ text: async () => "{broken json" }),
+        createWritable: async () => ({
+          write: async () => { folderWritten = true; },
+          close: async () => {},
+        }),
+      }),
+    },
+  });
+  const folderRes = await sources.syncBackupWithLinkedFolder({ appVersion: "0.10.2", prompt: false });
+  assert.equal(folderRes.ok, false);
+  assert.equal(folderRes.reason, "remote-read-error");
+  assert.equal(folderWritten, false);
 }
 
 console.log("JS_UNIT_TESTS_OK");

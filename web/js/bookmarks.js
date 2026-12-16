@@ -1,7 +1,7 @@
 /** Bookmarks controller ("Marca-página", IndexedDB-backed, separate from study annotations). */
 
 import { S, isEbookPaged, isMobileViewport } from "./state.js";
-import { idbLoadBookmarks, idbSaveBookmarks } from "./storage.js";
+import { docKey, idbClearTombstone, idbLoadBookmarks, idbRecordTombstone, idbSaveBookmarks } from "./storage.js";
 import { $, clamp, el, toast, uid } from "./utils.js";
 
 const DEFAULT_BOOKMARK_COLOR = "#c84b31";
@@ -21,13 +21,19 @@ function buildRibbonSvg() {
 }
 
 export class BookmarksController {
-  constructor({ reader, reflowReader, onEnsureReadMode, onCloseSidebarIfOverlay } = {}) {
+  constructor({ reader, reflowReader, onEnsureReadMode, onCloseSidebarIfOverlay, onBookmarksChanged } = {}) {
     this.reader = reader;
     this.reflowReader = reflowReader;
     this.onEnsureReadMode = onEnsureReadMode;
     this.onCloseSidebarIfOverlay = onCloseSidebarIfOverlay;
+    this.onBookmarksChanged = onBookmarksChanged;
     this._editingId = null;
     this._selectedColor = DEFAULT_BOOKMARK_COLOR;
+  }
+
+  isEditorOpen() {
+    const pop = $("bookmarkPopover");
+    return Boolean(pop && !pop.hidden);
   }
 
   init() {
@@ -44,11 +50,14 @@ export class BookmarksController {
     $("bookmarkDeleteBtn")?.addEventListener("click", async () => {
       if (!this._editingId || !S.doc) return;
       const id = this._editingId;
+      const key = docKey(S.doc);
       this.closeEditor();
       S.bookmarks = S.bookmarks.filter((x) => x.id !== id);
+      if (key) await idbRecordTombstone("bookmark", [key, id]);
       await idbSaveBookmarks(S.doc, S.bookmarks);
       this.paintSidebarList();
       this.syncButtons();
+      this.onBookmarksChanged?.();
       toast("Marca-página removido.", 1600);
     });
 
@@ -331,11 +340,13 @@ export class BookmarksController {
       bm.title = rawTitle || bm.title || `Capítulo ${(bm.chapterIndex ?? 0) + 1}`;
     }
 
+    bm.updatedAt = Date.now();
     S.bookmarks[idx] = bm;
     await idbSaveBookmarks(S.doc, S.bookmarks);
     this.closeEditor();
     this.paintSidebarList();
     this.syncButtons();
+    this.onBookmarksChanged?.();
     if (jumpedToNewPage) {
       this.reader?.goToPage(bm.page);
     }
@@ -401,10 +412,13 @@ export class BookmarksController {
       delBtn.ariaLabel = "Remover marca-página";
       delBtn.onclick = async () => {
         if (this._editingId === bm.id) this.closeEditor();
+        const key = docKey(S.doc);
         S.bookmarks = S.bookmarks.filter((x) => x.id !== bm.id);
+        if (key && bm.id) await idbRecordTombstone("bookmark", [key, bm.id]);
         await idbSaveBookmarks(S.doc, S.bookmarks);
         this.paintSidebarList();
         this.syncButtons();
+        this.onBookmarksChanged?.();
       };
       li.append(goBtn, editBtn, delBtn);
       list.appendChild(li);
@@ -424,10 +438,13 @@ export class BookmarksController {
         return;
       }
       if (this._editingId === existing.id) this.closeEditor();
+      const key = docKey(S.doc);
       S.bookmarks.splice(idx, 1);
+      if (key && existing.id) await idbRecordTombstone("bookmark", [key, existing.id]);
       await idbSaveBookmarks(S.doc, S.bookmarks);
       this.paintSidebarList();
       this.syncButtons();
+      this.onBookmarksChanged?.();
       toast("Marca-página removido.", 1600);
       return;
     }
@@ -459,10 +476,13 @@ export class BookmarksController {
           createdAt: Date.now(),
         };
 
+    const key = docKey(S.doc);
+    if (key && entry.id) await idbClearTombstone("bookmark", [key, entry.id]);
     S.bookmarks.unshift(entry);
     await idbSaveBookmarks(S.doc, S.bookmarks);
     this.paintSidebarList();
     this.syncButtons();
+    this.onBookmarksChanged?.();
     toast("Página marcada ✓", 3200, {
       actionLabel: "Editar",
       onAction: () => {

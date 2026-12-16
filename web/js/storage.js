@@ -1,13 +1,15 @@
 /** IndexedDB persistence for Releaf annotations & reading state (with localStorage migration & fallback). */
 
 const DB_NAME = "releaf-db";
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 const STORE_ANNOTS = "annotations";
 const STORE_READING = "readingState";
 const STORE_LIB_META = "libraryMeta";
 const STORE_LIB_FILES = "libraryFiles";
 const STORE_BOOKMARKS = "bookmarks";
 const STORE_FILE_HANDLES = "fileHandles";
+const STORE_TOMBSTONES = "tombstones";
+const TOMBSTONE_MAX_AGE_MS = 90 * 86400_000;
 
 let dbPromise = null;
 
@@ -175,6 +177,9 @@ function openDb() {
         }
         if (!db.objectStoreNames.contains(STORE_FILE_HANDLES)) {
           db.createObjectStore(STORE_FILE_HANDLES);
+        }
+        if (!db.objectStoreNames.contains(STORE_TOMBSTONES)) {
+          db.createObjectStore(STORE_TOMBSTONES);
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -460,6 +465,86 @@ export async function idbClearLibrary() {
   ]);
 }
 
+export function sanitizeDocKeyForFilename(key) {
+  const clean = String(key || "doc")
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 96);
+  return clean || "doc";
+}
+
+export function tombstoneKey(kind, ...parts) {
+  const flat = parts
+    .flat()
+    .filter((p) => p !== undefined && p !== null && p !== "")
+    .map((p) => String(p));
+  return `${kind}:${flat.join(":")}`;
+}
+
+export async function idbRecordTombstone(kind, keyOrParts, deletedAt = Date.now()) {
+  const tKey = Array.isArray(keyOrParts)
+    ? tombstoneKey(kind, ...keyOrParts)
+    : tombstoneKey(kind, keyOrParts);
+  const ts = Number(deletedAt) || Date.now();
+  const prev = Number((await idbGet(STORE_TOMBSTONES, tKey)) || 0);
+  if (ts > prev) {
+    await idbSet(STORE_TOMBSTONES, tKey, ts);
+  }
+  return tKey;
+}
+
+export async function idbClearTombstone(kind, keyOrParts) {
+  const tKey = Array.isArray(keyOrParts)
+    ? tombstoneKey(kind, ...keyOrParts)
+    : tombstoneKey(kind, keyOrParts);
+  return idbDelete(STORE_TOMBSTONES, tKey);
+}
+
+export async function idbGetAllTombstones({ maxAgeMs = TOMBSTONE_MAX_AGE_MS } = {}) {
+  const entries = await idbGetAllEntries(STORE_TOMBSTONES);
+  const cutoff = maxAgeMs > 0 ? Date.now() - maxAgeMs : 0;
+  const out = {};
+  for (const { key, value } of entries) {
+    const ts = Number(value || 0);
+    if (!key || !Number.isFinite(ts) || ts <= 0) continue;
+    if (cutoff > 0 && ts < cutoff) {
+      idbDelete(STORE_TOMBSTONES, key);
+      continue;
+    }
+    out[key] = ts;
+  }
+  return out;
+}
+
+export async function idbPutTombstones(map, { maxAgeMs = TOMBSTONE_MAX_AGE_MS } = {}) {
+  if (!map || typeof map !== "object") return {};
+  const existing = await idbGetAllTombstones({ maxAgeMs });
+  const cutoff = maxAgeMs > 0 ? Date.now() - maxAgeMs : 0;
+  for (const [key, rawTs] of Object.entries(map)) {
+    const ts = Number(rawTs || 0);
+    if (!key || !Number.isFinite(ts) || ts <= 0) continue;
+    if (cutoff > 0 && ts < cutoff) continue;
+    if (ts > Number(existing[key] || 0)) {
+      existing[key] = ts;
+      await idbSet(STORE_TOMBSTONES, key, ts);
+    }
+  }
+  return existing;
+}
+
+export async function idbClearTombstonesStore() {
+  return idbClearStore(STORE_TOMBSTONES);
+}
+
+export function inferSourceKind(meta) {
+  if (!meta) return "cache-only";
+  if (meta.hasHandle) return "fs-file";
+  if (meta.cloudAppFile?.provider) return meta.cloudAppFile.provider;
+  if (meta.onedriveItemId) return "onedrive";
+  if (meta.driveFileId) return "gdrive";
+  return "cache-only";
+}
+
 export async function idbSaveFileHandle(key, record) {
   if (!key || !record?.handle) return false;
   return idbSet(STORE_FILE_HANDLES, key, {
@@ -522,27 +607,58 @@ function entryStamp(item) {
   return Number(item?.updatedAt || item?.createdAt || 0);
 }
 
-function mergeComments(baseComments, incomingComments) {
-  const a = Array.isArray(baseComments) ? baseComments : [];
-  const b = Array.isArray(incomingComments) ? incomingComments : [];
-  if (!a.length) return b;
-  if (!b.length) return a;
-  const byId = new Map();
-  for (const c of [...a, ...b]) {
-    if (!c || typeof c !== "object") continue;
-    const cid = c.id || `${c.createdAt || 0}:${c.text || ""}`;
-    const prev = byId.get(cid);
-    if (!prev || entryStamp(c) >= entryStamp(prev)) {
-      byId.set(cid, c);
-    }
-  }
-  return [...byId.values()].sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0));
+function stableJson(val) {
+  if (val === null || val === undefined) return String(val);
+  if (typeof val !== "object") return JSON.stringify(val);
+  if (Array.isArray(val)) return `[${val.map(stableJson).join(",")}]`;
+  const keys = Object.keys(val).sort();
+  return `{${keys.map((k) => `${JSON.stringify(k)}:${stableJson(val[k])}`).join(",")}}`;
 }
 
-function mergeById(existingList, incomingList, { mergeItem } = {}) {
+function mergeComments(baseComments, incomingComments, { docKey: dKey = "", annotId = "", tombstones = null, clearedTombstones = null } = {}) {
+  const a = Array.isArray(baseComments) ? baseComments : [];
+  const b = Array.isArray(incomingComments) ? incomingComments : [];
+  const byId = new Map();
+  const order = [];
+  const push = (list, isIncoming) => {
+    for (const c of list) {
+      if (!c || typeof c !== "object") continue;
+      const cid = c.id || `${c.createdAt || 0}:${c.text || ""}`;
+      if (!byId.has(cid)) {
+        order.push(cid);
+        byId.set(cid, c);
+      } else {
+        const prev = byId.get(cid);
+        if (isIncoming ? entryStamp(c) > entryStamp(prev) : entryStamp(c) >= entryStamp(prev)) {
+          byId.set(cid, c);
+        }
+      }
+    }
+  };
+  push(a, false);
+  push(b, true);
+
+  const out = [];
+  for (const cid of order) {
+    const c = byId.get(cid);
+    if (tombstones && dKey && annotId && c.id) {
+      const tKey = tombstoneKey("comment", dKey, annotId, c.id);
+      const deletedAt = Number(tombstones[tKey] || 0);
+      if (deletedAt > 0) {
+        if (deletedAt >= entryStamp(c)) continue;
+        clearedTombstones?.push(tKey);
+        delete tombstones[tKey];
+      }
+    }
+    out.push(c);
+  }
+  return out.sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0));
+}
+
+function mergeById(existingList, incomingList, { mergeItem, kind = "", docKey: dKey = "", tombstones = null, clearedTombstones = null } = {}) {
   const map = new Map();
   const order = [];
-  const pushAll = (list) => {
+  const pushAll = (list, isIncoming) => {
     if (!Array.isArray(list)) return;
     for (const item of list) {
       if (!item || typeof item !== "object") continue;
@@ -552,34 +668,69 @@ function mergeById(existingList, incomingList, { mergeItem } = {}) {
         map.set(id, item);
       } else {
         const prev = map.get(id);
-        map.set(id, mergeItem ? mergeItem(prev, item) : entryStamp(item) >= entryStamp(prev) ? item : prev);
+        if (mergeItem) {
+          map.set(id, mergeItem(prev, item, { docKey: dKey, tombstones, clearedTombstones }));
+        } else {
+          // Strict > when incoming so local edits win timestamp ties
+          map.set(id, (isIncoming ? entryStamp(item) > entryStamp(prev) : entryStamp(item) >= entryStamp(prev)) ? item : prev);
+        }
       }
     }
   };
-  pushAll(existingList);
-  pushAll(incomingList);
-  return order.map((id) => map.get(id));
+  pushAll(existingList, false);
+  pushAll(incomingList, true);
+
+  const out = [];
+  for (const id of order) {
+    const item = map.get(id);
+    if (tombstones && kind && dKey && item?.id) {
+      const tKey = tombstoneKey(kind, dKey, item.id);
+      const deletedAt = Number(tombstones[tKey] || 0);
+      if (deletedAt > 0) {
+        if (deletedAt >= entryStamp(item)) continue;
+        clearedTombstones?.push(tKey);
+        delete tombstones[tKey];
+      }
+    }
+    out.push(item);
+  }
+  return out;
 }
 
-function mergeAnnotItem(prev, next) {
-  const winner = entryStamp(next) >= entryStamp(prev) ? next : prev;
-  const loser = winner === next ? prev : next;
-  const mergedComments = mergeComments(loser.comments, winner.comments);
-  return mergedComments.length ? { ...winner, comments: mergedComments } : winner;
+function mergeAnnotItem(prev, next, { docKey: dKey = "", tombstones = null, clearedTombstones = null } = {}) {
+  const winner = entryStamp(next) > entryStamp(prev) ? next : prev;
+  const mergedComments = mergeComments(
+    prev.comments,
+    next.comments,
+    { docKey: dKey, annotId: winner.id || prev.id || next.id || "", tombstones, clearedTombstones },
+  );
+  if (mergedComments.length) {
+    return { ...winner, comments: mergedComments };
+  }
+  if ("comments" in winner) {
+    const copy = { ...winner, comments: [] };
+    delete copy.comment;
+    return copy;
+  }
+  return winner;
 }
 
-function sanitizeLibraryMetaForBackup(entry) {
+function sanitizeLibraryMetaForBackup(entry, { includeCovers = true } = {}) {
   if (!entry || typeof entry !== "object" || !entry.key) return null;
-  const { hasFile, pinned, hasHandle, sourceKind, ...rest } = entry;
+  const { hasFile, pinned, hasHandle, sourceKind, coverDataUrl, ...rest } = entry;
+  if (includeCovers && coverDataUrl) {
+    rest.coverDataUrl = coverDataUrl;
+  }
   return rest;
 }
 
-export async function exportReleafBackupPayload(appVersion = "0.8.0") {
-  const [annotEntries, readingEntries, bookmarkEntries, metaRows] = await Promise.all([
+export async function exportReleafBackupPayload(appVersion = "0.10.2", { includeCovers = true } = {}) {
+  const [annotEntries, readingEntries, bookmarkEntries, metaRows, tombstones] = await Promise.all([
     idbGetAllEntries(STORE_ANNOTS),
     idbGetAllEntries(STORE_READING),
     idbGetAllEntries(STORE_BOOKMARKS),
     idbListLibraryMeta(),
+    idbGetAllTombstones(),
   ]);
 
   const annotations = {};
@@ -594,31 +745,243 @@ export async function exportReleafBackupPayload(appVersion = "0.8.0") {
   for (const { key, value } of bookmarkEntries) {
     if (Array.isArray(value) && value.length) bookmarks[key] = value;
   }
-  const libraryMeta = metaRows.map(sanitizeLibraryMetaForBackup).filter(Boolean);
+  const libraryMeta = metaRows
+    .map((m) => sanitizeLibraryMetaForBackup(m, { includeCovers }))
+    .filter(Boolean);
 
   return {
     schema: "releaf-backup",
-    schemaVersion: 1,
+    schemaVersion: 2,
     appVersion,
     exportedAt: Date.now(),
     libraryMeta,
     annotations,
     readingState,
     bookmarks,
+    tombstones,
   };
 }
 
-export function isValidReleafBackup(payload) {
-  if (!payload || typeof payload !== "object") return false;
-  if (payload.schema === "releaf-backup") return true;
-  return Boolean(
-    payload.annotations && typeof payload.annotations === "object" &&
+export async function exportReleafSyncIndex(appVersion = "0.10.2") {
+  const [annotEntries, readingEntries, bookmarkEntries, metaRows, tombstones] = await Promise.all([
+    idbGetAllEntries(STORE_ANNOTS),
+    idbGetAllEntries(STORE_READING),
+    idbGetAllEntries(STORE_BOOKMARKS),
+    idbListLibraryMeta(),
+    idbGetAllTombstones(),
+  ]);
+
+  const readingState = {};
+  for (const { key, value } of readingEntries) {
+    if (value && typeof value === "object") readingState[key] = value;
+  }
+
+  const docStamps = {};
+  const bumpStamp = (key, ts) => {
+    if (!key) return;
+    const n = Number(ts || 0);
+    if (n > Number(docStamps[key] || 0)) docStamps[key] = n;
+  };
+
+  for (const { key, value } of annotEntries) {
+    if (!Array.isArray(value) || !value.length) continue;
+    for (const a of value) {
+      bumpStamp(key, entryStamp(a));
+      if (Array.isArray(a.comments)) {
+        for (const c of a.comments) bumpStamp(key, entryStamp(c));
+      }
+    }
+  }
+  for (const { key, value } of bookmarkEntries) {
+    if (!Array.isArray(value) || !value.length) continue;
+    for (const b of value) bumpStamp(key, entryStamp(b));
+  }
+  for (const [tKey, ts] of Object.entries(tombstones)) {
+    if (tKey.startsWith("annot:") || tKey.startsWith("bookmark:")) {
+      const rest = tKey.slice(tKey.indexOf(":") + 1);
+      const lastColon = rest.lastIndexOf(":");
+      if (lastColon > 0) bumpStamp(rest.slice(0, lastColon), ts);
+    } else if (tKey.startsWith("comment:")) {
+      const rest = tKey.slice(tKey.indexOf(":") + 1);
+      const c2 = rest.lastIndexOf(":");
+      const c1 = c2 > 0 ? rest.lastIndexOf(":", c2 - 1) : -1;
+      if (c1 > 0) bumpStamp(rest.slice(0, c1), ts);
+    }
+  }
+
+  const libraryMeta = metaRows
+    .map((m) => sanitizeLibraryMetaForBackup(m, { includeCovers: false }))
+    .filter(Boolean);
+
+  return {
+    schema: "releaf-sync-index",
+    schemaVersion: 2,
+    appVersion,
+    exportedAt: Date.now(),
+    libraryMeta,
+    readingState,
+    tombstones,
+    docStamps,
+  };
+}
+
+export async function exportReleafDocPayload(key) {
+  if (!key) return null;
+  const [annots, bookmarks] = await Promise.all([
+    idbGet(STORE_ANNOTS, key),
+    idbGet(STORE_BOOKMARKS, key),
+  ]);
+  const aList = Array.isArray(annots) ? annots : [];
+  const bList = Array.isArray(bookmarks) ? bookmarks : [];
+  let maxTs = 0;
+  for (const a of aList) {
+    maxTs = Math.max(maxTs, entryStamp(a));
+    if (Array.isArray(a.comments)) {
+      for (const c of a.comments) maxTs = Math.max(maxTs, entryStamp(c));
+    }
+  }
+  for (const b of bList) maxTs = Math.max(maxTs, entryStamp(b));
+  return {
+    schema: "releaf-doc-sync",
+    schemaVersion: 2,
+    key,
+    updatedAt: maxTs,
+    annotations: aList,
+    bookmarks: bList,
+  };
+}
+
+export function getBackupCompatibility(payload) {
+  if (!payload || typeof payload !== "object") return "invalid";
+  if (payload.schema === "releaf-backup" || payload.schema === "releaf-sync-index") {
+    const ver = Number(payload.schemaVersion || 1);
+    if (!Number.isFinite(ver) || ver < 1) return "invalid";
+    if (ver > 2) return "incompatible-version";
+    return "ok";
+  }
+  if (
+    payload.annotations &&
+    typeof payload.annotations === "object" &&
     (payload.readingState || payload.bookmarks || payload.libraryMeta)
-  );
+  ) {
+    return "ok";
+  }
+  return "invalid";
+}
+
+export function isValidReleafBackup(payload) {
+  return getBackupCompatibility(payload) === "ok";
+}
+
+function legacyKeyFromMeta(inc) {
+  if (!inc?.name || inc?.size === undefined || inc?.pageCount === undefined) return null;
+  return `${inc.name}::${inc.size}::${inc.pageCount}`;
+}
+
+async function migrateLegacyKeyIfNeeded(newKey, legacyKey, localMetaMap) {
+  if (!newKey || !legacyKey || newKey === legacyKey || !localMetaMap.has(legacyKey)) return;
+  const oldMeta = localMetaMap.get(legacyKey);
+  if (!oldMeta) return;
+  if (!localMetaMap.has(newKey)) {
+    const migratedMeta = { ...oldMeta, key: newKey };
+    await idbSaveLibraryMeta(migratedMeta);
+    localMetaMap.set(newKey, migratedMeta);
+  }
+  const [oldAnnots, oldBm, oldRead, hasFile, hasHandle] = await Promise.all([
+    idbGet(STORE_ANNOTS, legacyKey),
+    idbGet(STORE_BOOKMARKS, legacyKey),
+    idbGet(STORE_READING, legacyKey),
+    idbHasLibraryFile(legacyKey),
+    idbHasFileHandle(legacyKey),
+  ]);
+  if (Array.isArray(oldAnnots) && oldAnnots.length && !(await idbGet(STORE_ANNOTS, newKey))) {
+    await idbSet(STORE_ANNOTS, newKey, oldAnnots);
+  }
+  if (Array.isArray(oldBm) && oldBm.length && !(await idbGet(STORE_BOOKMARKS, newKey))) {
+    await idbSet(STORE_BOOKMARKS, newKey, oldBm);
+  }
+  if (oldRead && !(await idbGet(STORE_READING, newKey))) {
+    await idbSet(STORE_READING, newKey, oldRead);
+  }
+  if (hasFile && !(await idbHasLibraryFile(newKey))) {
+    const f = await idbLoadLibraryFile(legacyKey);
+    if (f) await idbSaveLibraryFile(newKey, f);
+  }
+  if (hasHandle && !(await idbHasFileHandle(newKey))) {
+    const h = await idbLoadFileHandle(legacyKey);
+    if (h) await idbSaveFileHandle(newKey, h);
+  }
+  await Promise.all([
+    idbDeleteLibraryMeta(legacyKey),
+    idbDeleteLibraryFile(legacyKey),
+    idbDeleteFileHandle(legacyKey),
+    idbDelete(STORE_ANNOTS, legacyKey),
+    idbDelete(STORE_BOOKMARKS, legacyKey),
+    idbDelete(STORE_READING, legacyKey),
+  ]);
+  localMetaMap.delete(legacyKey);
+}
+
+export async function importReleafDocPayload(docPayload, { tombstones: extTombstones = null } = {}) {
+  if (!docPayload || typeof docPayload !== "object" || !docPayload.key) {
+    return { changed: false, annotsChanged: false, bookmarksChanged: false };
+  }
+  const key = docPayload.key;
+  const tombstones = extTombstones ? { ...extTombstones } : await idbGetAllTombstones();
+  const clearedTombstones = [];
+  let annotsChanged = false;
+  let bookmarksChanged = false;
+
+  if (Array.isArray(docPayload.annotations)) {
+    const existing = await idbGet(STORE_ANNOTS, key);
+    const merged = mergeById(existing, docPayload.annotations, {
+      mergeItem: mergeAnnotItem,
+      kind: "annot",
+      docKey: key,
+      tombstones,
+      clearedTombstones,
+    });
+    if (stableJson(existing || []) !== stableJson(merged)) {
+      await idbSet(STORE_ANNOTS, key, merged);
+      annotsChanged = true;
+    }
+    const meta = await idbGetLibraryMeta(key);
+    if (meta && Number(meta.annotCount || 0) !== merged.length) {
+      await idbSaveLibraryMeta({ ...meta, annotCount: merged.length });
+    }
+  }
+
+  if (Array.isArray(docPayload.bookmarks)) {
+    const existing = await idbGet(STORE_BOOKMARKS, key);
+    const merged = mergeById(existing, docPayload.bookmarks, {
+      kind: "bookmark",
+      docKey: key,
+      tombstones,
+      clearedTombstones,
+    });
+    if (stableJson(existing || []) !== stableJson(merged)) {
+      await idbSet(STORE_BOOKMARKS, key, merged);
+      bookmarksChanged = true;
+    }
+  }
+
+  for (const tKey of clearedTombstones) {
+    await idbDelete(STORE_TOMBSTONES, tKey);
+  }
+
+  return {
+    changed: annotsChanged || bookmarksChanged,
+    annotsChanged,
+    bookmarksChanged,
+  };
 }
 
 export async function importReleafBackupPayload(payload, { mode = "merge" } = {}) {
-  if (!isValidReleafBackup(payload)) {
+  const compat = getBackupCompatibility(payload);
+  if (compat === "incompatible-version") {
+    throw new Error("Este backup foi criado por uma versão mais nova do Releaf. Atualize o app para importar.");
+  }
+  if (compat !== "ok") {
     throw new Error("Arquivo de backup inválido ou incompatível.");
   }
 
@@ -627,48 +990,118 @@ export async function importReleafBackupPayload(payload, { mode = "merge" } = {}
   const inReading = payload.readingState && typeof payload.readingState === "object" ? payload.readingState : {};
   const inBookmarks = payload.bookmarks && typeof payload.bookmarks === "object" ? payload.bookmarks : {};
   const inMeta = Array.isArray(payload.libraryMeta) ? payload.libraryMeta : [];
+  const inTombstones = payload.tombstones && typeof payload.tombstones === "object" ? payload.tombstones : {};
 
   if (replace) {
     await Promise.all([
       idbClearStore(STORE_ANNOTS),
       idbClearStore(STORE_READING),
       idbClearStore(STORE_BOOKMARKS),
+      idbClearStore(STORE_TOMBSTONES),
     ]);
   }
+
+  const tombstones = await idbPutTombstones(inTombstones);
+  const clearedTombstones = [];
 
   let annotsMerged = 0;
   let bookmarksMerged = 0;
   let readingMerged = 0;
   const touchedDocs = new Set();
+  const changedAnnotsDocs = new Set();
+  const changedBookmarksDocs = new Set();
+  const changedReadingDocs = new Set();
+  const changedMetaDocs = new Set();
+  const mergedAnnotCounts = new Map();
 
   for (const [key, list] of Object.entries(inAnnots)) {
     if (!key || !Array.isArray(list)) continue;
     const existing = replace ? [] : await idbGet(STORE_ANNOTS, key);
-    const merged = mergeById(existing, list, { mergeItem: mergeAnnotItem });
-    await idbSet(STORE_ANNOTS, key, merged);
+    const merged = mergeById(existing, list, {
+      mergeItem: mergeAnnotItem,
+      kind: "annot",
+      docKey: key,
+      tombstones,
+      clearedTombstones,
+    });
+    mergedAnnotCounts.set(key, merged.length);
+    if (replace || stableJson(existing || []) !== stableJson(merged)) {
+      await idbSet(STORE_ANNOTS, key, merged);
+      changedAnnotsDocs.add(key);
+    }
     annotsMerged += list.length;
     touchedDocs.add(key);
+  }
+
+  // Also apply any incoming annot/comment tombstones to local annotations not present in inAnnots
+  if (!replace) {
+    const localAnnotEntries = await idbGetAllEntries(STORE_ANNOTS);
+    for (const { key, value } of localAnnotEntries) {
+      if (key in inAnnots || !Array.isArray(value)) continue;
+      const filtered = mergeById(value, [], {
+        mergeItem: mergeAnnotItem,
+        kind: "annot",
+        docKey: key,
+        tombstones,
+        clearedTombstones,
+      });
+      mergedAnnotCounts.set(key, filtered.length);
+      if (stableJson(value) !== stableJson(filtered)) {
+        await idbSet(STORE_ANNOTS, key, filtered);
+        changedAnnotsDocs.add(key);
+        touchedDocs.add(key);
+      }
+    }
   }
 
   for (const [key, list] of Object.entries(inBookmarks)) {
     if (!key || !Array.isArray(list)) continue;
     const existing = replace ? [] : await idbGet(STORE_BOOKMARKS, key);
-    const merged = mergeById(existing, list);
-    await idbSet(STORE_BOOKMARKS, key, merged);
+    const merged = mergeById(existing, list, {
+      kind: "bookmark",
+      docKey: key,
+      tombstones,
+      clearedTombstones,
+    });
+    if (replace || stableJson(existing || []) !== stableJson(merged)) {
+      await idbSet(STORE_BOOKMARKS, key, merged);
+      changedBookmarksDocs.add(key);
+    }
     bookmarksMerged += list.length;
     touchedDocs.add(key);
   }
 
+  if (!replace) {
+    const localBmEntries = await idbGetAllEntries(STORE_BOOKMARKS);
+    for (const { key, value } of localBmEntries) {
+      if (key in inBookmarks || !Array.isArray(value)) continue;
+      const filtered = mergeById(value, [], {
+        kind: "bookmark",
+        docKey: key,
+        tombstones,
+        clearedTombstones,
+      });
+      if (stableJson(value) !== stableJson(filtered)) {
+        await idbSet(STORE_BOOKMARKS, key, filtered);
+        changedBookmarksDocs.add(key);
+        touchedDocs.add(key);
+      }
+    }
+  }
+
+  const readingWinnerByKey = new Map();
   for (const [key, state] of Object.entries(inReading)) {
     if (!key || !state || typeof state !== "object") continue;
     const existing = replace ? null : await idbGet(STORE_READING, key);
     const takeIncoming =
       !existing ||
       Number(state.updatedAt || 0) > Number(existing.updatedAt || 0) ||
-      (!existing.updatedAt && !state.updatedAt && Number(state.page || 0) >= Number(existing.page || 0));
-    if (takeIncoming) {
+      (!existing.updatedAt && !state.updatedAt && Number(state.page || 0) > Number(existing.page || 0));
+    readingWinnerByKey.set(key, takeIncoming ? "incoming" : "local");
+    if (takeIncoming && stableJson(existing || null) !== stableJson(state)) {
       await idbSet(STORE_READING, key, state);
       readingMerged++;
+      changedReadingDocs.add(key);
     }
     touchedDocs.add(key);
   }
@@ -680,34 +1113,79 @@ export async function importReleafBackupPayload(payload, { mode = "merge" } = {}
     for (const old of localMetaRows) {
       if (!incomingKeys.has(old.key) && !old.hasFile && !old.hasHandle) {
         await idbDeleteLibraryMeta(old.key);
+        localMetaMap.delete(old.key);
+        changedMetaDocs.add(old.key);
       }
     }
   }
 
   for (const inc of inMeta) {
     if (!inc?.key) continue;
+    if (inc.key.startsWith("fp:")) {
+      const legacy = legacyKeyFromMeta(inc);
+      if (legacy) await migrateLegacyKeyIfNeeded(inc.key, legacy, localMetaMap);
+    }
+
     const cur = localMetaMap.get(inc.key);
-    const incomingNewer = !cur || Number(inc.lastOpenedAt || 0) >= Number(cur.lastOpenedAt || 0);
-    const mergedDriveId = cur?.driveFileId || inc.driveFileId || null;
-    const mergedOneDriveId = cur?.onedriveItemId || inc.onedriveItemId || null;
-    const inferredCloudKind = mergedDriveId ? "gdrive" : mergedOneDriveId ? "onedrive" : "cache-only";
-    const mergedMeta = cur
+    const docTombKey = tombstoneKey("doc", inc.key);
+    const deletedAt = Number(tombstones[docTombKey] || 0);
+    const newestOpenedAt = Math.max(Number(cur?.lastOpenedAt || 0), Number(inc.lastOpenedAt || 0));
+    if (deletedAt > 0) {
+      if (deletedAt >= newestOpenedAt) {
+        if (cur) {
+          await Promise.all([
+            idbDeleteLibraryMeta(inc.key),
+            idbDeleteLibraryFile(inc.key),
+            idbDeleteFileHandle(inc.key),
+          ]);
+          localMetaMap.delete(inc.key);
+          changedMetaDocs.add(inc.key);
+        }
+        touchedDocs.add(inc.key);
+        continue;
+      }
+      clearedTombstones.push(docTombKey);
+      delete tombstones[docTombKey];
+    }
+
+    const incomingNewer = !cur || Number(inc.lastOpenedAt || 0) > Number(cur.lastOpenedAt || 0);
+    const readingWinner = readingWinnerByKey.get(inc.key);
+    const useIncomingProgress =
+      readingWinner === "incoming" ? true : readingWinner === "local" ? false : incomingNewer;
+
+    const mergedDriveId = incomingNewer
+      ? (inc.driveFileId || cur?.driveFileId || null)
+      : (cur?.driveFileId || inc.driveFileId || null);
+    const mergedOneDriveId = incomingNewer
+      ? (inc.onedriveItemId || cur?.onedriveItemId || null)
+      : (cur?.onedriveItemId || inc.onedriveItemId || null);
+    const mergedCloudAppFile = incomingNewer
+      ? (inc.cloudAppFile !== undefined ? inc.cloudAppFile : (cur?.cloudAppFile || null))
+      : (cur?.cloudAppFile || inc.cloudAppFile || null);
+
+    let realAnnotCount = mergedAnnotCounts.get(inc.key);
+    if (realAnnotCount === undefined) {
+      const storedAnnots = await idbGet(STORE_ANNOTS, inc.key);
+      realAnnotCount = Array.isArray(storedAnnots)
+        ? storedAnnots.length
+        : Math.max(Number(cur?.annotCount || 0), Number(inc.annotCount || 0));
+    }
+
+    const base = cur
       ? {
           ...cur,
-          title: inc.title || cur.title,
-          author: inc.author || cur.author,
+          title: incomingNewer ? (inc.title || cur.title) : (cur.title || inc.title),
+          author: incomingNewer ? (inc.author ?? cur.author) : (cur.author || inc.author || ""),
           coverDataUrl: cur.coverDataUrl || inc.coverDataUrl || null,
+          hasCloudCover: Boolean(cur.hasCloudCover || inc.hasCloudCover),
           driveFileId: mergedDriveId,
           onedriveItemId: mergedOneDriveId,
-          sourceKind:
-            cur.hasHandle || cur.sourceKind === "fs-file"
-              ? "fs-file"
-              : (cur.sourceKind && cur.sourceKind !== "cache-only")
-                ? cur.sourceKind
-                : inferredCloudKind,
-          progressPct: incomingNewer ? (inc.progressPct ?? cur.progressPct) : cur.progressPct,
-          progressLabel: incomingNewer ? (inc.progressLabel ?? cur.progressLabel) : cur.progressLabel,
-          annotCount: Math.max(Number(cur.annotCount || 0), Number(inc.annotCount || 0)),
+          cloudAppFile: mergedCloudAppFile,
+          originDeviceId: cur.originDeviceId || inc.originDeviceId || null,
+          originDeviceLabel: cur.originDeviceLabel || inc.originDeviceLabel || "",
+          progressPct: useIncomingProgress ? (inc.progressPct ?? cur.progressPct) : cur.progressPct,
+          progressLabel: useIncomingProgress ? (inc.progressLabel ?? cur.progressLabel) : cur.progressLabel,
+          annotCount: realAnnotCount,
           lastOpenedAt: Math.max(Number(cur.lastOpenedAt || 0), Number(inc.lastOpenedAt || 0)),
         }
       : {
@@ -717,17 +1195,67 @@ export async function importReleafBackupPayload(payload, { mode = "merge" } = {}
           hasHandle: false,
           driveFileId: mergedDriveId,
           onedriveItemId: mergedOneDriveId,
-          sourceKind: inferredCloudKind,
+          cloudAppFile: mergedCloudAppFile,
+          annotCount: realAnnotCount,
         };
-    await idbSaveLibraryMeta(mergedMeta);
+    const mergedMeta = {
+      ...base,
+      sourceKind: inferSourceKind(base),
+    };
+
+    if (!cur || stableJson(cur) !== stableJson(mergedMeta)) {
+      await idbSaveLibraryMeta(mergedMeta);
+      changedMetaDocs.add(inc.key);
+    }
+    localMetaMap.set(inc.key, mergedMeta);
     touchedDocs.add(inc.key);
   }
+
+  // Apply doc tombstones to local-only entries not present in inMeta
+  if (!replace) {
+    for (const [key, cur] of [...localMetaMap.entries()]) {
+      const docTombKey = tombstoneKey("doc", key);
+      const deletedAt = Number(tombstones[docTombKey] || 0);
+      if (deletedAt > 0) {
+        if (deletedAt >= Number(cur.lastOpenedAt || 0)) {
+          await Promise.all([
+            idbDeleteLibraryMeta(key),
+            idbDeleteLibraryFile(key),
+            idbDeleteFileHandle(key),
+          ]);
+          localMetaMap.delete(key);
+          changedMetaDocs.add(key);
+          touchedDocs.add(key);
+        } else {
+          clearedTombstones.push(docTombKey);
+          delete tombstones[docTombKey];
+        }
+      }
+    }
+  }
+
+  for (const tKey of clearedTombstones) {
+    await idbDelete(STORE_TOMBSTONES, tKey);
+  }
+
+  const changedDocs = new Set([
+    ...changedAnnotsDocs,
+    ...changedBookmarksDocs,
+    ...changedReadingDocs,
+    ...changedMetaDocs,
+  ]);
 
   return {
     docsTouched: touchedDocs.size,
     annotsMerged,
     bookmarksMerged,
     readingMerged,
+    changed: changedDocs.size > 0,
+    changedDocs: [...changedDocs],
+    changedAnnotsDocs: [...changedAnnotsDocs],
+    changedBookmarksDocs: [...changedBookmarksDocs],
+    changedReadingDocs: [...changedReadingDocs],
+    changedMetaDocs: [...changedMetaDocs],
   };
 }
 

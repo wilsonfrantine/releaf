@@ -858,6 +858,12 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   background: #10b981;
   box-shadow: 0 0 0 2px var(--bg-surface);
 }
+.cloud-status-dot.is-warning {
+  background: #f59e0b;
+}
+.cloud-status-dot.is-error {
+  background: #ef4444;
+}
 .cloud-status-dot[hidden] {
   display: none !important;
 }
@@ -898,10 +904,33 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   background: #10b981;
   opacity: 1;
 }
+.cloud-state-dot.is-warning {
+  background: #f59e0b;
+  opacity: 1;
+}
+.cloud-state-dot.is-error {
+  background: #ef4444;
+  opacity: 1;
+}
 .cloud-pop-titles {
   display: flex;
   flex-direction: column;
   min-width: 0;
+  flex: 1;
+}
+.cloud-pop-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cloud-badge-rec {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+  line-height: 1.4;
 }
 .cloud-pop-titles strong {
   font-size: 13px;
@@ -5892,11 +5921,13 @@ button.lib-status-badge.is-recent:hover {
   color: var(--ink-secondary);
 }
 .lib-status-badge.is-local.is-unlinked,
-.lib-legend-icon.is-local.is-unlinked {
+.lib-legend-icon.is-local.is-unlinked,
+.lib-status-badge.is-local.is-remote-only {
   color: var(--ink-muted);
   opacity: 0.72;
 }
-button.lib-status-badge.is-local.is-unlinked:hover {
+button.lib-status-badge.is-local.is-unlinked:hover,
+button.lib-status-badge.is-local.is-remote-only:hover {
   opacity: 1;
 }
 .lib-status-badge.is-cloud.is-ref,

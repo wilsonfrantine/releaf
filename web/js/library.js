@@ -1,5 +1,6 @@
 /** Local bookshelf & offline document cache controller ("Estante"). */
 
+import { getDeviceInfo, loadCloudPrefs } from "./cloud-sync.js";
 import { downloadDriveFile } from "./gdrive-source.js";
 import { downloadOneDriveFile } from "./onedrive-source.js";
 import { getFileSource, resolveHandleFile } from "./sources.js";
@@ -8,6 +9,7 @@ import {
   docKey,
   estimateStorageUsage,
   idbClearLibrary,
+  idbClearTombstone,
   idbDeleteFileHandle,
   idbDeleteLibraryFile,
   idbDeleteLibraryMeta,
@@ -17,9 +19,11 @@ import {
   idbListLibraryMeta,
   idbLoadFileHandle,
   idbLoadLibraryFile,
+  idbRecordTombstone,
   idbSaveFileHandle,
   idbSaveLibraryFile,
   idbSaveLibraryMeta,
+  inferSourceKind,
   legacyDocKey,
   requestPersistentStorage,
 } from "./storage.js";
@@ -70,12 +74,24 @@ function relativeTimeLabel(ts) {
 }
 
 export class LibraryController {
-  constructor({ onOpenFile, onRequestReopen, onRequestShelf, onStateChanged, onLibraryMutated } = {}) {
+  constructor({
+    onOpenFile,
+    onRequestReopen,
+    onRequestShelf,
+    onStateChanged,
+    onLibraryMutated,
+    onDocumentOpened,
+    onUploadToCloud,
+    onRemoveFromCloud,
+  } = {}) {
     this.onOpenFile = onOpenFile;
     this.onRequestReopen = onRequestReopen;
     this.onRequestShelf = onRequestShelf;
     this.onStateChanged = onStateChanged;
     this.onLibraryMutated = onLibraryMutated;
+    this.onDocumentOpened = onDocumentOpened;
+    this.onUploadToCloud = onUploadToCloud;
+    this.onRemoveFromCloud = onRemoveFromCloud;
 
     this.filter = "all";
     this.query = "";
@@ -117,6 +133,16 @@ export class LibraryController {
     $("recentRemoveCancelBtn")?.addEventListener("click", () => this.closeRemoveModal());
     $("recentRemoveModal")?.addEventListener("click", (e) => {
       if (e.target === $("recentRemoveModal")) this.closeRemoveModal();
+    });
+    $("recentUploadCloudBtn")?.addEventListener("click", async () => {
+      const item = this._pendingRemoveItem;
+      this.closeRemoveModal();
+      if (item) await this.onUploadToCloud?.(item);
+    });
+    $("recentRemoveCloudBtn")?.addEventListener("click", async () => {
+      const item = this._pendingRemoveItem;
+      this.closeRemoveModal();
+      if (item) await this.onRemoveFromCloud?.(item);
     });
     $("recentFreeSpaceBtn")?.addEventListener("click", async () => {
       const item = this._pendingRemoveItem;
@@ -212,11 +238,17 @@ export class LibraryController {
       clearTimeout(this._clearArmTimer);
       clearBtn.classList.remove("is-armed");
       clearBtn.textContent = "Limpar estante";
+      const existingKeys = S.libraryItems.map((it) => it.key).filter(Boolean);
+      const now = Date.now();
+      for (const k of existingKeys) {
+        await idbRecordTombstone("doc", k, now);
+      }
       await idbClearLibrary();
       this._currentHasFile = false;
       this._currentPinned = false;
       await this.refresh();
       this.updateStorageBanner();
+      this.onLibraryMutated?.();
       toast("Estante local limpa (anotações mantidas).", 2600);
     });
 
@@ -280,7 +312,7 @@ export class LibraryController {
       (it) =>
         !it.hasFile &&
         !it.hasHandle &&
-        ((it.sourceKind === "gdrive" && it.driveFileId) || (it.sourceKind === "onedrive" && it.onedriveItemId)),
+        Boolean(it.cloudAppFile || it.onedriveItemId || it.driveFileId),
     ).length;
     const budgetBytes = (Number(S.libraryPrefs.cacheMaxMb) || 500) * 1024 * 1024;
     const parts = [`${S.libraryItems.length} ${S.libraryItems.length === 1 ? "livro" : "livros"}`];
@@ -437,19 +469,33 @@ export class LibraryController {
       }
     }
 
+    await idbClearTombstone("doc", key);
+
     const driveFileId =
       fileSource?.kind === "gdrive" && fileSource.driveFileId
         ? fileSource.driveFileId
-        : existing?.sourceKind === "gdrive"
-          ? existing.driveFileId || null
-          : null;
+        : existing?.driveFileId || null;
     const onedriveItemId =
       fileSource?.kind === "onedrive" && fileSource.onedriveItemId
         ? fileSource.onedriveItemId
-        : existing?.sourceKind === "onedrive"
-          ? existing.onedriveItemId || null
-          : null;
-    const sourceKind = hasHandle ? "fs-file" : driveFileId ? "gdrive" : onedriveItemId ? "onedrive" : "cache-only";
+        : existing?.onedriveItemId || null;
+    const cloudAppFile = existing?.cloudAppFile || null;
+
+    const currentDevice = getDeviceInfo();
+    const hasLocalOrigin = hasHandle || hasFile || (!driveFileId && !onedriveItemId && !cloudAppFile);
+    const originDeviceId = hasLocalOrigin
+      ? currentDevice.id
+      : existing?.originDeviceId || null;
+    const originDeviceLabel = hasLocalOrigin
+      ? currentDevice.label
+      : existing?.originDeviceLabel || "";
+
+    const sourceKind = inferSourceKind({
+      hasHandle,
+      cloudAppFile,
+      onedriveItemId,
+      driveFileId,
+    });
 
     const entry = {
       key,
@@ -461,11 +507,15 @@ export class LibraryController {
       size: doc.size || 0,
       pageCount: doc.pageCount || 1,
       coverDataUrl,
+      hasCloudCover: Boolean(existing?.hasCloudCover),
       hasFile,
       hasHandle,
       sourceKind,
       driveFileId,
       onedriveItemId,
+      cloudAppFile,
+      originDeviceId,
+      originDeviceLabel,
       mimeType: fileSource?.mimeType || doc.file?.type || existing?.mimeType || "",
       pinned,
       progressPct: clamp(Math.round(progressPct || 0), 0, 100),
@@ -477,6 +527,9 @@ export class LibraryController {
     await idbSaveLibraryMeta(entry);
     await this.refresh();
     this.onLibraryMutated?.();
+    if (doc.file) {
+      this.onDocumentOpened?.(entry, doc.file);
+    }
     return { skippedOversized, budgetMb, hasFile, hasHandle };
   }
 
@@ -531,7 +584,7 @@ export class LibraryController {
     if (hasFile && !existing?.pinned) {
       requestPersistentStorage();
       if (existing) {
-        await idbSaveLibraryMeta({ ...existing, hasFile: true, pinned: true, lastOpenedAt: Date.now() });
+        await idbSaveLibraryMeta({ ...existing, hasFile: true, pinned: true });
       }
       this._currentHasFile = true;
       this._currentPinned = true;
@@ -548,7 +601,7 @@ export class LibraryController {
     }
     requestPersistentStorage();
     if (existing) {
-      await idbSaveLibraryMeta({ ...existing, hasFile: true, pinned: true, lastOpenedAt: Date.now() });
+      await idbSaveLibraryMeta({ ...existing, hasFile: true, pinned: true });
     }
     this._currentHasFile = true;
     this._currentPinned = true;
@@ -556,9 +609,63 @@ export class LibraryController {
     toast("Salvo como sempre disponível ✓", 2400);
   }
 
+  #getCloudCandidates(meta) {
+    const raw = [];
+    if (meta?.cloudAppFile?.provider && (meta.cloudAppFile.itemId || meta.cloudAppFile.path)) {
+      raw.push({
+        provider: meta.cloudAppFile.provider,
+        itemId: meta.cloudAppFile.itemId || `path:${meta.cloudAppFile.path}`,
+        isAppLibrary: true,
+      });
+    }
+    if (meta?.onedriveItemId) {
+      raw.push({ provider: "onedrive", itemId: meta.onedriveItemId, isAppLibrary: false });
+    }
+    if (meta?.driveFileId) {
+      raw.push({ provider: "gdrive", itemId: meta.driveFileId, isAppLibrary: false });
+    }
+    const active = loadCloudPrefs().activeProvider;
+    if (active === "onedrive" || active === "gdrive") {
+      raw.sort((a, b) => (a.provider === active ? -1 : b.provider === active ? 1 : 0));
+    }
+    const seen = new Set();
+    return raw.filter((c) => {
+      const k = `${c.provider}:${c.itemId}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+
+  async #downloadFromCloudCandidates(meta) {
+    const candidates = this.#getCloudCandidates(meta);
+    if (!candidates.length) return { attempted: false, res: null, providerLabel: "" };
+
+    let lastRes = null;
+    let lastProviderLabel = "";
+    for (const cand of candidates) {
+      const providerLabel = cand.provider === "onedrive" ? "OneDrive" : "Google Drive";
+      lastProviderLabel = providerLabel;
+      showAppLoader(`Baixando do ${providerLabel}…`, 90);
+      try {
+        const res =
+          cand.provider === "gdrive"
+            ? await downloadDriveFile(cand.itemId, { name: meta.name, mimeType: meta.mimeType })
+            : await downloadOneDriveFile(cand.itemId, { name: meta.name, mimeType: meta.mimeType });
+        if (res.ok && res.file) {
+          return { attempted: true, res, providerLabel };
+        }
+        lastRes = res;
+      } finally {
+        hideAppLoader();
+      }
+    }
+    return { attempted: true, res: lastRes, providerLabel: lastProviderLabel };
+  }
+
   async openLibraryEntry(key) {
     const cachedMeta = S.libraryItems.find((it) => it.key === key);
-    const meta = cachedMeta || (await idbGetLibraryMeta(key));
+    let meta = cachedMeta || (await idbGetLibraryMeta(key));
     if (!meta) return;
 
     // 1. Try persistent local handle first if file isn't explicitly cached offline
@@ -573,26 +680,36 @@ export class LibraryController {
         }
         if (resolved.reason === "not-found") {
           await idbDeleteFileHandle(key);
-          await idbSaveLibraryMeta({ ...meta, hasHandle: false, sourceKind: "cache-only" });
+          const nextMeta = { ...meta, hasHandle: false };
+          nextMeta.sourceKind = inferSourceKind(nextMeta);
+          await idbSaveLibraryMeta(nextMeta);
+          meta = nextMeta;
           await this.refresh();
+          if (!this.#getCloudCandidates(meta).length) {
+            this.closeModal();
+            toast(
+              `Não achamos "${meta.name}" onde ele estava antes. Escolha o arquivo novamente para continuar da mesma página.`,
+              3800,
+            );
+            this.onRequestReopen?.(meta);
+            return;
+          }
+        } else {
           this.closeModal();
           toast(
-            `Não achamos "${meta.name}" onde ele estava antes. Escolha o arquivo novamente para continuar da mesma página.`,
-            3800,
+            `O navegador precisa da sua autorização para abrir "${meta.name}". Toque no livro de novo ou escolha o arquivo.`,
+            3600,
           );
           this.onRequestReopen?.(meta);
           return;
         }
-        this.closeModal();
-        toast(
-          `O navegador precisa da sua autorização para abrir "${meta.name}". Toque no livro de novo ou escolha o arquivo.`,
-          3600,
-        );
-        this.onRequestReopen?.(meta);
-        return;
+      } else {
+        const nextMeta = { ...meta, hasHandle: false };
+        nextMeta.sourceKind = inferSourceKind(nextMeta);
+        await idbSaveLibraryMeta(nextMeta);
+        meta = nextMeta;
+        await this.refresh();
       }
-      await idbSaveLibraryMeta({ ...meta, hasHandle: false, sourceKind: "cache-only" });
-      await this.refresh();
     }
 
     // 2. Try local IndexedDB cache (mobile / Safari / pinned offline)
@@ -610,42 +727,43 @@ export class LibraryController {
       }
     }
 
-    // 3. Try Google Drive or OneDrive remote pointer when not cached locally
-    const isGdrive = meta.sourceKind === "gdrive" && meta.driveFileId;
-    const isOneDrive = meta.sourceKind === "onedrive" && meta.onedriveItemId;
-    if (isGdrive || isOneDrive) {
-      const providerLabel = isGdrive ? "Google Drive" : "OneDrive";
-      showAppLoader(`Baixando do ${providerLabel}…`, 90);
-      try {
-        const res = isGdrive
-          ? await downloadDriveFile(meta.driveFileId, { name: meta.name, mimeType: meta.mimeType })
-          : await downloadOneDriveFile(meta.onedriveItemId, { name: meta.name, mimeType: meta.mimeType });
-        if (res.ok && res.file) {
-          this.closeModal({ openingFile: true });
-          await this.onOpenFile?.(res.file, { expectedMeta: meta });
-          return;
-        }
-        this.closeModal();
-        if (res.reason === "offline") {
-          toast(`Sem internet para baixar "${meta.name}" do ${providerLabel}.`, 3600);
-        } else if (res.reason === "unconfigured") {
-          toast(`Configure o ${providerLabel} nas opções da estante para abrir "${meta.name}".`, 3600);
-        } else if (res.reason === "not-found") {
-          toast(`"${meta.name}" não foi encontrado no ${providerLabel}.`, 3600);
-        } else {
-          toast(`Não foi possível abrir "${meta.name}" do ${providerLabel} — tente novamente.`, 3600);
-        }
+    // 3. Try cloud pointers (Shared Cloud Library -> OneDrive -> Google Drive fallback)
+    const cloudAttempt = await this.#downloadFromCloudCandidates(meta);
+    if (cloudAttempt.attempted) {
+      const { res, providerLabel } = cloudAttempt;
+      if (res?.ok && res.file) {
+        this.closeModal({ openingFile: true });
+        await this.onOpenFile?.(res.file, { expectedMeta: meta });
         return;
-      } finally {
-        hideAppLoader();
       }
+      this.closeModal();
+      if (res?.reason === "offline") {
+        toast(`Sem internet para baixar "${meta.name}" do ${providerLabel}.`, 3600);
+      } else if (res?.reason === "session-expired") {
+        toast(`Sessão do ${providerLabel} expirada. Reconecte no botão da nuvem para baixar "${meta.name}".`, 3800);
+      } else if (res?.reason === "unconfigured") {
+        toast(`Configure o ${providerLabel} nas opções da estante para abrir "${meta.name}".`, 3600);
+      } else if (res?.reason === "not-found") {
+        toast(`"${meta.name}" não foi encontrado no ${providerLabel}.`, 3600);
+      } else {
+        toast(`Não foi possível abrir "${meta.name}" do ${providerLabel} — tente novamente.`, 3600);
+      }
+      return;
     }
 
     this.closeModal();
-    toast(
-      `Suas notas e página de "${meta.name}" estão salvas, mas o arquivo não está guardado aqui. Selecione-o para continuar lendo.`,
-      3600,
-    );
+    const curDevice = getDeviceInfo();
+    if (meta.originDeviceId && meta.originDeviceId !== curDevice.id) {
+      toast(
+        `"${meta.name}" foi aberto no ${meta.originDeviceLabel || "outro dispositivo"} e não está na nuvem. Suas notas estão sincronizadas — envie o arquivo no aparelho original ou selecione uma cópia aqui.`,
+        4600,
+      );
+    } else {
+      toast(
+        `Suas notas e página de "${meta.name}" estão salvas, mas o arquivo não está guardado aqui. Selecione-o para continuar lendo.`,
+        3600,
+      );
+    }
     this.onRequestReopen?.(meta);
   }
 
@@ -692,38 +810,29 @@ export class LibraryController {
       }
     }
 
-    const isGdriveEntry = meta.sourceKind === "gdrive" && meta.driveFileId;
-    const isOneDriveEntry = meta.sourceKind === "onedrive" && meta.onedriveItemId;
-    if (isGdriveEntry || isOneDriveEntry) {
-      const providerLabel = isGdriveEntry ? "Google Drive" : "OneDrive";
-      showAppLoader(`Baixando do ${providerLabel}…`, 90);
-      try {
-        const res = isGdriveEntry
-          ? await downloadDriveFile(meta.driveFileId, { name: meta.name, mimeType: meta.mimeType })
-          : await downloadOneDriveFile(meta.onedriveItemId, { name: meta.name, mimeType: meta.mimeType });
-        if (res.ok && res.file) {
-          const ok = await idbSaveLibraryFile(meta.key, res.file);
-          if (ok) {
-            requestPersistentStorage();
-            await idbSaveLibraryMeta({ ...meta, hasFile: true, pinned: true });
-            await this.refresh();
-            await this.updateStorageBanner();
-            toast("Salvo como sempre disponível ✓", 2400);
-            return;
-          }
-          toast("Não foi possível salvar no armazenamento local (espaço insuficiente).");
+    const cloudAttempt = await this.#downloadFromCloudCandidates(meta);
+    if (cloudAttempt.attempted) {
+      const { res, providerLabel } = cloudAttempt;
+      if (res?.ok && res.file) {
+        const ok = await idbSaveLibraryFile(meta.key, res.file);
+        if (ok) {
+          requestPersistentStorage();
+          await idbSaveLibraryMeta({ ...meta, hasFile: true, pinned: true });
+          await this.refresh();
+          await this.updateStorageBanner();
+          toast("Salvo como sempre disponível ✓", 2400);
           return;
         }
-        toast(
-          res.reason === "offline"
-            ? `Sem internet para baixar "${meta.name}" do ${providerLabel}.`
-            : `Não foi possível baixar "${meta.name}" do ${providerLabel}.`,
-          3200,
-        );
+        toast("Não foi possível salvar no armazenamento local (espaço insuficiente).");
         return;
-      } finally {
-        hideAppLoader();
       }
+      toast(
+        res?.reason === "offline"
+          ? `Sem internet para baixar "${meta.name}" do ${providerLabel}.`
+          : `Não foi possível baixar "${meta.name}" do ${providerLabel}.`,
+        3200,
+      );
+      return;
     }
 
     this.closeModal();
@@ -732,6 +841,7 @@ export class LibraryController {
   }
 
   async deleteLibraryEntry(key) {
+    await idbRecordTombstone("doc", key);
     await Promise.all([
       idbDeleteLibraryMeta(key),
       idbDeleteLibraryFile(key),
@@ -755,8 +865,20 @@ export class LibraryController {
     }
     const freeBtn = $("recentFreeSpaceBtn");
     const delBtn = $("recentDeleteBtn");
+    const upCloudBtn = $("recentUploadCloudBtn");
+    const rmCloudBtn = $("recentRemoveCloudBtn");
     const hint = $("recentRemoveHint");
     if (delBtn) delBtn.hidden = Boolean(freeOnly);
+    const activeProvider = loadCloudPrefs().activeProvider;
+    const canCloudUpload =
+      !freeOnly &&
+      (activeProvider === "onedrive" || activeProvider === "gdrive") &&
+      !item.cloudAppFile &&
+      !item.onedriveItemId &&
+      !item.driveFileId &&
+      (item.hasFile || item.hasHandle);
+    if (upCloudBtn) upCloudBtn.hidden = !canCloudUpload;
+    if (rmCloudBtn) rmCloudBtn.hidden = freeOnly || !item.cloudAppFile;
     if (item.hasFile) {
       if (hint) {
         hint.textContent = freeOnly
@@ -953,26 +1075,37 @@ export class LibraryController {
       prog.appendChild(fill);
       body.appendChild(prog);
 
-      const hasCloud =
-        (item.sourceKind === "gdrive" && item.driveFileId) ||
-        (item.sourceKind === "onedrive" && item.onedriveItemId);
+      const hasCloud = Boolean(item.cloudAppFile || item.onedriveItemId || item.driveFileId);
+      const curDevice = getDeviceInfo();
+      const isRemoteLocalOnly =
+        !hasCloud &&
+        !item.hasFile &&
+        !item.hasHandle &&
+        Boolean(item.originDeviceId && item.originDeviceId !== curDevice.id);
       const origin = hasCloud ? "cloud" : "local";
       const state = item.hasFile ? (item.pinned ? "pinned" : "recent") : "ref";
-      const cloudProvider = item.sourceKind === "onedrive" ? "OneDrive" : "Google Drive";
+      const cloudProvider = item.cloudAppFile?.provider === "onedrive" || (!item.cloudAppFile && item.onedriveItemId)
+        ? "OneDrive"
+        : "Google Drive";
       const originLabel = hasCloud ? cloudProvider : "Dispositivo";
 
       let statusSummary = "";
       let statusTip = "";
       if (origin === "cloud") {
+        const cloudKindLabel = item.cloudAppFile
+          ? `Biblioteca na nuvem (${cloudProvider})`
+          : cloudProvider;
         if (state === "pinned") {
-          statusSummary = `${cloudProvider} · Fixado offline`;
-          statusTip = `Do ${cloudProvider} — fixado offline neste aparelho (use o ✕ na capa para liberar espaço)`;
+          statusSummary = `${cloudKindLabel} · Fixado offline`;
+          statusTip = `Da nuvem (${cloudKindLabel}) — fixado offline neste aparelho (use o ✕ na capa para liberar espaço)`;
         } else if (state === "recent") {
-          statusSummary = `${cloudProvider} · Recente`;
-          statusTip = `Do ${cloudProvider} — em cache recente (pode sair se faltar espaço). Toque para fixar offline`;
+          statusSummary = `${cloudKindLabel} · Recente`;
+          statusTip = `Da nuvem (${cloudKindLabel}) — em cache recente (pode sair se faltar espaço). Toque para fixar offline`;
         } else {
           statusSummary = `Na nuvem (${cloudProvider})`;
-          statusTip = `Apenas no ${cloudProvider} — toque para baixar e fixar offline`;
+          statusTip = item.cloudAppFile
+            ? `Na biblioteca do Releaf (${cloudProvider}) — toque para baixar e fixar offline`
+            : `Apenas no ${cloudProvider} — toque para baixar e fixar offline`;
         }
       } else if (state === "pinned") {
         statusSummary = `${originLabel} · Fixado offline`;
@@ -983,6 +1116,10 @@ export class LibraryController {
       } else if (item.hasHandle) {
         statusSummary = "Direto da sua pasta";
         statusTip = "Aberto direto da sua pasta sem duplicar espaço — toque para salvar cópia offline";
+      } else if (isRemoteLocalOnly) {
+        const devLabel = item.originDeviceLabel || "outro dispositivo";
+        statusSummary = `Somente no ${devLabel}`;
+        statusTip = `Arquivo local apenas no ${devLabel} — notas sincronizadas. Envie para a nuvem no aparelho original ou selecione uma cópia aqui`;
       } else {
         statusSummary = "Apenas referência";
         statusTip = "Apenas notas e página salvas — toque para selecionar o arquivo novamente";
@@ -993,7 +1130,7 @@ export class LibraryController {
 
       const foot = el("div", "lib-card-foot");
       const refVariant = origin === "local" && state === "ref"
-        ? (item.hasHandle ? " is-pointer" : " is-unlinked")
+        ? (item.hasHandle ? " is-pointer" : isRemoteLocalOnly ? " is-remote-only" : " is-unlinked")
         : "";
       const badgeClass = `lib-status-badge is-${origin} is-${state}${refVariant}`;
       const statusEl = state === "pinned"

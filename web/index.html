@@ -124,13 +124,13 @@ try {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
             <span>Neste dispositivo</span>
           </button>
-          <button type="button" class="pill-menu-item" id="openSourceDriveBtn" role="menuitem">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/></svg>
-            <span>Google Drive</span>
-          </button>
           <button type="button" class="pill-menu-item" id="openSourceOneDriveBtn" role="menuitem">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 18h10.2a3.5 3.5 0 0 0 .45-6.96A4.9 4.9 0 0 0 7.8 9.2 3.8 3.8 0 0 0 6.5 18Z"/></svg>
             <span>OneDrive</span>
+          </button>
+          <button type="button" class="pill-menu-item" id="openSourceDriveBtn" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/></svg>
+            <span>Google Drive</span>
           </button>
         </div>
       </div>
@@ -141,55 +141,64 @@ try {
         </button>
         <div class="home-cloud-popover" id="homeCloudPopover" role="dialog" aria-label="Nuvem e sincronização" hidden>
           <div class="cloud-pop-head">
-            <span class="cloud-state-dot" id="cloudDriveDot"></span>
-            <div class="cloud-pop-titles">
-              <strong id="cloudDriveStatus">Google Drive</strong>
-              <span class="cloud-pop-sub" id="cloudDriveMeta">Não vinculado</span>
-            </div>
-          </div>
-          <p class="cloud-pop-hint" id="cloudDriveHint">Acessa apenas os arquivos que você escolher e suas notas.</p>
-          <div class="cloud-pop-actions">
-            <button type="button" class="btn btn-primary sm" id="cloudDriveConnectBtn">Conectar Google Drive</button>
-            <button type="button" class="pill-menu-item" id="cloudDriveOpenBtn" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              <span>Abrir arquivo do Drive</span>
-            </button>
-            <button type="button" class="pill-menu-item" id="cloudDriveSyncBtn" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-              <span>Sincronizar notas agora</span>
-            </button>
-            <button type="button" class="pill-menu-item danger-text" id="cloudDriveDisconnectBtn" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-              <span>Desconectar</span>
-            </button>
-          </div>
-          <div class="pill-menu-divider"></div>
-          <div class="cloud-pop-head">
             <span class="cloud-state-dot" id="cloudOneDriveDot"></span>
             <div class="cloud-pop-titles">
-              <strong id="cloudOneDriveStatus">OneDrive</strong>
+              <div class="cloud-pop-title-row">
+                <strong id="cloudOneDriveStatus">OneDrive</strong>
+                <span class="cloud-badge-rec">Principal</span>
+              </div>
               <span class="cloud-pop-sub" id="cloudOneDriveMeta">Não vinculado</span>
             </div>
           </div>
-          <p class="cloud-pop-hint" id="cloudOneDriveHint">Lê arquivos que você escolher e salva notas em Apps/Releaf.</p>
+          <p class="cloud-pop-hint" id="cloudOneDriveHint">Sincroniza notas, progresso e biblioteca opcional em Apps/Releaf (sessão de até 24h no navegador).</p>
           <div class="cloud-pop-actions">
-            <button type="button" class="btn btn-ghost sm" id="cloudOneDriveConnectBtn">Conectar OneDrive</button>
+            <button type="button" class="btn btn-primary sm" id="cloudOneDriveConnectBtn">Conectar OneDrive</button>
             <button type="button" class="pill-menu-item" id="cloudOneDriveOpenBtn" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               <span>Abrir arquivo do OneDrive</span>
             </button>
             <button type="button" class="pill-menu-item" id="cloudOneDriveSyncBtn" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-              <span>Sincronizar notas agora</span>
+              <span>Sincronizar agora</span>
             </button>
             <button type="button" class="pill-menu-item danger-text" id="cloudOneDriveDisconnectBtn" hidden>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
               <span>Desconectar</span>
             </button>
           </div>
+          <div class="pill-menu-divider"></div>
+          <div class="cloud-pop-head">
+            <span class="cloud-state-dot" id="cloudDriveDot"></span>
+            <div class="cloud-pop-titles">
+              <strong id="cloudDriveStatus">Google Drive</strong>
+              <span class="cloud-pop-sub" id="cloudDriveMeta">Não vinculado</span>
+            </div>
+          </div>
+          <p class="cloud-pop-hint" id="cloudDriveHint">Salva notas em Releaf/ e abre arquivos escolhidos. Sessão de ~1h no navegador (pode pedir reconexão).</p>
+          <div class="cloud-pop-actions">
+            <button type="button" class="btn btn-ghost sm" id="cloudDriveConnectBtn">Conectar Google Drive</button>
+            <button type="button" class="pill-menu-item" id="cloudDriveOpenBtn" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Abrir arquivo do Drive</span>
+            </button>
+            <button type="button" class="pill-menu-item" id="cloudDriveSyncBtn" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <span>Sincronizar agora</span>
+            </button>
+            <button type="button" class="pill-menu-item danger-text" id="cloudDriveDisconnectBtn" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <span>Desconectar</span>
+            </button>
+          </div>
           <div id="cloudLocalFolderSection" hidden>
             <div class="pill-menu-divider"></div>
-            <p class="pill-menu-heading">PASTA LOCAL (ONEDRIVE / DRIVE)</p>
+            <div class="cloud-pop-head">
+              <span class="cloud-state-dot" id="cloudLocalFolderDot"></span>
+              <div class="cloud-pop-titles">
+                <strong>Pasta local (Drive / Syncthing)</strong>
+                <span class="cloud-pop-sub" id="cloudLocalFolderMeta">Não vinculada</span>
+              </div>
+            </div>
             <button type="button" class="pill-menu-item" id="libSyncFolderBtn">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
               <span id="libSyncFolderLabel">Conectar pasta local</span>
@@ -294,6 +303,25 @@ try {
           <button type="button" class="btn btn-ghost sm" id="libClearRecentBtn">Liberar recentes</button>
           <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar estante</button>
         </div>
+      </section>
+
+      <section class="lib-drawer-section">
+        <p class="pill-menu-heading">BIBLIOTECA NA NUVEM</p>
+        <p class="lib-drawer-hint" id="cloudLibraryUsageInfo">Conecte o OneDrive (recomendado) ou Google Drive para compartilhar livros entre dispositivos.</p>
+        <label class="pref-toggle lib-autosave-toggle">
+          <span>Enviar livros locais para a nuvem</span>
+          <input type="checkbox" id="cloudBooksAutoCheck">
+        </label>
+        <label class="pref-toggle">
+          <span>Espaço na nuvem</span>
+          <select id="cloudBudgetSelect" class="select-input compact-select" aria-label="Espaço reservado na biblioteca da nuvem">
+            <option value="512">512 MB</option>
+            <option value="1024">1 GB</option>
+            <option value="2048" selected>2 GB</option>
+            <option value="5120">5 GB</option>
+            <option value="0">Sem limite</option>
+          </select>
+        </label>
       </section>
 
       <section class="lib-drawer-section">
@@ -421,7 +449,7 @@ try {
           <a class="home-legal-link" href="./privacy.html">Privacidade</a>
           <a class="home-legal-link" href="./terms.html">Termos</a>
           <span class="shortcut-hint hide-touch">Dica: pressione <kbd>⌘K</kbd> a qualquer momento</span>
-          <span class="app-version" data-app-version title="Versão do Releaf Reader">v0.9.0</span>
+          <span class="app-version" data-app-version title="Versão do Releaf Reader">v0.10.2</span>
         </div>
       </footer>
     </section>
@@ -1468,9 +1496,26 @@ try {
       <p id="recentRemoveHint">Você pode liberar espaço removendo só o arquivo e mantendo suas notas, ou tirar o livro da estante.</p>
     </div>
     <div class="recent-remove-actions">
+      <button type="button" class="btn btn-ghost" id="recentUploadCloudBtn" hidden>Enviar para a nuvem</button>
+      <button type="button" class="btn btn-ghost" id="recentRemoveCloudBtn" hidden>Remover da nuvem</button>
       <button type="button" class="btn btn-ghost" id="recentFreeSpaceBtn" hidden>Liberar espaço</button>
       <button type="button" class="btn btn-danger" id="recentDeleteBtn">Tirar da estante</button>
       <button type="button" class="btn btn-ghost" id="recentRemoveCancelBtn">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Cloud Account Switch Confirmation Modal ──────────────────────── -->
+<div class="large-warning-backdrop" id="cloudAccountSwitchModal" role="dialog" aria-modal="true" aria-labelledby="cloudSwitchTitle" hidden>
+  <div class="large-warning-dialog recent-remove-dialog">
+    <div class="large-warning-copy">
+      <strong id="cloudSwitchTitle">Conta diferente detectada</strong>
+      <p id="cloudSwitchHint">Você conectou outra conta na nuvem enquanto já possui livros nesta estante. Como deseja prosseguir?</p>
+    </div>
+    <div class="recent-remove-actions">
+      <button type="button" class="btn btn-primary" id="cloudSwitchMergeBtn">Mesclar bibliotecas</button>
+      <button type="button" class="btn btn-danger" id="cloudSwitchReplaceBtn">Limpar estante local antes</button>
+      <button type="button" class="btn btn-ghost" id="cloudSwitchCancelBtn">Desconectar nova conta</button>
     </div>
   </div>
 </div>
