@@ -77,7 +77,7 @@
   <main>
     <a class="back-link" href="./">← Voltar para o Releaf Reader</a>
     <h1>Termos de Uso</h1>
-    <p class="meta">Última atualização: 15 de dezembro de 2026 · Releaf Reader</p>
+    <p class="meta">Última atualização: 16 de dezembro de 2026 · Releaf Reader</p>
 
     <h2>1. Sobre o aplicativo</h2>
     <p>O Releaf Reader é um leitor e organizador gratuito de documentos (PDF, EPUB, Markdown e TXT) que opera localmente no navegador do usuário, com integrações opcionais ao Google Drive e ao Microsoft OneDrive.</p>
@@ -85,11 +85,13 @@
     <h2>2. Uso do serviço e responsabilidade pelos arquivos</h2>
     <ul>
       <li>Você mantém 100% da propriedade e responsabilidade sobre os arquivos que abre, edita, anota ou sincroniza.</li>
-      <li>Como os dados são armazenados localmente no navegador (<code>IndexedDB</code>), a limpeza de dados do navegador ou falhas do dispositivo podem apagar informações não exportadas. Recomendamos usar periodicamente a opção <em>Salvar notas (.json)</em> ou a sincronização em nuvem/pasta local.</li>
+      <li>Como os dados são armazenados localmente no navegador (<code>IndexedDB</code>), a limpeza de dados do navegador ou falhas do dispositivo podem apagar informações não exportadas. Recomendamos usar periodicamente as opções <em>Exportar notas (.json)</em> / <em>Exportar biblioteca (.zip)</em> (em <em>Configurações da estante → Backup</em>) ou a sincronização em nuvem/pasta local.</li>
+      <li>Caso você ative o envio de livros para a nuvem, cópias dos seus arquivos serão gravadas na pasta do aplicativo em sua própria conta (<code>Apps/Releaf/books</code> no OneDrive ou <code>Releaf/books</code> no Google Drive), respeitando o espaço contratado na sua conta e o limite configurado no Releaf (com remoção automática das cópias mais antigas não fixadas caso o limite seja atingido, preservando sempre suas anotações).</li>
+      <li>Ao remover um livro da estante com a nuvem conectada, a remoção é sincronizada entre os dispositivos vinculados à mesma conta.</li>
     </ul>
 
     <h2>3. Integrações de terceiros (Google Drive e OneDrive)</h2>
-    <p>O uso das integrações com Google Drive e Microsoft OneDrive é inteiramente opcional e está sujeito também aos termos de serviço da Google e da Microsoft. O Releaf não se responsabiliza por indisponibilidade, alterações de API ou restrições impostas por esses provedores.</p>
+    <p>O uso das integrações com Google Drive e Microsoft OneDrive é inteiramente opcional e está sujeito também aos termos de serviço da Google e da Microsoft. Por limitações de segurança impostas pelos próprios provedores a aplicativos web sem servidor, as sessões no navegador expiram periodicamente (~1 hora no Google Drive e até 24 horas no OneDrive), exigindo reconexão pelo usuário. O Releaf não se responsabiliza por indisponibilidade, alterações de API ou restrições impostas por esses provedores.</p>
 
     <h2>4. Isenção de garantias</h2>
     <p>O Releaf Reader é fornecido <strong>"no estado em que se encontra" (<em>as is</em>)</strong>, sem garantias expressas ou implícitas de disponibilidade contínua, adequação a uma finalidade específica ou ausência total de erros.</p>

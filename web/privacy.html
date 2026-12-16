@@ -84,7 +84,7 @@
   <main>
     <a class="back-link" href="./">← Voltar para o Releaf Reader</a>
     <h1>Política de Privacidade</h1>
-    <p class="meta">Última atualização: 15 de dezembro de 2026 · Releaf Reader</p>
+    <p class="meta">Última atualização: 16 de dezembro de 2026 · Releaf Reader</p>
 
     <p class="callout">
       <strong>Resumo direto:</strong> o Releaf Reader é um aplicativo web estático (100% executado no seu navegador).
@@ -96,18 +96,20 @@
     <p>Para funcionar offline e lembrar sua leitura, o Releaf salva localmente no navegador (via <code>IndexedDB</code> e <code>localStorage</code>):</p>
     <ul>
       <li>Metadados da estante (título, capa em miniatura, página atual e progresso de leitura).</li>
-      <li>Suas anotações, destaques, comentários e favoritos.</li>
-      <li>Cópias temporárias ou fixadas de documentos (quando o espaço reservado offline estiver ativo) ou referências locais ao disco (<code>FileSystemFileHandle</code>) no desktop.</li>
-      <li>Preferências visuais (tema, fonte, layout e tamanho do espaço reservado).</li>
+      <li>Suas anotações, destaques, comentários, favoritos e registros temporários de exclusão (para sincronização entre dispositivos).</li>
+      <li>Cópias temporárias ou fixadas de documentos (quando o espaço offline estiver ativo) ou referências locais ao disco (<code>FileSystemFileHandle</code>) no desktop.</li>
+      <li>Um identificador local aleatório do dispositivo (ex.: Desktop, Tablet ou Celular) para diferenciar arquivos disponíveis apenas em outro aparelho.</li>
+      <li>Preferências visuais, de sincronização e de espaço reservado.</li>
     </ul>
+    <p>Se você escolher usar a <strong>Pasta local</strong> (em navegadores compatíveis no desktop), o Releaf grava apenas o arquivo <code>releaf-sync.json</code> dentro da pasta que você autorizar explicitamente.</p>
 
     <h2>2. Integração opcional com Google Drive</h2>
     <p>Se você optar por conectar o Google Drive, o Releaf solicita apenas o escopo mínimo <code>https://www.googleapis.com/auth/drive.file</code>:</p>
     <ul>
-      <li><strong>Acesso restrito aos arquivos escolhidos:</strong> o Releaf só acessa os documentos que você seleciona explicitamente no Google Picker e o arquivo <code>releaf-sync.json</code> criado pelo próprio aplicativo para sincronizar suas anotações e progresso.</li>
+      <li><strong>Acesso restrito ao app e aos arquivos escolhidos:</strong> o Releaf só acessa os documentos que você seleciona explicitamente no Google Picker e os arquivos criados pelo próprio aplicativo na pasta <code>Releaf/</code> (<code>releaf-index.json</code>, notas em <code>docs/</code>, miniaturas em <code>covers/</code> e, somente se você ativar ou enviar manualmente, cópias de livros em <code>books/</code>).</li>
       <li><strong>Sem acesso ao restante do Drive:</strong> o aplicativo não lista, lê nem modifica outros arquivos da sua conta Google.</li>
-      <li><strong>Sem coleta de perfil:</strong> o Releaf não solicita escopos de e-mail, nome ou foto de perfil.</li>
-      <li><strong>Sessão local temporária:</strong> o token OAuth temporário (1 hora) fica salvo apenas no armazenamento local do navegador (<code>localStorage</code>) para evitar logins repetidos ao recarregar a página, e é apagado imediatamente ao clicar em <em>Desconectar</em>.</li>
+      <li><strong>Identificação local da conta:</strong> o Releaf consulta apenas o nome/e-mail associado ao Drive via API do próprio Drive para exibir qual conta está conectada e alertar caso você troque de conta; essa informação permanece exclusivamente no armazenamento local do seu navegador.</li>
+      <li><strong>Sessão local temporária:</strong> o token OAuth temporário (~1 hora) fica salvo apenas no armazenamento local do navegador (<code>localStorage</code>) para evitar logins repetidos ao recarregar a página, e é apagado imediatamente ao clicar em <em>Desconectar</em>.</li>
     </ul>
     <p>
       <strong>Declaração de Uso Limitado (Google API Services User Data Policy):</strong> o uso e a transferência pelo Releaf Reader de informações recebidas das APIs do Google seguem rigorosamente a
@@ -118,8 +120,9 @@
     <h2>3. Integração opcional com Microsoft OneDrive</h2>
     <p>Se você optar por conectar o Microsoft OneDrive (via OAuth 2.0 com PKCE direto no navegador):</p>
     <ul>
-      <li>O aplicativo solicita <code>Files.Read</code> (para navegar e baixar diretamente para o seu navegador os documentos que você escolher abrir), <code>Files.ReadWrite.AppFolder</code> (para salvar e mesclar suas anotações exclusivamente dentro da pasta isolada <code>Apps/Releaf</code>) e <code>offline_access</code> (para renovação silenciosa do token no navegador sem pedir login a cada recarregamento).</li>
-      <li>O Releaf nunca grava nem altera arquivos fora da pasta dedicada <code>Apps/Releaf</code> e todo o tráfego ocorre diretamente entre o seu navegador e os servidores oficiais da Microsoft (Microsoft Graph).</li>
+      <li>O aplicativo solicita <code>Files.Read</code> (para navegar e baixar diretamente para o seu navegador os documentos que você escolher abrir), <code>Files.ReadWrite.AppFolder</code> (para salvar notas, progresso, capas e, opcionalmente, livros enviados por você dentro da pasta isolada <code>Apps/Releaf</code>) e <code>offline_access</code> (para renovação silenciosa do token no navegador dentro da janela de até 24 horas permitida pela Microsoft para aplicativos web).</li>
+      <li>O Releaf consulta o perfil básico da conta conectada (<code>/me</code>) apenas para exibir a conta ativa na interface e evitar mistura acidental de bibliotecas na troca de contas, mantendo esses dados somente no navegador.</li>
+      <li>Os tokens de acesso e renovação ficam salvos apenas no <code>localStorage</code> do navegador e são removidos ao clicar em <em>Desconectar</em>. Todo o tráfego ocorre diretamente entre o seu navegador e os servidores oficiais da Microsoft (Microsoft Graph).</li>
     </ul>
 
     <h2>4. Requisições externas e fontes</h2>
@@ -127,7 +130,7 @@
 
     <h2>5. Como revogar acesso e apagar seus dados</h2>
     <ul>
-      <li><strong>No Releaf:</strong> clique no ícone de nuvem na tela inicial e selecione <em>Desconectar</em> para revogar o token local; use <em>Configurações da estante → Limpar estante</em> ou limpe os dados do site no navegador para apagar todos os dados locais.</li>
+      <li><strong>No Releaf:</strong> clique no ícone de nuvem na tela inicial e selecione <em>Desconectar</em> para revogar o token local; use <em>Configurações da estante → Armazenamento → Limpar estante</em> ou limpe os dados do site no navegador para apagar todos os dados locais.</li>
       <li><strong>Na conta Google:</strong> remova o acesso em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.</li>
       <li><strong>Na conta Microsoft:</strong> remova o acesso em <a href="https://account.live.com/consent/Manage" target="_blank" rel="noopener noreferrer">account.live.com/consent/Manage</a>.</li>
     </ul>
