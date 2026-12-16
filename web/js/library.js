@@ -1,16 +1,23 @@
 /** Local bookshelf & offline document cache controller ("Estante"). */
 
+import { downloadDriveFile } from "./gdrive-source.js";
+import { downloadOneDriveFile } from "./onedrive-source.js";
+import { getFileSource, resolveHandleFile } from "./sources.js";
 import { S, saveLibraryPrefs } from "./state.js";
 import {
   docKey,
   estimateStorageUsage,
   idbClearLibrary,
+  idbDeleteFileHandle,
   idbDeleteLibraryFile,
   idbDeleteLibraryMeta,
   idbGetLibraryMeta,
+  idbHasFileHandle,
   idbHasLibraryFile,
   idbListLibraryMeta,
+  idbLoadFileHandle,
   idbLoadLibraryFile,
+  idbSaveFileHandle,
   idbSaveLibraryFile,
   idbSaveLibraryMeta,
   legacyDocKey,
@@ -18,7 +25,7 @@ import {
 } from "./storage.js";
 import { $, clamp, debounce, el, fmtSize, hideAppLoader, showAppLoader, toast } from "./utils.js";
 
-const AUTO_CACHE_MAX_BYTES = 250 * 1024 * 1024;
+const DEFAULT_CACHE_MAX_BYTES = 500 * 1024 * 1024;
 
 function imageUrlToThumb(src, maxW = 200, maxH = 290) {
   return new Promise((resolve) => {
@@ -63,16 +70,19 @@ function relativeTimeLabel(ts) {
 }
 
 export class LibraryController {
-  constructor({ onOpenFile, onRequestReopen, onRequestShelf, onStateChanged } = {}) {
+  constructor({ onOpenFile, onRequestReopen, onRequestShelf, onStateChanged, onLibraryMutated } = {}) {
     this.onOpenFile = onOpenFile;
     this.onRequestReopen = onRequestReopen;
     this.onRequestShelf = onRequestShelf;
     this.onStateChanged = onStateChanged;
+    this.onLibraryMutated = onLibraryMutated;
 
     this.filter = "all";
     this.query = "";
     this.isOpen = false;
     this._currentHasFile = false;
+    this._currentPinned = false;
+    this._currentHasHandle = false;
     this._clearArmTimer = null;
     this._pendingRemoveItem = null;
 
@@ -177,6 +187,13 @@ export class LibraryController {
       this.syncPrefsUI();
     });
 
+    $("libCacheLimitSelect")?.addEventListener("change", (e) => {
+      S.libraryPrefs.cacheMaxMb = Number(e.target.value) || 500;
+      saveLibraryPrefs(S.libraryPrefs);
+      this.syncPrefsUI();
+      this.updateStorageBanner();
+    });
+
     $("libPdfLimitSelect")?.addEventListener("change", (e) => {
       S.libraryPrefs.pdfMaxMb = Number(e.target.value) || 0;
       saveLibraryPrefs(S.libraryPrefs);
@@ -211,8 +228,13 @@ export class LibraryController {
 
   syncPrefsUI() {
     const autoCheck = $("libAutoSaveCheck");
+    const cacheSel = $("libCacheLimitSelect");
     const limitSel = $("libPdfLimitSelect");
     if (autoCheck) autoCheck.checked = Boolean(S.libraryPrefs.autoSave);
+    if (cacheSel) {
+      cacheSel.value = String(S.libraryPrefs.cacheMaxMb || 500);
+      cacheSel.disabled = !S.libraryPrefs.autoSave;
+    }
     if (limitSel) {
       limitSel.value = String(S.libraryPrefs.pdfMaxMb);
       limitSel.disabled = !S.libraryPrefs.autoSave;
@@ -224,6 +246,8 @@ export class LibraryController {
     const currentKey = docKey(S.doc);
     const activeMeta = currentKey ? S.libraryItems.find((x) => x.key === currentKey) : null;
     this._currentHasFile = Boolean(activeMeta?.hasFile);
+    this._currentPinned = Boolean(activeMeta?.pinned);
+    this._currentHasHandle = Boolean(activeMeta?.hasHandle);
 
     this.renderShelf();
     this.syncCurrentDocPinUI();
@@ -242,12 +266,16 @@ export class LibraryController {
     if (!btn) return;
     btn.hidden = !S.doc;
     if (!S.doc) return;
-    const text = this._currentHasFile
-      ? "Salvo offline ✓ (remover)"
-      : "Guardar na estante offline";
+    const isPinned = this._currentHasFile && this._currentPinned;
+    const isRecent = this._currentHasFile && !this._currentPinned;
+    const text = isPinned
+      ? "Sempre disponível ✓"
+      : isRecent
+        ? "Manter sempre disponível"
+        : "Salvar cópia no aparelho";
     if (lbl) lbl.textContent = text;
     else btn.textContent = text;
-    btn.classList.toggle("is-active", this._currentHasFile);
+    btn.classList.toggle("is-active", isPinned);
   }
 
   async updateStorageBanner() {
@@ -255,10 +283,27 @@ export class LibraryController {
     if (!elInfo) return;
     const est = await estimateStorageUsage();
     const cachedBytes = S.libraryItems.reduce((acc, it) => acc + (it.hasFile ? it.size || 0 : 0), 0);
-    const parts = [`${S.libraryItems.length} ${S.libraryItems.length === 1 ? "item" : "itens"}`];
-    if (cachedBytes > 0) parts.push(`${fmtSize(cachedBytes)} offline`);
-    else if (est.usage > 0) parts.push(`${fmtSize(est.usage)} em uso`);
-    if (est.persisted) parts.push("armazenamento protegido");
+    const pointerCount = S.libraryItems.filter((it) => it.hasHandle && !it.hasFile).length;
+    const cloudCount = S.libraryItems.filter(
+      (it) =>
+        !it.hasFile &&
+        !it.hasHandle &&
+        ((it.sourceKind === "gdrive" && it.driveFileId) || (it.sourceKind === "onedrive" && it.onedriveItemId)),
+    ).length;
+    const budgetBytes = (Number(S.libraryPrefs.cacheMaxMb) || 500) * 1024 * 1024;
+    const parts = [`${S.libraryItems.length} ${S.libraryItems.length === 1 ? "livro" : "livros"}`];
+    if (pointerCount > 0) {
+      parts.push(`${pointerCount} direto da sua pasta`);
+    }
+    if (cloudCount > 0) {
+      parts.push(`${cloudCount} na nuvem`);
+    }
+    if (cachedBytes > 0) {
+      parts.push(`${fmtSize(cachedBytes)} de ${fmtSize(budgetBytes)} usados`);
+    } else if (est.usage > 0 && pointerCount === 0) {
+      parts.push(`${fmtSize(est.usage)} em uso`);
+    }
+    if (est.persisted) parts.push("protegido");
     elInfo.textContent = parts.join(" · ");
   }
 
@@ -281,10 +326,15 @@ export class LibraryController {
 
   async #ensureAutoCacheSpace(neededBytes, excludeKey) {
     const est = await estimateStorageUsage();
+    const configuredCap = (Number(S.libraryPrefs.cacheMaxMb) || 0) * 1024 * 1024 || DEFAULT_CACHE_MAX_BYTES;
     const cap =
       est.quota > 0
-        ? Math.min(AUTO_CACHE_MAX_BYTES, Math.floor(est.quota * 0.65))
-        : AUTO_CACHE_MAX_BYTES;
+        ? Math.min(configuredCap, Math.floor(est.quota * 0.65))
+        : configuredCap;
+
+    if (neededBytes > cap) {
+      return { ok: false, evicted: 0 };
+    }
 
     let cachedBytes = S.libraryItems.reduce(
       (acc, it) => acc + (it.hasFile && it.key !== excludeKey ? it.size || 0 : 0),
@@ -313,7 +363,7 @@ export class LibraryController {
 
   async recordOpenedDocument(doc, { progressPct = 0, progressLabel = "", annotCount = 0 } = {}) {
     const key = docKey(doc);
-    if (!key) return { skippedLargePdf: false };
+    if (!key) return { skippedLargePdf: false, hasHandle: false, hasFile: false };
 
     let existing = await idbGetLibraryMeta(key);
     if (!existing) {
@@ -328,6 +378,13 @@ export class LibraryController {
               await idbSaveLibraryFile(key, oldFile);
             }
             await idbDeleteLibraryFile(legacy);
+          }
+          if (await idbHasFileHandle(legacy)) {
+            const oldHandle = await idbLoadFileHandle(legacy);
+            if (oldHandle) {
+              await idbSaveFileHandle(key, oldHandle);
+            }
+            await idbDeleteFileHandle(legacy);
           }
           await idbDeleteLibraryMeta(legacy);
         }
@@ -347,12 +404,34 @@ export class LibraryController {
       }
     }
 
+    const fileSource = doc.file ? getFileSource(doc.file) : null;
+    let hasHandle = await idbHasFileHandle(key);
+    if (fileSource?.kind === "fs-file" && fileSource.handle) {
+      const savedHandle = await idbSaveFileHandle(key, {
+        handle: fileSource.handle,
+        kind: "fs-file",
+        name: doc.name,
+      });
+      if (savedHandle) {
+        hasHandle = true;
+        requestPersistentStorage();
+      }
+    }
+
     let hasFile = await idbHasLibraryFile(key);
+    let pinned = Boolean(existing?.pinned);
+
+    // Avoid duplicating bytes on disk when a persistent local handle exists unless explicitly pinned.
+    if (hasHandle && hasFile && !pinned) {
+      await idbDeleteLibraryFile(key);
+      hasFile = false;
+    }
+
     let skippedLargePdf = false;
     const maxPdfBytes = (Number(S.libraryPrefs.pdfMaxMb) || 0) * 1024 * 1024;
-    const maxEbookBytes = 50 * 1024 * 1024;
+    const maxEbookBytes = 100 * 1024 * 1024;
 
-    if (!hasFile && doc.file && S.libraryPrefs.autoSave) {
+    if (!hasHandle && !hasFile && doc.file && S.libraryPrefs.autoSave) {
       const canSave = doc.isReflow
         ? doc.size <= maxEbookBytes
         : maxPdfBytes > 0 && doc.size <= maxPdfBytes;
@@ -371,6 +450,20 @@ export class LibraryController {
       }
     }
 
+    const driveFileId =
+      fileSource?.kind === "gdrive" && fileSource.driveFileId
+        ? fileSource.driveFileId
+        : existing?.sourceKind === "gdrive"
+          ? existing.driveFileId || null
+          : null;
+    const onedriveItemId =
+      fileSource?.kind === "onedrive" && fileSource.onedriveItemId
+        ? fileSource.onedriveItemId
+        : existing?.sourceKind === "onedrive"
+          ? existing.onedriveItemId || null
+          : null;
+    const sourceKind = hasHandle ? "fs-file" : driveFileId ? "gdrive" : onedriveItemId ? "onedrive" : "cache-only";
+
     const entry = {
       key,
       name: doc.name,
@@ -382,7 +475,12 @@ export class LibraryController {
       pageCount: doc.pageCount || 1,
       coverDataUrl,
       hasFile,
-      pinned: Boolean(existing?.pinned),
+      hasHandle,
+      sourceKind,
+      driveFileId,
+      onedriveItemId,
+      mimeType: fileSource?.mimeType || doc.file?.type || existing?.mimeType || "",
+      pinned,
       progressPct: clamp(Math.round(progressPct || 0), 0, 100),
       progressLabel: progressLabel || (doc.isReflow ? `Cap. 1/${doc.pageCount}` : `1/${doc.pageCount}`),
       annotCount: annotCount || 0,
@@ -391,7 +489,8 @@ export class LibraryController {
 
     await idbSaveLibraryMeta(entry);
     await this.refresh();
-    return { skippedLargePdf, limitMb: S.libraryPrefs.pdfMaxMb, hasFile };
+    this.onLibraryMutated?.();
+    return { skippedLargePdf, limitMb: S.libraryPrefs.pdfMaxMb, hasFile, hasHandle };
   }
 
   updateDocumentProgress(doc, stats) {
@@ -423,23 +522,34 @@ export class LibraryController {
     if (S.showingHome) {
       this.renderShelf();
     }
+    this.onLibraryMutated?.();
   }
 
-  async togglePinCurrentDoc() {
+  async togglePinCurrentDoc({ confirmFree = true } = {}) {
     if (!S.doc) return;
     const key = docKey(S.doc);
     if (!key) return;
     const existing = await idbGetLibraryMeta(key);
     const hasFile = await idbHasLibraryFile(key);
 
-    if (hasFile) {
-      await idbDeleteLibraryFile(key);
-      if (existing) {
-        await idbSaveLibraryMeta({ ...existing, hasFile: false, pinned: false });
+    if (hasFile && existing?.pinned) {
+      if (confirmFree && $("recentRemoveModal")) {
+        this.openRemoveModal(existing, { freeOnly: true });
+        return;
       }
-      this._currentHasFile = false;
+      await this.freeEntrySpace(existing);
+      return;
+    }
+
+    if (hasFile && !existing?.pinned) {
+      requestPersistentStorage();
+      if (existing) {
+        await idbSaveLibraryMeta({ ...existing, hasFile: true, pinned: true, lastOpenedAt: Date.now() });
+      }
+      this._currentHasFile = true;
+      this._currentPinned = true;
       await this.refresh();
-      toast("Removido do cache offline (progresso e notas mantidos).", 2400);
+      toast("Marcado como sempre disponível ✓", 2400);
       return;
     }
 
@@ -454,47 +564,120 @@ export class LibraryController {
       await idbSaveLibraryMeta({ ...existing, hasFile: true, pinned: true, lastOpenedAt: Date.now() });
     }
     this._currentHasFile = true;
+    this._currentPinned = true;
     await this.refresh();
-    toast("Documento salvo na biblioteca offline ✓", 2400);
+    toast("Salvo como sempre disponível ✓", 2400);
   }
 
   async openLibraryEntry(key) {
     const cachedMeta = S.libraryItems.find((it) => it.key === key);
-    if (cachedMeta && !cachedMeta.hasFile) {
-      // Keep user gesture synchronous on iOS/mobile before opening file picker.
-      this.closeModal();
-      toast(`"${cachedMeta.name}" não está em cache offline — selecione o arquivo para retomar.`, 3400);
-      this.onRequestReopen?.(cachedMeta);
-      return;
-    }
-
     const meta = cachedMeta || (await idbGetLibraryMeta(key));
     if (!meta) return;
 
-    showAppLoader("Carregando da biblioteca…", 90);
-    try {
-      const file = await idbLoadLibraryFile(key);
-      if (file) {
-        this.closeModal({ openingFile: true });
-        await this.onOpenFile?.(file);
+    // 1. Try persistent local handle first if file isn't explicitly cached offline
+    if (meta.hasHandle && !meta.hasFile) {
+      const handleRec = await idbLoadFileHandle(key);
+      if (handleRec) {
+        const resolved = await resolveHandleFile(handleRec, { prompt: true });
+        if (resolved.ok && resolved.file) {
+          this.closeModal({ openingFile: true });
+          await this.onOpenFile?.(resolved.file, { expectedMeta: meta });
+          return;
+        }
+        if (resolved.reason === "not-found") {
+          await idbDeleteFileHandle(key);
+          await idbSaveLibraryMeta({ ...meta, hasHandle: false, sourceKind: "cache-only" });
+          await this.refresh();
+          this.closeModal();
+          toast(
+            `Não achamos "${meta.name}" onde ele estava antes. Escolha o arquivo novamente para continuar da mesma página.`,
+            3800,
+          );
+          this.onRequestReopen?.(meta);
+          return;
+        }
+        this.closeModal();
+        toast(
+          `O navegador precisa da sua autorização para abrir "${meta.name}". Toque no livro de novo ou escolha o arquivo.`,
+          3600,
+        );
+        this.onRequestReopen?.(meta);
         return;
       }
-    } finally {
-      hideAppLoader();
+      await idbSaveLibraryMeta({ ...meta, hasHandle: false, sourceKind: "cache-only" });
+      await this.refresh();
+    }
+
+    // 2. Try local IndexedDB cache (mobile / Safari / pinned offline)
+    if (meta.hasFile) {
+      showAppLoader("Carregando da biblioteca…", 90);
+      try {
+        const file = await idbLoadLibraryFile(key);
+        if (file) {
+          this.closeModal({ openingFile: true });
+          await this.onOpenFile?.(file, { expectedMeta: meta });
+          return;
+        }
+      } finally {
+        hideAppLoader();
+      }
+    }
+
+    // 3. Try Google Drive or OneDrive remote pointer when not cached locally
+    const isGdrive = meta.sourceKind === "gdrive" && meta.driveFileId;
+    const isOneDrive = meta.sourceKind === "onedrive" && meta.onedriveItemId;
+    if (isGdrive || isOneDrive) {
+      const providerLabel = isGdrive ? "Google Drive" : "OneDrive";
+      showAppLoader(`Baixando do ${providerLabel}…`, 90);
+      try {
+        const res = isGdrive
+          ? await downloadDriveFile(meta.driveFileId, { name: meta.name, mimeType: meta.mimeType })
+          : await downloadOneDriveFile(meta.onedriveItemId, { name: meta.name, mimeType: meta.mimeType });
+        if (res.ok && res.file) {
+          this.closeModal({ openingFile: true });
+          await this.onOpenFile?.(res.file, { expectedMeta: meta });
+          return;
+        }
+        this.closeModal();
+        if (res.reason === "offline") {
+          toast(`Sem internet para baixar "${meta.name}" do ${providerLabel}.`, 3600);
+        } else if (res.reason === "unconfigured") {
+          toast(`Configure o ${providerLabel} nas opções da estante para abrir "${meta.name}".`, 3600);
+        } else if (res.reason === "not-found") {
+          toast(`"${meta.name}" não foi encontrado no ${providerLabel}.`, 3600);
+        } else {
+          toast(`Não foi possível abrir "${meta.name}" do ${providerLabel} — tente novamente.`, 3600);
+        }
+        return;
+      } finally {
+        hideAppLoader();
+      }
     }
 
     this.closeModal();
-    toast(`"${meta.name}" não está em cache offline — selecione o arquivo para retomar.`, 3400);
+    toast(
+      `Suas notas e página de "${meta.name}" estão salvas, mas o arquivo não está guardado aqui. Selecione-o para continuar lendo.`,
+      3600,
+    );
     this.onRequestReopen?.(meta);
   }
 
-  async toggleEntryFileCache(meta) {
-    if (meta.hasFile) {
-      await idbDeleteLibraryFile(meta.key);
-      await idbSaveLibraryMeta({ ...meta, hasFile: false, pinned: false });
+  async toggleEntryFileCache(meta, { confirmFree = true } = {}) {
+    if (meta.hasFile && meta.pinned) {
+      if (confirmFree && $("recentRemoveModal")) {
+        this.openRemoveModal(meta, { freeOnly: true });
+        return;
+      }
+      await this.freeEntrySpace(meta);
+      return;
+    }
+
+    if (meta.hasFile && !meta.pinned) {
+      requestPersistentStorage();
+      await idbSaveLibraryMeta({ ...meta, hasFile: true, pinned: true });
       await this.refresh();
       await this.updateStorageBanner();
-      toast("Arquivo offline removido (notas mantidas).", 2200);
+      toast("Marcado como sempre disponível ✓", 2400);
       return;
     }
 
@@ -504,30 +687,96 @@ export class LibraryController {
       return;
     }
 
+    if (meta.hasHandle) {
+      const handleRec = await idbLoadFileHandle(meta.key);
+      if (handleRec) {
+        const resolved = await resolveHandleFile(handleRec, { prompt: true });
+        if (resolved.ok && resolved.file) {
+          const ok = await idbSaveLibraryFile(meta.key, resolved.file);
+          if (ok) {
+            requestPersistentStorage();
+            await idbSaveLibraryMeta({ ...meta, hasFile: true, pinned: true });
+            await this.refresh();
+            await this.updateStorageBanner();
+            toast("Salvo como sempre disponível ✓", 2400);
+            return;
+          }
+        }
+      }
+    }
+
+    const isGdriveEntry = meta.sourceKind === "gdrive" && meta.driveFileId;
+    const isOneDriveEntry = meta.sourceKind === "onedrive" && meta.onedriveItemId;
+    if (isGdriveEntry || isOneDriveEntry) {
+      const providerLabel = isGdriveEntry ? "Google Drive" : "OneDrive";
+      showAppLoader(`Baixando do ${providerLabel}…`, 90);
+      try {
+        const res = isGdriveEntry
+          ? await downloadDriveFile(meta.driveFileId, { name: meta.name, mimeType: meta.mimeType })
+          : await downloadOneDriveFile(meta.onedriveItemId, { name: meta.name, mimeType: meta.mimeType });
+        if (res.ok && res.file) {
+          const ok = await idbSaveLibraryFile(meta.key, res.file);
+          if (ok) {
+            requestPersistentStorage();
+            await idbSaveLibraryMeta({ ...meta, hasFile: true, pinned: true });
+            await this.refresh();
+            await this.updateStorageBanner();
+            toast("Salvo como sempre disponível ✓", 2400);
+            return;
+          }
+          toast("Não foi possível salvar no armazenamento local (espaço insuficiente).");
+          return;
+        }
+        toast(
+          res.reason === "offline"
+            ? `Sem internet para baixar "${meta.name}" do ${providerLabel}.`
+            : `Não foi possível baixar "${meta.name}" do ${providerLabel}.`,
+          3200,
+        );
+        return;
+      } finally {
+        hideAppLoader();
+      }
+    }
+
     this.closeModal();
-    toast(`Selecione "${meta.name}" para salvá-lo na biblioteca offline.`, 3200);
+    toast(`Selecione "${meta.name}" para salvar uma cópia no aparelho.`, 3200);
     this.onRequestReopen?.(meta);
   }
 
   async deleteLibraryEntry(key) {
-    await Promise.all([idbDeleteLibraryMeta(key), idbDeleteLibraryFile(key)]);
+    await Promise.all([
+      idbDeleteLibraryMeta(key),
+      idbDeleteLibraryFile(key),
+      idbDeleteFileHandle(key),
+    ]);
     await this.refresh();
     await this.updateStorageBanner();
+    this.onLibraryMutated?.();
     toast("Removido da biblioteca.", 1800);
   }
 
-  openRemoveModal(item) {
+  openRemoveModal(item, { freeOnly = false } = {}) {
     const modal = $("recentRemoveModal");
     if (!modal || !item) return;
     this._pendingRemoveItem = item;
+    if ($("recentRemoveTitle")) {
+      $("recentRemoveTitle").textContent = freeOnly ? "Remover cópia offline?" : "Liberar ou remover";
+    }
     if ($("recentRemoveDocName")) {
       $("recentRemoveDocName").textContent = item.title || item.name || "";
     }
     const freeBtn = $("recentFreeSpaceBtn");
+    const delBtn = $("recentDeleteBtn");
     const hint = $("recentRemoveHint");
+    if (delBtn) delBtn.hidden = Boolean(freeOnly);
     if (item.hasFile) {
       if (hint) {
-        hint.textContent = "Libere espaço mantendo o título e notas, ou remova tudo da biblioteca.";
+        hint.textContent = freeOnly
+          ? item.hasHandle
+            ? "A cópia sairá do espaço offline do Releaf, mas o livro continuará abrindo direto da sua pasta e suas anotações permanecem intactas."
+            : "O arquivo sairá do espaço offline do Releaf, mas suas anotações, favoritos e página atual continuam intactos."
+          : "Você pode liberar espaço removendo só o arquivo e mantendo suas notas, ou tirar o livro da estante.";
       }
       if (freeBtn) {
         freeBtn.textContent = `Liberar espaço (${fmtSize(item.size)})`;
@@ -535,7 +784,7 @@ export class LibraryController {
       }
     } else {
       if (hint) {
-        hint.textContent = "Este título já está só na lista. Deseja removê-lo da biblioteca?";
+        hint.textContent = "Este livro não está ocupando espaço aqui. Deseja tirá-lo da estante?";
       }
       if (freeBtn) freeBtn.hidden = true;
     }
@@ -554,7 +803,36 @@ export class LibraryController {
     await idbSaveLibraryMeta({ ...meta, hasFile: false, pinned: false });
     await this.refresh();
     await this.updateStorageBanner();
-    toast("Espaço liberado — título mantido na lista.", 2400);
+    toast(
+      meta.hasHandle
+        ? "Cópia removida — o livro continua ligado ao arquivo do seu computador e suas notas foram preservadas."
+        : "Espaço liberado — o livro e suas anotações continuam na estante.",
+      2800,
+    );
+  }
+
+  #buildStatusBadgeIcon(statusKind) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 20 20");
+    svg.setAttribute("aria-hidden", "true");
+    if (statusKind === "pinned") {
+      svg.innerHTML =
+        `<circle cx="10" cy="10" r="8.5" fill="currentColor" stroke="none"/>` +
+        `<path d="M6.4 10.2 8.9 12.7 13.8 7.5" fill="none" stroke="var(--bg-surface)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (statusKind === "recent") {
+      svg.innerHTML =
+        `<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/>` +
+        `<path d="M6.5 10.2 8.9 12.6 13.6 7.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`;
+    } else if (statusKind === "pointer") {
+      svg.innerHTML = `<path d="M3 6.2A1.7 1.7 0 0 1 4.7 4.5h3.2l1.6 1.7h5.8A1.7 1.7 0 0 1 17 7.9v6.4a1.7 1.7 0 0 1-1.7 1.7H4.7A1.7 1.7 0 0 1 3 14.3V6.2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`;
+    } else if (statusKind === "cloud") {
+      svg.innerHTML = `<path d="M6.2 15.5h8.1a3.1 3.1 0 0 0 .45-6.16A4.35 4.35 0 0 0 6.3 8.05 3.35 3.35 0 0 0 6.2 15.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`;
+    } else {
+      svg.innerHTML =
+        `<circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/>` +
+        `<path d="M10 6.5v6.5m0 0-2.6-2.6M10 13l2.6-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`;
+    }
+    return svg;
   }
 
   #buildCoverNode(item) {
@@ -622,17 +900,13 @@ export class LibraryController {
       const openBtn = el("button", "lib-card-main");
       openBtn.type = "button";
       const docTitle = item.title || item.name;
-      openBtn.dataset.tip = `${docTitle} · ${fmtSize(item.size)} · ${item.hasFile ? "Offline" : "Disco"}`;
       openBtn.addEventListener("click", () => this.openLibraryEntry(item.key));
 
       const cover = this.#buildCoverNode(item);
-      if (!item.hasFile) {
-        cover.appendChild(el("span", "lib-disk-badge", "Disco"));
-      }
       const delBtn = el("button", "recent-remove-btn", "✕");
       delBtn.type = "button";
-      delBtn.dataset.tip = "Remover ou liberar espaço";
-      delBtn.setAttribute("aria-label", `Remover ou liberar espaço de ${docTitle}`);
+      delBtn.dataset.tip = "Liberar espaço ou tirar da estante";
+      delBtn.setAttribute("aria-label", `Liberar espaço ou tirar ${docTitle} da estante`);
       delBtn.addEventListener("click", (e) => {
         e.stopPropagation();
         this.openRemoveModal(item);
@@ -657,27 +931,56 @@ export class LibraryController {
       prog.appendChild(fill);
       body.appendChild(prog);
 
+      const hasCloud =
+        (item.sourceKind === "gdrive" && item.driveFileId) ||
+        (item.sourceKind === "onedrive" && item.onedriveItemId);
+      const cloudProvider = item.sourceKind === "onedrive" ? "OneDrive" : "Google Drive";
+      const statusKind = item.hasFile
+        ? (item.pinned ? "pinned" : "recent")
+        : item.hasHandle
+          ? "pointer"
+          : hasCloud
+            ? "cloud"
+            : "missing";
+      const statusSummary = {
+        pinned: "Sempre disponível",
+        recent: "Disponível aqui",
+        pointer: "No computador",
+        cloud: `Na nuvem (${cloudProvider})`,
+        missing: "Selecionar arquivo",
+      }[statusKind];
+      const statusTip = {
+        pinned: "Sempre disponível neste aparelho (use o ✕ na capa para liberar espaço)",
+        recent: "Disponível aqui (pode sair se faltar espaço) — toque para manter sempre disponível",
+        pointer: "Aberto direto do seu computador sem duplicar espaço — toque para salvar cópia aqui",
+        cloud: `No ${cloudProvider} — toque para baixar e manter sempre disponível`,
+        missing: "Apenas notas e página salvas — toque para selecionar o arquivo",
+      }[statusKind];
+
       openBtn.append(cover, body);
+      openBtn.dataset.tip = `${docTitle} · ${fmtSize(item.size)} · ${statusSummary}`;
 
       const foot = el("div", "lib-card-foot");
-      const statusTag = el(
-        "button",
-        `lib-cache-pill${item.hasFile ? " is-cached" : ""}`,
-        item.hasFile ? "Offline ✓" : "Salvar offline",
-      );
-      statusTag.type = "button";
-      statusTag.dataset.tip = item.hasFile
-        ? "Salvo no cache offline (clique para liberar espaço)"
-        : "Somente histórico — clique para salvar arquivo offline";
-      statusTag.addEventListener("click", (e) => {
-        e.stopPropagation();
-        this.toggleEntryFileCache(item);
-      });
+      const statusEl = statusKind === "pinned"
+        ? el("span", "lib-status-badge is-pinned")
+        : el("button", `lib-status-badge is-${statusKind}`);
+      if (statusKind === "pinned") {
+        statusEl.setAttribute("role", "img");
+      } else {
+        statusEl.type = "button";
+        statusEl.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.toggleEntryFileCache(item);
+        });
+      }
+      statusEl.dataset.tip = statusTip;
+      statusEl.setAttribute("aria-label", `${docTitle}: ${statusTip}`);
+      statusEl.appendChild(this.#buildStatusBadgeIcon(statusKind));
 
       const rightFoot = el("div", "lib-card-actions");
       rightFoot.appendChild(el("span", "lib-time", relativeTimeLabel(item.lastOpenedAt)));
 
-      foot.append(statusTag, rightFoot);
+      foot.append(statusEl, rightFoot);
       card.append(openBtn, foot);
       grid.appendChild(card);
     }

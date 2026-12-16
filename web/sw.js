@@ -7,7 +7,7 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.7.0";
+const SHELL_CACHE = "releaf-shell-v0.9.0";
 const VENDOR_CACHE = "releaf-vendor-v1";
 const FONT_CACHE = "releaf-fonts-v1";
 const SHARE_CACHE = "releaf-share-v1";
@@ -16,6 +16,9 @@ const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, FONT_CACHE, SHARE_CACHE
 const SHELL_ASSETS = [
   "./",
   "./index.html",
+  "./privacy.html",
+  "./terms.html",
+  "./onedrive-callback.html",
   "./style.css",
   "./app.js",
   "./manifest.webmanifest",
@@ -28,15 +31,18 @@ const SHELL_ASSETS = [
   "./js/bookmarks.js",
   "./js/command-palette.js",
   "./js/exporters.js",
+  "./js/gdrive-source.js",
   "./js/ink-recognizer.js",
   "./js/joiner.js",
   "./js/library.js",
   "./js/main.js",
+  "./js/onedrive-source.js",
   "./js/organizer.js",
   "./js/pdf-touch-select.js",
   "./js/reader.js",
   "./js/reflow-reader.js",
   "./js/search.js",
+  "./js/sources.js",
   "./js/state.js",
   "./js/storage.js",
   "./js/tooltip.js",

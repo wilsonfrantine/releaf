@@ -6,7 +6,9 @@ import http.server
 import json
 import pathlib
 import re
+import shutil
 import socketserver
+import subprocess
 import sys
 import threading
 import urllib.request
@@ -14,6 +16,7 @@ from collections import Counter
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WEB = ROOT / "web"
+TESTS_DIR = ROOT / "scripts" / "tests"
 
 
 def check_service_worker() -> tuple[str, set[str], set[str], set[str]]:
@@ -167,9 +170,38 @@ def check_http_assets(sw_paths: set[str]) -> int:
     return checked
 
 
+def check_js_unit_tests(skip: bool = False, require: bool = False) -> str:
+    """Run zero-dependency Node ES module unit tests in scripts/tests/ when available."""
+    if skip:
+        return "skipped (--no-js-tests)"
+    test_files = sorted(TESTS_DIR.glob("*.test.mjs")) if TESTS_DIR.is_dir() else []
+    if not test_files:
+        return "none"
+    node_bin = shutil.which("node")
+    if not node_bin:
+        if require:
+            raise AssertionError("Node.js not found on PATH (--require-js-tests)")
+        return "skipped (no node)"
+
+    for test_file in test_files:
+        proc = subprocess.run(
+            [node_bin, str(test_file)],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip()
+            raise AssertionError(f"JS unit test failed ({test_file.relative_to(ROOT)}):\n{detail}")
+    return f"{len(test_files)} passed"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify Releaf Reader modules, DOM IDs, CSS, manifest, and PWA cache.")
     parser.add_argument("--no-http", action="store_true", help="Skip loopback HTTP smoke test.")
+    parser.add_argument("--no-js-tests", action="store_true", help="Skip Node JS unit tests in scripts/tests/.")
+    parser.add_argument("--require-js-tests", action="store_true", help="Fail if Node.js is unavailable for JS unit tests.")
     parser.add_argument("--forbid", nargs="*", default=[], help="Fail if any given symbol still appears in web/.")
     args = parser.parse_args()
 
@@ -180,6 +212,7 @@ def main() -> int:
         css_braces = check_css_and_manifest()
         check_forbidden(all_mods, args.forbid)
         http_count = 0 if args.no_http else check_http_assets(sw_paths)
+        js_test_status = check_js_unit_tests(skip=args.no_js_tests, require=args.require_js_tests)
     except AssertionError as err:
         print(f"FAIL | {err}", file=sys.stderr)
         return 1
@@ -187,7 +220,7 @@ def main() -> int:
     print(
         f"OK | SW={cache_name} | JS={len(js_files)} | Vendor={len(vendor_files)} "
         f"| Imports={import_count} | HTML_IDs={html_count} | JS_IDs={js_id_count} "
-        f"| CSS_braces={css_braces} | HTTP_200={http_count}"
+        f"| CSS_braces={css_braces} | HTTP_200={http_count} | JS_tests={js_test_status}"
     )
     return 0
 

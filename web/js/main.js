@@ -5,12 +5,49 @@ import { LARGE_FILE_BYTES, PdfDocumentAdapter } from "./adapters/pdf-adapter.js"
 import { AnnotationsController } from "./annotations.js";
 import { BookmarksController } from "./bookmarks.js";
 import { CommandPalette } from "./command-palette.js";
+import {
+  connectDrive,
+  disconnectDrive,
+  downloadDriveFile,
+  getGdriveLinkState,
+  hasDriveToken,
+  isGdriveConfigured,
+  isGdriveLinked,
+  loadCustomGdriveConfig,
+  pickDriveFiles,
+  saveGdriveConfig,
+  syncBackupWithDrive,
+} from "./gdrive-source.js";
 import { JoinerController } from "./joiner.js";
 import { LibraryController } from "./library.js";
+import {
+  connectOneDrive,
+  disconnectOneDrive,
+  downloadOneDriveFile,
+  getOneDriveLinkState,
+  hasOneDriveToken,
+  isOneDriveConfigured,
+  isOneDriveLinked,
+  listOneDriveFolder,
+  loadCustomOneDriveConfig,
+  saveOneDriveConfig,
+  syncBackupWithOneDrive,
+} from "./onedrive-source.js";
 import { OrganizerController } from "./organizer.js";
 import { ReaderController } from "./reader.js";
 import { ReflowReaderController } from "./reflow-reader.js";
 import { SearchController } from "./search.js";
+import {
+  attachFileSource,
+  clearSyncFolder,
+  extractDroppedEntries,
+  getSyncFolderRecord,
+  pickFilesWithSource,
+  pickSyncFolder,
+  supportsDirectoryPicker,
+  supportsFileSystemAccess,
+  syncBackupWithLinkedFolder,
+} from "./sources.js";
 import {
   APP_VERSION,
   S,
@@ -26,13 +63,20 @@ import {
   segments,
   selectedPages,
 } from "./state.js";
-import { idbLoadReadingState, idbSaveReadingState } from "./storage.js";
+import {
+  exportReleafBackupPayload,
+  idbLoadReadingState,
+  idbSaveReadingState,
+  importReleafBackupPayload,
+  isValidReleafBackup,
+} from "./storage.js";
 import { initTooltips } from "./tooltip.js";
 import {
   $,
   clamp,
   debounce,
   downloadBytes,
+  downloadText,
   el,
   fmtSize,
   hideAppLoader,
@@ -289,6 +333,8 @@ function getCurrentDocProgress() {
   };
 }
 
+let scheduleCloudAutoSync = null;
+
 const library = new LibraryController({
   onOpenFile: (file) => openPrimaryFile(file, { forceRead: true }),
   onRequestReopen: () => openFilePicker("read"),
@@ -297,6 +343,7 @@ const library = new LibraryController({
     requestAnimationFrame(() => $("libSearchInput")?.focus());
   },
   onStateChanged: () => setModeMenuOpen(false),
+  onLibraryMutated: () => scheduleCloudAutoSync?.(),
 });
 
 const search = new SearchController({
@@ -354,6 +401,7 @@ const annotations = new AnnotationsController({
     paintSidebarThumbBadges();
     syncActionStates();
     if (S.doc) library.updateDocumentProgress(S.doc, getCurrentDocProgress());
+    scheduleCloudAutoSync?.();
     const hasMargin = S.annotations.some((a) => a.type === "note" || !!a.comment);
     if (hasMargin !== lastHasMarginComments) {
       lastHasMarginComments = hasMargin;
@@ -512,11 +560,30 @@ function ensureReadAnnotTool(tool) {
   annotations.setTool(tool);
 }
 
+function closeHomePopovers(except = null) {
+  const pairs = [
+    ["more", "homeMorePopover", "homeMoreBtn"],
+    ["appearance", "homeAppearancePopover", "homeThemeBtn"],
+    ["open", "homeOpenPopover", "homeOpenBtn"],
+    ["cloud", "homeCloudPopover", "homeCloudBtn"],
+  ];
+  for (const [key, popId, btnId] of pairs) {
+    if (key === except) continue;
+    const pop = $(popId);
+    const btn = $(btnId);
+    if (pop) pop.hidden = true;
+    if (btn) {
+      btn.classList.remove("is-active");
+      btn.setAttribute("aria-expanded", "false");
+    }
+  }
+}
+
 function setHomeMoreOpen(open) {
   const pop = $("homeMorePopover");
   const btn = $("homeMoreBtn");
   const next = Boolean(open);
-  if (next) setHomeAppearanceOpen(false);
+  if (next) closeHomePopovers("more");
   if (pop) pop.hidden = !next;
   if (btn) {
     btn.classList.toggle("is-active", next);
@@ -528,15 +595,31 @@ function setHomeAppearanceOpen(open) {
   const pop = $("homeAppearancePopover");
   const btn = $("homeThemeBtn");
   const next = Boolean(open);
-  if (next) {
-    const morePop = $("homeMorePopover");
-    const moreBtn = $("homeMoreBtn");
-    if (morePop) morePop.hidden = true;
-    if (moreBtn) {
-      moreBtn.classList.remove("is-active");
-      moreBtn.setAttribute("aria-expanded", "false");
-    }
+  if (next) closeHomePopovers("appearance");
+  if (pop) pop.hidden = !next;
+  if (btn) {
+    btn.classList.toggle("is-active", next);
+    btn.setAttribute("aria-expanded", String(next));
   }
+}
+
+function setHomeOpenMenuOpen(open) {
+  const pop = $("homeOpenPopover");
+  const btn = $("homeOpenBtn");
+  const next = Boolean(open);
+  if (next) closeHomePopovers("open");
+  if (pop) pop.hidden = !next;
+  if (btn) {
+    btn.classList.toggle("is-active", next);
+    btn.setAttribute("aria-expanded", String(next));
+  }
+}
+
+function setHomeCloudOpen(open) {
+  const pop = $("homeCloudPopover");
+  const btn = $("homeCloudBtn");
+  const next = Boolean(open);
+  if (next) closeHomePopovers("cloud");
   if (pop) pop.hidden = !next;
   if (btn) {
     btn.classList.toggle("is-active", next);
@@ -1910,7 +1993,10 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
     if (resumePage > 1) {
       toast(`Retomando da página ${resumePage}`, 2600);
     } else if (libRes?.skippedLargePdf) {
-      toast(`PDF > ${libRes.limitMb} MB: histórico salvo (ative "Guardar offline" se quiser mantê-lo em cache).`, 3600);
+      toast(
+        `Abri "${adapter.name}" sem ocupar espaço extra (ele passa de ${libRes.limitMb} MB). Suas anotações continuam sendo salvas normalmente.`,
+        3800,
+      );
     } else {
       hideToast();
     }
@@ -2083,8 +2169,6 @@ async function handleFiles(files, source = "default") {
 function openFilePicker(purpose = "default") {
   pickerPurpose = purpose;
   setModeMenuOpen(false);
-  const input = $("fileInput");
-  if (!input) return;
   const activeTask =
     purpose === "join" || purpose === "extract" || purpose === "ranges"
       ? purpose
@@ -2095,11 +2179,32 @@ function openFilePicker(purpose = "default") {
           : S.mode;
   const isJoin = activeTask === "join";
   const pdfOnly = isJoin || activeTask === "extract" || activeTask === "ranges";
-  input.multiple = isJoin;
-  input.accept = pdfOnly
-    ? "application/pdf,.pdf"
-    : ".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain";
-  input.click();
+
+  const triggerLegacyInput = () => {
+    const input = $("fileInput");
+    if (!input) return;
+    input.multiple = isJoin;
+    input.accept = pdfOnly
+      ? "application/pdf,.pdf"
+      : ".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain";
+    input.click();
+  };
+
+  if (!supportsFileSystemAccess()) {
+    triggerLegacyInput();
+    return;
+  }
+
+  pickFilesWithSource({ multiple: isJoin, pdfOnly }).then((res) => {
+    if (!res.supported) {
+      triggerLegacyInput();
+      return;
+    }
+    pickerPurpose = "default";
+    if (!res.cancelled && res.files.length) {
+      handleFiles(res.files, purpose);
+    }
+  });
 }
 
 function setProgress(done, total, label) {
@@ -2485,23 +2590,610 @@ function bindEvents() {
     syncBrowserChromeColor();
   });
 
-  $("homeOpenBtn")?.addEventListener("click", () => {
+  $("homeOpenBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setHomeOpenMenuOpen($("homeOpenPopover")?.hidden);
+  });
+  $("openSourceLocalBtn")?.addEventListener("click", () => {
+    setHomeOpenMenuOpen(false);
     S.homeTask = "read";
     openFilePicker("default");
+  });
+  $("homeCloudBtn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setHomeCloudOpen($("homeCloudPopover")?.hidden);
   });
   $("homeMoreBtn")?.addEventListener("click", (e) => {
     e.stopPropagation();
     setHomeMoreOpen($("homeMorePopover")?.hidden);
   });
   document.addEventListener("pointerdown", (e) => {
-    const pop = $("homeMorePopover");
-    if (!pop || pop.hidden) return;
-    if (e.target.closest("#homeMoreWrap")) return;
-    setHomeMoreOpen(false);
+    if (!$("homeMorePopover")?.hidden && !e.target.closest("#homeMoreWrap")) {
+      setHomeMoreOpen(false);
+    }
+    if (!$("homeOpenPopover")?.hidden && !e.target.closest("#homeOpenWrap")) {
+      setHomeOpenMenuOpen(false);
+    }
+    if (!$("homeCloudPopover")?.hidden && !e.target.closest("#homeCloudWrap")) {
+      setHomeCloudOpen(false);
+    }
   });
   $("libSettingsBtn")?.addEventListener("click", () => {
     setHomeMoreOpen(false);
   });
+
+  const syncFolderBtn = $("libSyncFolderBtn");
+  const syncFolderLabel = $("libSyncFolderLabel");
+  const unlinkFolderBtn = $("libUnlinkFolderBtn");
+  const localFolderSection = $("cloudLocalFolderSection");
+  let hasLinkedLocalFolder = false;
+
+  const formatSyncTime = (ts) => {
+    if (!ts) return "";
+    const diffMin = Math.floor((Date.now() - ts) / 60000);
+    if (diffMin < 1) return "sincronizado agora";
+    if (diffMin < 60) return `sincronizado há ${diffMin}m`;
+    const diffHr = Math.floor(diffMin / 60);
+    if (diffHr < 24) return `sincronizado há ${diffHr}h`;
+    return `sincronizado em ${new Date(ts).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" })}`;
+  };
+
+  const refreshCloudIndicatorDot = () => {
+    const driveLinked = getGdriveLinkState().linked;
+    const odLinked = getOneDriveLinkState().linked;
+    const anyLinked = driveLinked || odLinked || hasLinkedLocalFolder;
+    const dot = $("homeCloudDot");
+    if (dot) dot.hidden = !anyLinked;
+    const btn = $("homeCloudBtn");
+    if (btn) {
+      const active = [];
+      if (driveLinked) active.push("Google Drive");
+      if (odLinked) active.push("OneDrive");
+      if (hasLinkedLocalFolder) active.push("Pasta local");
+      btn.title = active.length
+        ? `${active.join(" · ")} conectado — clique para abrir ou sincronizar`
+        : "Nuvem e sincronização";
+    }
+  };
+
+  const refreshSyncFolderUI = async () => {
+    if (!localFolderSection || !supportsDirectoryPicker()) return;
+    localFolderSection.hidden = false;
+    const rec = await getSyncFolderRecord();
+    hasLinkedLocalFolder = Boolean(rec);
+    if (rec) {
+      if (syncFolderLabel) syncFolderLabel.textContent = `Atualizar pasta "${rec.name}"`;
+      if (syncFolderBtn) syncFolderBtn.title = "Atualizar e mesclar suas anotações em releaf-sync.json nesta pasta";
+      if (unlinkFolderBtn) unlinkFolderBtn.hidden = false;
+    } else {
+      if (syncFolderLabel) syncFolderLabel.textContent = "Conectar pasta local";
+      if (syncFolderBtn) syncFolderBtn.title = "Conectar uma pasta do seu computador (OneDrive, Google Drive ou Syncthing) para sincronizar notas";
+      if (unlinkFolderBtn) unlinkFolderBtn.hidden = true;
+    }
+    refreshCloudIndicatorDot();
+  };
+  const reloadAfterSyncOrImport = async () => {
+    await library.refresh();
+    if (S.doc) {
+      await annotations.loadForDoc(S.doc);
+      await bookmarks.loadForDoc(S.doc);
+      bookmarks.paintSidebarList();
+      bookmarks.syncButtons();
+    }
+  };
+  refreshSyncFolderUI();
+
+  $("libExportBackupBtn")?.addEventListener("click", async () => {
+    const payload = await exportReleafBackupPayload(APP_VERSION);
+    const stamp = new Date().toISOString().slice(0, 10);
+    downloadText(JSON.stringify(payload, null, 2), `releaf-backup-${stamp}.json`, "application/json");
+    const count = payload.libraryMeta.length;
+    toast(`Notas salvas (${count} ${count === 1 ? "livro" : "livros"}).`, 2600);
+  });
+
+  let pendingBackupPayload = null;
+  const closeBackupImportModal = () => {
+    pendingBackupPayload = null;
+    const modal = $("backupImportModal");
+    if (modal) modal.hidden = true;
+  };
+  $("libImportBackupBtn")?.addEventListener("click", () => {
+    $("backupImportInput")?.click();
+  });
+  $("backupImportInput")?.addEventListener("change", async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!isValidReleafBackup(parsed)) {
+        toast("Arquivo .json não é um backup válido do Releaf.");
+        return;
+      }
+      pendingBackupPayload = parsed;
+      const docCount = Array.isArray(parsed.libraryMeta) ? parsed.libraryMeta.length : Object.keys(parsed.annotations || {}).length;
+      const annotDocs = Object.keys(parsed.annotations || {}).length;
+      const bmDocs = Object.keys(parsed.bookmarks || {}).length;
+      if ($("backupImportSummary")) {
+        $("backupImportSummary").textContent = `${file.name} · ${docCount} documentos · ${annotDocs} com anotações · ${bmDocs} com favoritos`;
+      }
+      const modal = $("backupImportModal");
+      if (modal) modal.hidden = false;
+      requestAnimationFrame(() => $("backupMergeBtn")?.focus());
+    } catch {
+      toast("Não foi possível ler o arquivo de backup (.json).");
+    }
+  });
+  const applyBackupImport = async (mode) => {
+    const payload = pendingBackupPayload;
+    closeBackupImportModal();
+    if (!payload) return;
+    try {
+      const stats = await importReleafBackupPayload(payload, { mode });
+      await reloadAfterSyncOrImport();
+      toast(
+        mode === "replace"
+          ? `Backup restaurado (${stats.docsTouched} documentos).`
+          : `Backup mesclado (${stats.docsTouched} documentos atualizados).`,
+        3000,
+      );
+    } catch (err) {
+      toast(`Erro ao importar backup: ${err.message}`);
+    }
+  };
+  $("backupMergeBtn")?.addEventListener("click", () => applyBackupImport("merge"));
+  $("backupReplaceBtn")?.addEventListener("click", () => applyBackupImport("replace"));
+  $("backupCancelBtn")?.addEventListener("click", closeBackupImportModal);
+  $("backupImportModal")?.addEventListener("click", (e) => {
+    if (e.target === $("backupImportModal")) closeBackupImportModal();
+  });
+
+  syncFolderBtn?.addEventListener("click", async () => {
+    let rec = await getSyncFolderRecord();
+    if (!rec) {
+      const picked = await pickSyncFolder();
+      if (!picked.ok) {
+        if (picked.reason !== "cancelled") {
+          toast("Não foi possível vincular a pasta selecionada.");
+        }
+        return;
+      }
+      await refreshSyncFolderUI();
+    }
+    const res = await syncBackupWithLinkedFolder({ appVersion: APP_VERSION, prompt: true });
+    if (res.ok) {
+      await reloadAfterSyncOrImport();
+      const count = res.exportedDocs;
+      toast(`Pasta "${res.folderName}" atualizada (${count} ${count === 1 ? "livro" : "livros"}) ✓`, 3000);
+    } else if (res.reason === "permission-denied") {
+      toast("O navegador precisa da sua permissão para salvar na pasta conectada.");
+    } else {
+      toast("Não foi possível atualizar a pasta conectada.");
+    }
+  });
+  unlinkFolderBtn?.addEventListener("click", async () => {
+    await clearSyncFolder();
+    await refreshSyncFolderUI();
+    toast("Pasta desconectada.", 2200);
+  });
+
+  const gdriveClientInput = $("gdriveClientIdInput");
+  const gdriveKeyInput = $("gdriveApiKeyInput");
+  const gdriveSaveBtn = $("gdriveSaveConfigBtn");
+  const cloudConnectBtn = $("cloudDriveConnectBtn");
+  const cloudOpenBtn = $("cloudDriveOpenBtn");
+  const cloudSyncBtn = $("cloudDriveSyncBtn");
+  const cloudDisconnectBtn = $("cloudDriveDisconnectBtn");
+
+  const syncGdriveConfigUI = () => {
+    const custom = loadCustomGdriveConfig();
+    if (gdriveClientInput) gdriveClientInput.value = custom.clientId;
+    if (gdriveKeyInput) gdriveKeyInput.value = custom.apiKey;
+    const ready = isGdriveConfigured();
+    const { linked, lastSyncedAt } = getGdriveLinkState();
+
+    if ($("cloudDriveDot")) $("cloudDriveDot").classList.toggle("is-linked", linked);
+    if ($("cloudDriveMeta")) {
+      $("cloudDriveMeta").textContent = linked
+        ? (lastSyncedAt ? `Vinculado · ${formatSyncTime(lastSyncedAt)}` : "Vinculado neste navegador")
+        : "Não vinculado";
+    }
+    if ($("cloudDriveHint")) $("cloudDriveHint").hidden = linked;
+    if (cloudConnectBtn) {
+      cloudConnectBtn.hidden = linked;
+      cloudConnectBtn.disabled = !ready;
+    }
+    if (cloudOpenBtn) {
+      cloudOpenBtn.hidden = !linked;
+      cloudOpenBtn.disabled = !ready;
+    }
+    if (cloudSyncBtn) {
+      cloudSyncBtn.hidden = !linked;
+      cloudSyncBtn.disabled = !ready;
+    }
+    if (cloudDisconnectBtn) cloudDisconnectBtn.hidden = !linked;
+    refreshCloudIndicatorDot();
+  };
+  syncGdriveConfigUI();
+
+  gdriveSaveBtn?.addEventListener("click", () => {
+    const cId = (gdriveClientInput?.value || "").trim();
+    const aKey = (gdriveKeyInput?.value || "").trim();
+    saveGdriveConfig({ clientId: cId, apiKey: aKey });
+    syncGdriveConfigUI();
+    toast(
+      cId || aKey
+        ? "Credenciais personalizadas do Google Drive salvas ✓"
+        : "Restaurado para as credenciais padrão do Google Drive.",
+      2400,
+    );
+  });
+
+  const openFromGoogleDrive = async () => {
+    closeHomePopovers();
+    if (!isGdriveConfigured()) {
+      const panel = $("libSettingsPanel");
+      const btn = $("libSettingsBtn");
+      if (panel) panel.hidden = false;
+      if (btn) {
+        btn.setAttribute("aria-expanded", "true");
+        btn.classList.add("is-active");
+      }
+      toast("Informe seu Client ID e API Key do Google Drive nas configurações da estante.", 3600);
+      requestAnimationFrame(() => gdriveClientInput?.focus());
+      return;
+    }
+
+    const picked = await pickDriveFiles({ multiple: false, pdfOnly: false });
+    syncGdriveConfigUI();
+    if (!picked.ok) {
+      if (picked.cancelled) return;
+      if (picked.reason === "offline") {
+        toast("Sem conexão com a internet para acessar o Google Drive.");
+      } else {
+        toast(picked.error?.message || "Não foi possível abrir o seletor do Google Drive.");
+      }
+      return;
+    }
+    if (!picked.files.length) return;
+
+    const chosen = picked.files[0];
+    showAppLoader(`Baixando "${chosen.name}"…`, 90);
+    try {
+      const dl = await downloadDriveFile(chosen.id, {
+        name: chosen.name,
+        mimeType: chosen.mimeType,
+      });
+      syncGdriveConfigUI();
+      if (dl.ok && dl.file) {
+        await handleFiles([dl.file], "read");
+      } else if (dl.reason === "permission-denied") {
+        toast(`Sem permissão para baixar "${chosen.name}" do Google Drive.`);
+      } else if (dl.reason === "not-found") {
+        toast(`"${chosen.name}" não foi encontrado no Google Drive.`);
+      } else if (dl.reason === "offline") {
+        toast("Sem conexão com a internet para baixar do Google Drive.");
+      } else {
+        toast(`Não foi possível baixar "${chosen.name}" do Google Drive.`);
+      }
+    } finally {
+      hideAppLoader();
+    }
+  };
+
+  $("openSourceDriveBtn")?.addEventListener("click", openFromGoogleDrive);
+  cloudOpenBtn?.addEventListener("click", openFromGoogleDrive);
+
+  let isAutoSyncing = false;
+  const runCloudAutoSync = async () => {
+    if (isAutoSyncing || navigator.onLine === false) return;
+    const syncDrive = isGdriveLinked() && hasDriveToken();
+    const syncOd = isOneDriveLinked() && hasOneDriveToken();
+    if (!syncDrive && !syncOd) return;
+
+    isAutoSyncing = true;
+    let pulledRemote = false;
+    try {
+      if (syncDrive) {
+        const res = await syncBackupWithDrive({ appVersion: APP_VERSION });
+        if (res.ok && res.mergedFromDrive?.docsTouched > 0) pulledRemote = true;
+        syncGdriveConfigUI();
+      }
+      if (syncOd) {
+        const res = await syncBackupWithOneDrive({ appVersion: APP_VERSION });
+        if (res.ok && res.mergedFromOneDrive?.docsTouched > 0) pulledRemote = true;
+        syncOneDriveUI();
+      }
+      if (pulledRemote) {
+        await reloadAfterSyncOrImport();
+      }
+    } finally {
+      isAutoSyncing = false;
+    }
+  };
+  scheduleCloudAutoSync = debounce(() => {
+    runCloudAutoSync();
+  }, 3500);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") {
+      scheduleCloudAutoSync();
+    }
+  });
+  window.addEventListener("online", () => {
+    scheduleCloudAutoSync();
+  });
+
+  cloudConnectBtn?.addEventListener("click", async () => {
+    const res = await connectDrive();
+    syncGdriveConfigUI();
+    if (res.ok) {
+      toast("Google Drive vinculado ✓", 2400);
+      runCloudAutoSync();
+    } else if (res.reason === "offline") {
+      toast("Sem conexão com a internet para conectar o Google Drive.");
+    } else {
+      toast(res.error?.message || "Não foi possível conectar o Google Drive.");
+    }
+  });
+
+  cloudDisconnectBtn?.addEventListener("click", async () => {
+    await disconnectDrive();
+    syncGdriveConfigUI();
+    setHomeCloudOpen(false);
+    toast("Google Drive desconectado.", 2200);
+  });
+
+  cloudSyncBtn?.addEventListener("click", async () => {
+    setHomeCloudOpen(false);
+    showAppLoader("Sincronizando notas no Google Drive…", 90);
+    try {
+      const res = await syncBackupWithDrive({ appVersion: APP_VERSION });
+      syncGdriveConfigUI();
+      if (res.ok) {
+        await reloadAfterSyncOrImport();
+        const count = res.exportedDocs;
+        toast(`Notas sincronizadas no Google Drive (${count} ${count === 1 ? "livro" : "livros"}) ✓`, 3000);
+      } else if (res.reason === "offline") {
+        toast("Sem conexão com a internet para sincronizar no Google Drive.");
+      } else if (res.reason === "permission-denied") {
+        toast("Permissão negada para acessar o Google Drive.");
+      } else {
+        toast("Não foi possível sincronizar notas no Google Drive.");
+      }
+    } finally {
+      hideAppLoader();
+    }
+  });
+
+  // ── OneDrive controls & native-themed browser modal ────────────────────────
+  const odClientInput = $("onedriveClientIdInput");
+  const odSaveBtn = $("onedriveSaveConfigBtn");
+  const odConnectBtn = $("cloudOneDriveConnectBtn");
+  const odOpenBtn = $("cloudOneDriveOpenBtn");
+  const odSyncBtn = $("cloudOneDriveSyncBtn");
+  const odDisconnectBtn = $("cloudOneDriveDisconnectBtn");
+
+  const syncOneDriveUI = () => {
+    const custom = loadCustomOneDriveConfig();
+    if (odClientInput) odClientInput.value = custom.clientId;
+    const { linked, lastSyncedAt } = getOneDriveLinkState();
+    if ($("cloudOneDriveDot")) $("cloudOneDriveDot").classList.toggle("is-linked", linked);
+    if ($("cloudOneDriveMeta")) {
+      $("cloudOneDriveMeta").textContent = linked
+        ? (lastSyncedAt ? `Vinculado · ${formatSyncTime(lastSyncedAt)}` : "Vinculado neste navegador")
+        : isOneDriveConfigured()
+          ? "Não vinculado"
+          : "Client ID não configurado";
+    }
+    if ($("cloudOneDriveHint")) $("cloudOneDriveHint").hidden = linked;
+    if (odConnectBtn) odConnectBtn.hidden = linked;
+    if (odOpenBtn) odOpenBtn.hidden = !linked;
+    if (odSyncBtn) odSyncBtn.hidden = !linked;
+    if (odDisconnectBtn) odDisconnectBtn.hidden = !linked;
+    refreshCloudIndicatorDot();
+  };
+  syncOneDriveUI();
+
+  const promptOneDriveConfig = () => {
+    closeHomePopovers();
+    const panel = $("libSettingsPanel");
+    const btn = $("libSettingsBtn");
+    const adv = $("cloudAdvancedDetails");
+    if (panel) panel.hidden = false;
+    if (btn) {
+      btn.setAttribute("aria-expanded", "true");
+      btn.classList.add("is-active");
+    }
+    if (adv) adv.open = true;
+    toast("Informe o Client ID do OneDrive (Azure Entra ID) em Avançado (Nuvem).", 3800);
+    requestAnimationFrame(() => odClientInput?.focus());
+  };
+
+  odSaveBtn?.addEventListener("click", () => {
+    const cId = (odClientInput?.value || "").trim();
+    saveOneDriveConfig({ clientId: cId });
+    syncOneDriveUI();
+    toast(cId ? "Client ID do OneDrive salvo ✓" : "Client ID do OneDrive removido.", 2400);
+  });
+
+  const odModal = $("onedrivePickerModal");
+  const odListEl = $("odPickerList");
+  const odStatusEl = $("odPickerStatus");
+  const odPathEl = $("odPickerPath");
+  const odBackBtn = $("odPickerBackBtn");
+  const odSearchInput = $("odPickerSearchInput");
+  let odStack = [{ id: null, name: "OneDrive" }];
+
+  const closeOneDrivePicker = () => {
+    if (odModal) odModal.hidden = true;
+  };
+
+  const renderOneDriveItems = (items) => {
+    if (!odListEl) return;
+    odListEl.replaceChildren();
+    if (!items.length) {
+      if (odStatusEl) {
+        odStatusEl.textContent = "Nenhum PDF, EPUB, MD ou TXT nesta pasta.";
+        odStatusEl.hidden = false;
+      }
+      return;
+    }
+    if (odStatusEl) odStatusEl.hidden = true;
+
+    for (const item of items) {
+      const li = document.createElement("li");
+      const btn = el("button", `od-picker-item${item.isFolder ? " is-folder" : ""}`);
+      btn.type = "button";
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      svg.setAttribute("aria-hidden", "true");
+      svg.innerHTML = item.isFolder
+        ? `<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/>`
+        : `<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/>`;
+      const nameSpan = el("span", "od-picker-item-name", item.name);
+      const metaSpan = el(
+        "span",
+        "od-picker-item-meta",
+        item.isFolder ? `${item.childCount} itens` : fmtSize(item.size),
+      );
+      btn.append(svg, nameSpan, metaSpan);
+      btn.addEventListener("click", async () => {
+        if (item.isFolder) {
+          odStack.push({ id: item.id, name: item.name });
+          if (odSearchInput) odSearchInput.value = "";
+          await loadOneDriveBrowserView();
+          return;
+        }
+        closeOneDrivePicker();
+        showAppLoader(`Baixando "${item.name}"…`, 90);
+        try {
+          const dl = await downloadOneDriveFile(item.id, {
+            name: item.name,
+            mimeType: item.mimeType,
+            downloadUrl: item.downloadUrl,
+          });
+          syncOneDriveUI();
+          if (dl.ok && dl.file) {
+            await handleFiles([dl.file], "read");
+          } else {
+            const detail = dl.error?.message ? ` (${dl.error.message})` : "";
+            toast(`Não foi possível baixar "${item.name}" do OneDrive${detail}.`);
+          }
+        } finally {
+          hideAppLoader();
+        }
+      });
+      li.appendChild(btn);
+      odListEl.appendChild(li);
+    }
+  };
+
+  const loadOneDriveBrowserView = async () => {
+    const current = odStack[odStack.length - 1] || { id: null, name: "OneDrive" };
+    const query = (odSearchInput?.value || "").trim();
+    if (odPathEl) {
+      odPathEl.textContent = query ? `Busca: "${query}"` : odStack.map((s) => s.name).join(" / ");
+    }
+    if (odBackBtn) odBackBtn.disabled = odStack.length <= 1 && !query;
+    if (odListEl) odListEl.replaceChildren();
+    if (odStatusEl) {
+      odStatusEl.textContent = "Carregando OneDrive…";
+      odStatusEl.hidden = false;
+    }
+
+    const res = await listOneDriveFolder(current.id, { query });
+    syncOneDriveUI();
+    if (!res.ok) {
+      if (odStatusEl) {
+        odStatusEl.textContent =
+          res.reason === "offline"
+            ? "Sem conexão com a internet."
+            : res.error?.message || "Não foi possível listar arquivos do OneDrive.";
+        odStatusEl.hidden = false;
+      }
+      return;
+    }
+    renderOneDriveItems(res.items);
+  };
+
+  const openFromOneDrive = async () => {
+    closeHomePopovers();
+    if (!isOneDriveConfigured()) {
+      promptOneDriveConfig();
+      return;
+    }
+    odStack = [{ id: null, name: "OneDrive" }];
+    if (odSearchInput) odSearchInput.value = "";
+    if (odModal) odModal.hidden = false;
+    await loadOneDriveBrowserView();
+  };
+
+  $("openSourceOneDriveBtn")?.addEventListener("click", openFromOneDrive);
+  odOpenBtn?.addEventListener("click", openFromOneDrive);
+  $("odPickerCloseBtn")?.addEventListener("click", closeOneDrivePicker);
+  odModal?.addEventListener("click", (e) => {
+    if (e.target === odModal) closeOneDrivePicker();
+  });
+  odBackBtn?.addEventListener("click", async () => {
+    if (odSearchInput?.value.trim()) {
+      odSearchInput.value = "";
+    } else if (odStack.length > 1) {
+      odStack.pop();
+    }
+    await loadOneDriveBrowserView();
+  });
+  const debouncedOdSearch = debounce(() => {
+    if (odModal && !odModal.hidden) loadOneDriveBrowserView();
+  }, 350);
+  odSearchInput?.addEventListener("input", debouncedOdSearch);
+
+  odConnectBtn?.addEventListener("click", async () => {
+    if (!isOneDriveConfigured()) {
+      promptOneDriveConfig();
+      return;
+    }
+    const res = await connectOneDrive();
+    syncOneDriveUI();
+    if (res.ok) {
+      toast("OneDrive vinculado ✓", 2400);
+      runCloudAutoSync();
+    } else if (res.reason === "offline") {
+      toast("Sem conexão com a internet para conectar o OneDrive.");
+    } else {
+      toast(res.error?.message || "Não foi possível conectar o OneDrive.");
+    }
+  });
+
+  odDisconnectBtn?.addEventListener("click", async () => {
+    await disconnectOneDrive();
+    syncOneDriveUI();
+    setHomeCloudOpen(false);
+    toast("OneDrive desconectado.", 2200);
+  });
+
+  odSyncBtn?.addEventListener("click", async () => {
+    setHomeCloudOpen(false);
+    showAppLoader("Sincronizando notas no OneDrive…", 90);
+    try {
+      const res = await syncBackupWithOneDrive({ appVersion: APP_VERSION });
+      syncOneDriveUI();
+      if (res.ok) {
+        await reloadAfterSyncOrImport();
+        const count = res.exportedDocs;
+        toast(`Notas sincronizadas no OneDrive (${count} ${count === 1 ? "livro" : "livros"}) ✓`, 3000);
+      } else if (res.reason === "offline") {
+        toast("Sem conexão com a internet para sincronizar no OneDrive.");
+      } else if (res.reason === "permission-denied") {
+        toast("Permissão negada para acessar o OneDrive.");
+      } else {
+        toast("Não foi possível sincronizar notas no OneDrive.");
+      }
+    } finally {
+      hideAppLoader();
+    }
+  });
+
   document.querySelectorAll("[data-home-tool]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const tool = btn.dataset.homeTool;
@@ -2530,9 +3222,13 @@ function bindEvents() {
     pickerPurpose = "default";
   });
 
-  drop?.addEventListener("click", () => {
+  drop?.addEventListener("click", (e) => {
     pickerPurpose = "default";
     syncHomeCards();
+    if (supportsFileSystemAccess()) {
+      e.preventDefault();
+      openFilePicker("default");
+    }
   });
   drop?.addEventListener("keydown", (e) => {
     if (e.key === "Enter" || e.key === " ") {
@@ -2567,11 +3263,12 @@ function bindEvents() {
       resetHomeDrag();
     }
   });
-  homeView?.addEventListener("drop", (e) => {
+  homeView?.addEventListener("drop", async (e) => {
     if (!hasDraggedFiles(e)) return;
     e.preventDefault();
     resetHomeDrag();
-    handleFiles([...e.dataTransfer.files], "default");
+    const files = await extractDroppedEntries(e.dataTransfer);
+    handleFiles(files, "default");
   });
   window.addEventListener("dragend", resetHomeDrag);
   window.addEventListener("blur", resetHomeDrag);
@@ -2600,11 +3297,11 @@ function bindEvents() {
       resetWsDrag();
     }
   });
-  wsView?.addEventListener("drop", (e) => {
+  wsView?.addEventListener("drop", async (e) => {
     if (!hasDraggedFiles(e) || e.target.closest("#joinDrop")) return;
     e.preventDefault();
     resetWsDrag();
-    const dropped = [...e.dataTransfer.files];
+    const dropped = await extractDroppedEntries(e.dataTransfer);
     const allPdfs = dropped.length > 1 && dropped.every((f) => isPdfFile(f));
     handleFiles(dropped, S.mode === "join" || allPdfs ? "join" : "read");
   });
@@ -2641,9 +3338,10 @@ function bindEvents() {
   ["dragleave", "drop"].forEach((evt) => {
     joinDrop.addEventListener(evt, () => joinDrop.classList.remove("is-hot"));
   });
-  joinDrop.addEventListener("drop", (e) => {
+  joinDrop.addEventListener("drop", async (e) => {
     e.preventDefault();
-    handleFiles([...e.dataTransfer.files], "join");
+    const files = await extractDroppedEntries(e.dataTransfer);
+    handleFiles(files, "join");
   });
   joinDrop.onclick = () => openFilePicker("join");
 
@@ -2925,6 +3623,22 @@ function bindEvents() {
       }
       if ($("largeWarning") && !$("largeWarning").hidden) {
         decideLargeFile(false);
+        return;
+      }
+      if ($("onedrivePickerModal") && !$("onedrivePickerModal").hidden) {
+        $("onedrivePickerModal").hidden = true;
+        return;
+      }
+      if ($("backupImportModal") && !$("backupImportModal").hidden) {
+        $("backupImportModal").hidden = true;
+        return;
+      }
+      if ($("homeOpenPopover") && !$("homeOpenPopover").hidden) {
+        setHomeOpenMenuOpen(false);
+        return;
+      }
+      if ($("homeCloudPopover") && !$("homeCloudPopover").hidden) {
+        setHomeCloudOpen(false);
         return;
       }
       if ($("homeMorePopover") && !$("homeMorePopover").hidden) {
@@ -3217,11 +3931,12 @@ function registerPwaFeatures() {
             if (typeof h.getFile === "function") {
               const rawFile = await h.getFile();
               const { name, type } = await sniffSharedFileType(rawFile, rawFile.name, rawFile.type);
-              files.push(
+              const finalFile =
                 name !== rawFile.name || type !== rawFile.type
                   ? new File([rawFile], name, { type, lastModified: rawFile.lastModified || Date.now() })
-                  : rawFile,
-              );
+                  : rawFile;
+              attachFileSource(finalFile, { kind: "fs-file", handle: h, name: finalFile.name });
+              files.push(finalFile);
             }
           } catch {
             // Ignore inaccessible file handles

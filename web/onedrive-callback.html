@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Conectando OneDrive — Releaf Reader</title>
+  <style>
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #141517;
+      color: #eceef2;
+      text-align: center;
+      padding: 24px;
+    }
+    p { font-size: 14px; color: #adb4c2; }
+  </style>
+</head>
+<body>
+  <div>
+    <strong>Conectando ao Releaf Reader…</strong>
+    <p id="msg">Esta janela fechará automaticamente.</p>
+  </div>
+  <script>
+    (function () {
+      const params = new URLSearchParams(window.location.search);
+      const payload = {
+        type: "RELEAF_ONEDRIVE_AUTH",
+        code: params.get("code") || "",
+        state: params.get("state") || "",
+        error: params.get("error") || "",
+        errorDescription: params.get("error_description") || "",
+      };
+      if (window.opener && !window.opener.closed) {
+        try {
+          window.opener.postMessage(payload, window.location.origin);
+        } catch {
+          // Ignore cross-window messaging errors
+        }
+      }
+      setTimeout(() => {
+        window.close();
+        const el = document.getElementById("msg");
+        if (el) el.textContent = "Concluído. Você já pode fechar esta janela.";
+      }, 150);
+    })();
+  </script>
+</body>
+</html>

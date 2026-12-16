@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Política de Privacidade — Releaf Reader</title>
+  <meta name="description" content="Política de Privacidade do Releaf Reader: processamento local, uso limitado de dados do Google Drive e Microsoft OneDrive.">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f6f6f4;
+      --surface: #ffffff;
+      --ink: #16181d;
+      --muted: #5b6270;
+      --border: rgba(15, 23, 42, 0.1);
+      --accent: #5e6ad2;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #141517;
+        --surface: #1e2024;
+        --ink: #eceef2;
+        --muted: #a3abb8;
+        --border: rgba(255, 255, 255, 0.1);
+        --accent: #7b88f5;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.65;
+      padding: 32px 16px 64px;
+    }
+    main {
+      max-width: 740px;
+      margin: 0 auto;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: clamp(22px, 4vw, 40px);
+    }
+    .back-link {
+      display: inline-block;
+      margin-bottom: 18px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 500;
+    }
+    .back-link:hover { text-decoration: underline; }
+    h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: -0.02em; }
+    .meta { margin: 0 0 24px; font-size: 13px; color: var(--muted); }
+    h2 { margin: 26px 0 10px; font-size: 17px; letter-spacing: -0.01em; }
+    p, li { font-size: 15px; color: var(--ink); }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    .callout {
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: color-mix(in srgb, var(--accent) 8%, transparent);
+      font-size: 14px;
+    }
+    footer {
+      margin-top: 32px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      font-size: 13px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back-link" href="./">← Voltar para o Releaf Reader</a>
+    <h1>Política de Privacidade</h1>
+    <p class="meta">Última atualização: 15 de dezembro de 2026 · Releaf Reader</p>
+
+    <p class="callout">
+      <strong>Resumo direto:</strong> o Releaf Reader é um aplicativo web estático (100% executado no seu navegador).
+      <strong>Não possuímos servidores próprios</strong>, não criamos contas de usuário, não coletamos e-mail ou nome,
+      não usamos rastreadores de anúncios e nunca enviamos seus livros ou anotações para servidores de terceiros.
+    </p>
+
+    <h2>1. Dados armazenados localmente no seu dispositivo</h2>
+    <p>Para funcionar offline e lembrar sua leitura, o Releaf salva localmente no navegador (via <code>IndexedDB</code> e <code>localStorage</code>):</p>
+    <ul>
+      <li>Metadados da estante (título, capa em miniatura, página atual e progresso de leitura).</li>
+      <li>Suas anotações, destaques, comentários e favoritos.</li>
+      <li>Cópias temporárias ou fixadas de documentos (quando o espaço reservado offline estiver ativo) ou referências locais ao disco (<code>FileSystemFileHandle</code>) no desktop.</li>
+      <li>Preferências visuais (tema, fonte, layout e tamanho do espaço reservado).</li>
+    </ul>
+
+    <h2>2. Integração opcional com Google Drive</h2>
+    <p>Se você optar por conectar o Google Drive, o Releaf solicita apenas o escopo mínimo <code>https://www.googleapis.com/auth/drive.file</code>:</p>
+    <ul>
+      <li><strong>Acesso restrito aos arquivos escolhidos:</strong> o Releaf só acessa os documentos que você seleciona explicitamente no Google Picker e o arquivo <code>releaf-sync.json</code> criado pelo próprio aplicativo para sincronizar suas anotações e progresso.</li>
+      <li><strong>Sem acesso ao restante do Drive:</strong> o aplicativo não lista, lê nem modifica outros arquivos da sua conta Google.</li>
+      <li><strong>Sem coleta de perfil:</strong> o Releaf não solicita escopos de e-mail, nome ou foto de perfil.</li>
+      <li><strong>Token temporário em memória:</strong> o token OAuth permanece apenas na memória da aba aberta e é descartado ao fechar ou desconectar.</li>
+    </ul>
+    <p>
+      <strong>Declaração de Uso Limitado (Google API Services User Data Policy):</strong> o uso e a transferência pelo Releaf Reader de informações recebidas das APIs do Google seguem rigorosamente a
+      <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener noreferrer">Política de Dados de Usuário dos Serviços de API do Google</a>,
+      incluindo os requisitos de Uso Limitado (<em>Limited Use</em>). Nenhum dado obtido do Google Drive é transferido a servidores externos, compartilhado com terceiros, vendido ou utilizado para publicidade ou treinamento de modelos de inteligência artificial.
+    </p>
+
+    <h2>3. Integração opcional com Microsoft OneDrive</h2>
+    <p>Se você optar por conectar o Microsoft OneDrive (via OAuth 2.0 com PKCE direto no navegador):</p>
+    <ul>
+      <li>O aplicativo solicita <code>Files.Read</code> (para navegar e baixar diretamente para o seu navegador os documentos que você escolher abrir) e <code>Files.ReadWrite.AppFolder</code> (para salvar e mesclar suas anotações exclusivamente dentro da pasta isolada <code>Apps/Releaf</code>).</li>
+      <li>O Releaf nunca grava nem altera arquivos fora da pasta dedicada <code>Apps/Releaf</code> e todo o tráfego ocorre diretamente entre o seu navegador e os servidores oficiais da Microsoft (Microsoft Graph).</li>
+    </ul>
+
+    <h2>4. Requisições externas e fontes</h2>
+    <p>Fora das integrações de nuvem (ativadas somente sob sua ação explícita), o aplicativo pode carregar fontes tipográficas do Google Fonts (com cache offline no Service Worker). Nenhum documento ou anotação é enviado nessa requisição.</p>
+
+    <h2>5. Como revogar acesso e apagar seus dados</h2>
+    <ul>
+      <li><strong>No Releaf:</strong> clique no ícone de nuvem na tela inicial e selecione <em>Desconectar</em> para revogar o token local; use <em>Configurações da estante → Limpar estante</em> ou limpe os dados do site no navegador para apagar todos os dados locais.</li>
+      <li><strong>Na conta Google:</strong> remova o acesso em <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">myaccount.google.com/permissions</a>.</li>
+      <li><strong>Na conta Microsoft:</strong> remova o acesso em <a href="https://account.live.com/consent/Manage" target="_blank" rel="noopener noreferrer">account.live.com/consent/Manage</a>.</li>
+    </ul>
+
+    <h2>6. Contato</h2>
+    <p>Dúvidas sobre privacidade ou segurança podem ser enviadas abrindo uma issue no repositório oficial do projeto no GitHub.</p>
+
+    <footer>
+      <span>Releaf Reader · Processamento local</span>
+      <a href="./terms.html">Termos de Uso</a>
+    </footer>
+  </main>
+</body>
+</html>

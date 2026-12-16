@@ -1,12 +1,13 @@
 /** IndexedDB persistence for Releaf annotations & reading state (with localStorage migration & fallback). */
 
 const DB_NAME = "releaf-db";
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 const STORE_ANNOTS = "annotations";
 const STORE_READING = "readingState";
 const STORE_LIB_META = "libraryMeta";
 const STORE_LIB_FILES = "libraryFiles";
 const STORE_BOOKMARKS = "bookmarks";
+const STORE_FILE_HANDLES = "fileHandles";
 
 let dbPromise = null;
 
@@ -171,6 +172,9 @@ function openDb() {
         }
         if (!db.objectStoreNames.contains(STORE_BOOKMARKS)) {
           db.createObjectStore(STORE_BOOKMARKS);
+        }
+        if (!db.objectStoreNames.contains(STORE_FILE_HANDLES)) {
+          db.createObjectStore(STORE_FILE_HANDLES);
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -449,7 +453,282 @@ export async function idbDeleteLibraryFile(key) {
 }
 
 export async function idbClearLibrary() {
-  await Promise.all([idbClearStore(STORE_LIB_META), idbClearStore(STORE_LIB_FILES)]);
+  await Promise.all([
+    idbClearStore(STORE_LIB_META),
+    idbClearStore(STORE_LIB_FILES),
+    idbClearStore(STORE_FILE_HANDLES),
+  ]);
+}
+
+export async function idbSaveFileHandle(key, record) {
+  if (!key || !record?.handle) return false;
+  return idbSet(STORE_FILE_HANDLES, key, {
+    handle: record.handle,
+    kind: record.kind || "fs-file",
+    name: record.name || record.handle?.name || "documento",
+    savedAt: record.savedAt || Date.now(),
+  });
+}
+
+export async function idbLoadFileHandle(key) {
+  if (!key) return null;
+  return (await idbGet(STORE_FILE_HANDLES, key)) || null;
+}
+
+export async function idbHasFileHandle(key) {
+  const db = await openDb();
+  if (!db || !key) return false;
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(STORE_FILE_HANDLES, "readonly");
+      const req = tx.objectStore(STORE_FILE_HANDLES).count(key);
+      req.onsuccess = () => resolve((req.result || 0) > 0);
+      req.onerror = () => resolve(false);
+    } catch {
+      resolve(false);
+    }
+  });
+}
+
+export async function idbDeleteFileHandle(key) {
+  return idbDelete(STORE_FILE_HANDLES, key);
+}
+
+async function idbGetAllEntries(storeName) {
+  const db = await openDb();
+  if (!db) return [];
+  return new Promise((resolve) => {
+    try {
+      const entries = [];
+      const tx = db.transaction(storeName, "readonly");
+      const req = tx.objectStore(storeName).openCursor();
+      req.onsuccess = () => {
+        const cursor = req.result;
+        if (!cursor) {
+          resolve(entries);
+          return;
+        }
+        entries.push({ key: String(cursor.key), value: cursor.value });
+        cursor.continue();
+      };
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+function entryStamp(item) {
+  return Number(item?.updatedAt || item?.createdAt || 0);
+}
+
+function mergeComments(baseComments, incomingComments) {
+  const a = Array.isArray(baseComments) ? baseComments : [];
+  const b = Array.isArray(incomingComments) ? incomingComments : [];
+  if (!a.length) return b;
+  if (!b.length) return a;
+  const byId = new Map();
+  for (const c of [...a, ...b]) {
+    if (!c || typeof c !== "object") continue;
+    const cid = c.id || `${c.createdAt || 0}:${c.text || ""}`;
+    const prev = byId.get(cid);
+    if (!prev || entryStamp(c) >= entryStamp(prev)) {
+      byId.set(cid, c);
+    }
+  }
+  return [...byId.values()].sort((x, y) => (x.createdAt || 0) - (y.createdAt || 0));
+}
+
+function mergeById(existingList, incomingList, { mergeItem } = {}) {
+  const map = new Map();
+  const order = [];
+  const pushAll = (list) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const id = item.id || `${item.page || 0}:${item.createdAt || 0}:${item.quote || item.title || ""}`;
+      if (!map.has(id)) {
+        order.push(id);
+        map.set(id, item);
+      } else {
+        const prev = map.get(id);
+        map.set(id, mergeItem ? mergeItem(prev, item) : entryStamp(item) >= entryStamp(prev) ? item : prev);
+      }
+    }
+  };
+  pushAll(existingList);
+  pushAll(incomingList);
+  return order.map((id) => map.get(id));
+}
+
+function mergeAnnotItem(prev, next) {
+  const winner = entryStamp(next) >= entryStamp(prev) ? next : prev;
+  const loser = winner === next ? prev : next;
+  const mergedComments = mergeComments(loser.comments, winner.comments);
+  return mergedComments.length ? { ...winner, comments: mergedComments } : winner;
+}
+
+function sanitizeLibraryMetaForBackup(entry) {
+  if (!entry || typeof entry !== "object" || !entry.key) return null;
+  const { hasFile, pinned, hasHandle, sourceKind, ...rest } = entry;
+  return rest;
+}
+
+export async function exportReleafBackupPayload(appVersion = "0.8.0") {
+  const [annotEntries, readingEntries, bookmarkEntries, metaRows] = await Promise.all([
+    idbGetAllEntries(STORE_ANNOTS),
+    idbGetAllEntries(STORE_READING),
+    idbGetAllEntries(STORE_BOOKMARKS),
+    idbListLibraryMeta(),
+  ]);
+
+  const annotations = {};
+  for (const { key, value } of annotEntries) {
+    if (Array.isArray(value) && value.length) annotations[key] = value;
+  }
+  const readingState = {};
+  for (const { key, value } of readingEntries) {
+    if (value && typeof value === "object") readingState[key] = value;
+  }
+  const bookmarks = {};
+  for (const { key, value } of bookmarkEntries) {
+    if (Array.isArray(value) && value.length) bookmarks[key] = value;
+  }
+  const libraryMeta = metaRows.map(sanitizeLibraryMetaForBackup).filter(Boolean);
+
+  return {
+    schema: "releaf-backup",
+    schemaVersion: 1,
+    appVersion,
+    exportedAt: Date.now(),
+    libraryMeta,
+    annotations,
+    readingState,
+    bookmarks,
+  };
+}
+
+export function isValidReleafBackup(payload) {
+  if (!payload || typeof payload !== "object") return false;
+  if (payload.schema === "releaf-backup") return true;
+  return Boolean(
+    payload.annotations && typeof payload.annotations === "object" &&
+    (payload.readingState || payload.bookmarks || payload.libraryMeta)
+  );
+}
+
+export async function importReleafBackupPayload(payload, { mode = "merge" } = {}) {
+  if (!isValidReleafBackup(payload)) {
+    throw new Error("Arquivo de backup inválido ou incompatível.");
+  }
+
+  const replace = mode === "replace";
+  const inAnnots = payload.annotations && typeof payload.annotations === "object" ? payload.annotations : {};
+  const inReading = payload.readingState && typeof payload.readingState === "object" ? payload.readingState : {};
+  const inBookmarks = payload.bookmarks && typeof payload.bookmarks === "object" ? payload.bookmarks : {};
+  const inMeta = Array.isArray(payload.libraryMeta) ? payload.libraryMeta : [];
+
+  if (replace) {
+    await Promise.all([
+      idbClearStore(STORE_ANNOTS),
+      idbClearStore(STORE_READING),
+      idbClearStore(STORE_BOOKMARKS),
+    ]);
+  }
+
+  let annotsMerged = 0;
+  let bookmarksMerged = 0;
+  let readingMerged = 0;
+  const touchedDocs = new Set();
+
+  for (const [key, list] of Object.entries(inAnnots)) {
+    if (!key || !Array.isArray(list)) continue;
+    const existing = replace ? [] : await idbGet(STORE_ANNOTS, key);
+    const merged = mergeById(existing, list, { mergeItem: mergeAnnotItem });
+    await idbSet(STORE_ANNOTS, key, merged);
+    annotsMerged += list.length;
+    touchedDocs.add(key);
+  }
+
+  for (const [key, list] of Object.entries(inBookmarks)) {
+    if (!key || !Array.isArray(list)) continue;
+    const existing = replace ? [] : await idbGet(STORE_BOOKMARKS, key);
+    const merged = mergeById(existing, list);
+    await idbSet(STORE_BOOKMARKS, key, merged);
+    bookmarksMerged += list.length;
+    touchedDocs.add(key);
+  }
+
+  for (const [key, state] of Object.entries(inReading)) {
+    if (!key || !state || typeof state !== "object") continue;
+    const existing = replace ? null : await idbGet(STORE_READING, key);
+    const takeIncoming =
+      !existing ||
+      Number(state.updatedAt || 0) > Number(existing.updatedAt || 0) ||
+      (!existing.updatedAt && !state.updatedAt && Number(state.page || 0) >= Number(existing.page || 0));
+    if (takeIncoming) {
+      await idbSet(STORE_READING, key, state);
+      readingMerged++;
+    }
+    touchedDocs.add(key);
+  }
+
+  const localMetaRows = await idbListLibraryMeta();
+  const localMetaMap = new Map(localMetaRows.map((m) => [m.key, m]));
+  if (replace) {
+    const incomingKeys = new Set(inMeta.map((m) => m?.key).filter(Boolean));
+    for (const old of localMetaRows) {
+      if (!incomingKeys.has(old.key) && !old.hasFile && !old.hasHandle) {
+        await idbDeleteLibraryMeta(old.key);
+      }
+    }
+  }
+
+  for (const inc of inMeta) {
+    if (!inc?.key) continue;
+    const cur = localMetaMap.get(inc.key);
+    const incomingNewer = !cur || Number(inc.lastOpenedAt || 0) >= Number(cur.lastOpenedAt || 0);
+    const mergedDriveId = cur?.driveFileId || inc.driveFileId || null;
+    const mergedOneDriveId = cur?.onedriveItemId || inc.onedriveItemId || null;
+    const inferredCloudKind = mergedDriveId ? "gdrive" : mergedOneDriveId ? "onedrive" : "cache-only";
+    const mergedMeta = cur
+      ? {
+          ...cur,
+          title: inc.title || cur.title,
+          author: inc.author || cur.author,
+          coverDataUrl: cur.coverDataUrl || inc.coverDataUrl || null,
+          driveFileId: mergedDriveId,
+          onedriveItemId: mergedOneDriveId,
+          sourceKind:
+            cur.hasHandle || cur.sourceKind === "fs-file"
+              ? "fs-file"
+              : (cur.sourceKind && cur.sourceKind !== "cache-only")
+                ? cur.sourceKind
+                : inferredCloudKind,
+          progressPct: incomingNewer ? (inc.progressPct ?? cur.progressPct) : cur.progressPct,
+          progressLabel: incomingNewer ? (inc.progressLabel ?? cur.progressLabel) : cur.progressLabel,
+          annotCount: Math.max(Number(cur.annotCount || 0), Number(inc.annotCount || 0)),
+          lastOpenedAt: Math.max(Number(cur.lastOpenedAt || 0), Number(inc.lastOpenedAt || 0)),
+        }
+      : {
+          ...inc,
+          hasFile: false,
+          pinned: false,
+          hasHandle: false,
+          driveFileId: mergedDriveId,
+          onedriveItemId: mergedOneDriveId,
+          sourceKind: inferredCloudKind,
+        };
+    await idbSaveLibraryMeta(mergedMeta);
+    touchedDocs.add(inc.key);
+  }
+
+  return {
+    docsTouched: touchedDocs.size,
+    annotsMerged,
+    bookmarksMerged,
+    readingMerged,
+  };
 }
 
 export async function requestPersistentStorage() {

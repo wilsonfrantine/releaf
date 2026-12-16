@@ -113,7 +113,94 @@ try {
     </div>
     <div class="topbar-right">
       <button type="button" class="btn btn-ghost sm back-work-btn" id="backToWork" hidden><span class="back-work-dot" aria-hidden="true"></span><span class="hide-sm">Documento atual</span><span class="show-sm-only">Aberto</span></button>
-      <button type="button" class="btn btn-primary sm" id="homeOpenBtn">+ Abrir</button>
+      <div class="home-open-wrap" id="homeOpenWrap">
+        <button type="button" class="btn btn-primary sm" id="homeOpenBtn" aria-expanded="false" aria-haspopup="menu">
+          <span>+ Abrir</span>
+          <svg class="btn-caret" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 7.5 10 12l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="home-more-menu home-open-menu" id="homeOpenPopover" role="menu" hidden>
+          <p class="pill-menu-heading">ABRIR DE</p>
+          <button type="button" class="pill-menu-item" id="openSourceLocalBtn" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+            <span>Neste dispositivo</span>
+          </button>
+          <button type="button" class="pill-menu-item" id="openSourceDriveBtn" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/></svg>
+            <span>Google Drive</span>
+          </button>
+          <button type="button" class="pill-menu-item" id="openSourceOneDriveBtn" role="menuitem">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 18h10.2a3.5 3.5 0 0 0 .45-6.96A4.9 4.9 0 0 0 7.8 9.2 3.8 3.8 0 0 0 6.5 18Z"/></svg>
+            <span>OneDrive</span>
+          </button>
+        </div>
+      </div>
+      <div class="home-cloud-wrap" id="homeCloudWrap">
+        <button type="button" class="icon-btn home-cloud-btn" id="homeCloudBtn" aria-label="Nuvem e sincronização" aria-expanded="false" aria-haspopup="dialog" title="Nuvem e sincronização">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/></svg>
+          <span class="cloud-status-dot" id="homeCloudDot" hidden></span>
+        </button>
+        <div class="home-cloud-popover" id="homeCloudPopover" role="dialog" aria-label="Nuvem e sincronização" hidden>
+          <div class="cloud-pop-head">
+            <span class="cloud-state-dot" id="cloudDriveDot"></span>
+            <div class="cloud-pop-titles">
+              <strong id="cloudDriveStatus">Google Drive</strong>
+              <span class="cloud-pop-sub" id="cloudDriveMeta">Não vinculado</span>
+            </div>
+          </div>
+          <p class="cloud-pop-hint" id="cloudDriveHint">Acessa apenas os arquivos que você escolher e suas notas.</p>
+          <div class="cloud-pop-actions">
+            <button type="button" class="btn btn-primary sm" id="cloudDriveConnectBtn">Conectar Google Drive</button>
+            <button type="button" class="pill-menu-item" id="cloudDriveOpenBtn" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Abrir arquivo do Drive</span>
+            </button>
+            <button type="button" class="pill-menu-item" id="cloudDriveSyncBtn" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <span>Sincronizar notas agora</span>
+            </button>
+            <button type="button" class="pill-menu-item danger-text" id="cloudDriveDisconnectBtn" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <span>Desconectar</span>
+            </button>
+          </div>
+          <div class="pill-menu-divider"></div>
+          <div class="cloud-pop-head">
+            <span class="cloud-state-dot" id="cloudOneDriveDot"></span>
+            <div class="cloud-pop-titles">
+              <strong id="cloudOneDriveStatus">OneDrive</strong>
+              <span class="cloud-pop-sub" id="cloudOneDriveMeta">Não vinculado</span>
+            </div>
+          </div>
+          <p class="cloud-pop-hint" id="cloudOneDriveHint">Lê arquivos que você escolher e salva notas em Apps/Releaf.</p>
+          <div class="cloud-pop-actions">
+            <button type="button" class="btn btn-ghost sm" id="cloudOneDriveConnectBtn">Conectar OneDrive</button>
+            <button type="button" class="pill-menu-item" id="cloudOneDriveOpenBtn" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              <span>Abrir arquivo do OneDrive</span>
+            </button>
+            <button type="button" class="pill-menu-item" id="cloudOneDriveSyncBtn" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+              <span>Sincronizar notas agora</span>
+            </button>
+            <button type="button" class="pill-menu-item danger-text" id="cloudOneDriveDisconnectBtn" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+              <span>Desconectar</span>
+            </button>
+          </div>
+          <div id="cloudLocalFolderSection" hidden>
+            <div class="pill-menu-divider"></div>
+            <p class="pill-menu-heading">PASTA LOCAL (ONEDRIVE / DRIVE)</p>
+            <button type="button" class="pill-menu-item" id="libSyncFolderBtn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"/></svg>
+              <span id="libSyncFolderLabel">Conectar pasta local</span>
+            </button>
+            <button type="button" class="pill-menu-item danger-text" id="libUnlinkFolderBtn" hidden title="Desconectar pasta">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              <span>Desconectar pasta</span>
+            </button>
+          </div>
+        </div>
+      </div>
       <button type="button" class="cmdk-trigger hide-touch" id="homeCmdkBtn" title="Paleta de comandos (⌘K)">
         <span>Comandos</span>
         <kbd>⌘K</kbd>
@@ -182,24 +269,86 @@ try {
 
   <div class="lib-settings-panel home-settings-panel" id="libSettingsPanel" hidden>
     <label class="pref-toggle lib-autosave-toggle">
-      <span>Salvar livros e PDFs automaticamente offline</span>
+      <span>Guardar últimas leituras para ler offline</span>
       <input type="checkbox" id="libAutoSaveCheck" checked>
     </label>
     <div class="lib-foot-right">
       <label class="lib-limit-wrap">
-        <span>Limite PDF</span>
-        <select id="libPdfLimitSelect" class="select-input compact-select" aria-label="Limite de tamanho automático para PDFs">
-          <option value="0">Manual</option>
-          <option value="5">5 MB</option>
-          <option value="10" selected>10 MB</option>
-          <option value="25">25 MB</option>
-          <option value="50">50 MB</option>
-          <option value="100">100 MB</option>
+        <span>Espaço reservado</span>
+        <select id="libCacheLimitSelect" class="select-input compact-select" aria-label="Espaço reservado para leituras recentes">
+          <option value="250">250 MB</option>
+          <option value="500" selected>500 MB</option>
+          <option value="1024">1 GB</option>
+          <option value="2048">2 GB</option>
         </select>
       </label>
+      <label class="lib-limit-wrap">
+        <span>PDFs de até</span>
+        <select id="libPdfLimitSelect" class="select-input compact-select" aria-label="Limite de tamanho automático para PDFs">
+          <option value="0">Só quando eu pedir</option>
+          <option value="5">5 MB</option>
+          <option value="10">10 MB</option>
+          <option value="25">25 MB</option>
+          <option value="50" selected>50 MB</option>
+          <option value="100">100 MB</option>
+          <option value="250">250 MB</option>
+        </select>
+      </label>
+      <div class="lib-sync-actions">
+        <button type="button" class="btn btn-ghost sm" id="libExportBackupBtn">Salvar notas (.json)</button>
+        <button type="button" class="btn btn-ghost sm" id="libImportBackupBtn">Restaurar notas (.json)</button>
+      </div>
       <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar estante</button>
       <button type="button" class="icon-btn sm" id="libSettingsCloseBtn" aria-label="Fechar configurações da estante" title="Fechar">✕</button>
     </div>
+    <div class="lib-status-legend" aria-label="Legenda dos ícones de disponibilidade">
+      <span class="lib-legend-item">
+        <svg class="lib-legend-icon is-pinned" viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="8.5" fill="currentColor" stroke="none"/>
+          <path d="M6.4 10.2 8.9 12.7 13.8 7.5" fill="none" stroke="var(--bg-surface)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Sempre disponível</span>
+      </span>
+      <span class="lib-legend-item">
+        <svg class="lib-legend-icon is-recent" viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+          <path d="M6.5 10.2 8.9 12.6 13.6 7.6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Disponível aqui</span>
+      </span>
+      <span class="lib-legend-item">
+        <svg class="lib-legend-icon is-pointer" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M3 6.2A1.7 1.7 0 0 1 4.7 4.5h3.2l1.6 1.7h5.8A1.7 1.7 0 0 1 17 7.9v6.4a1.7 1.7 0 0 1-1.7 1.7H4.7A1.7 1.7 0 0 1 3 14.3V6.2Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+        <span>No computador</span>
+      </span>
+      <span class="lib-legend-item">
+        <svg class="lib-legend-icon is-cloud" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M6.2 15.5h8.1a3.1 3.1 0 0 0 .45-6.16A4.35 4.35 0 0 0 6.3 8.05 3.35 3.35 0 0 0 6.2 15.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+        </svg>
+        <span>Na nuvem</span>
+      </span>
+      <span class="lib-legend-item">
+        <svg class="lib-legend-icon is-missing" viewBox="0 0 20 20" aria-hidden="true">
+          <circle cx="10" cy="10" r="8" fill="none" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M10 6.5v6.5m0 0-2.6-2.6M10 13l2.6-2.6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <span>Selecionar arquivo</span>
+      </span>
+      <details class="lib-gdrive-advanced" id="cloudAdvancedDetails">
+        <summary>Avançado (Nuvem)</summary>
+        <div class="lib-gdrive-adv-fields">
+          <input type="text" id="gdriveClientIdInput" class="lib-gdrive-input" placeholder="Google Drive Client ID (opcional)" autocomplete="off" spellcheck="false" aria-label="Google Drive Client ID personalizado">
+          <input type="password" id="gdriveApiKeyInput" class="lib-gdrive-input lib-gdrive-key" placeholder="Google API Key (opcional)" autocomplete="off" spellcheck="false" aria-label="Google Drive API Key personalizada">
+          <button type="button" class="btn btn-ghost sm" id="gdriveSaveConfigBtn">Salvar Google</button>
+        </div>
+        <div class="lib-gdrive-adv-fields">
+          <input type="text" id="onedriveClientIdInput" class="lib-gdrive-input" placeholder="OneDrive Client ID (Azure Entra ID)" autocomplete="off" spellcheck="false" aria-label="OneDrive Client ID">
+          <button type="button" class="btn btn-ghost sm" id="onedriveSaveConfigBtn">Salvar OneDrive</button>
+        </div>
+      </details>
+    </div>
+    <input type="file" id="backupImportInput" accept=".json,application/json" hidden>
   </div>
 
   <main class="home-main">
@@ -258,8 +407,10 @@ try {
       <footer class="home-foot">
         <span class="privacy-pill"><span class="dot"></span> Processamento local · Sem conta · Grátis</span>
         <div class="home-foot-meta">
+          <a class="home-legal-link" href="./privacy.html">Privacidade</a>
+          <a class="home-legal-link" href="./terms.html">Termos</a>
           <span class="shortcut-hint hide-touch">Dica: pressione <kbd>⌘K</kbd> a qualquer momento</span>
-          <span class="app-version" data-app-version title="Versão do Releaf Reader">v0.6.1</span>
+          <span class="app-version" data-app-version title="Versão do Releaf Reader">v0.9.0</span>
         </div>
       </footer>
     </section>
@@ -1234,7 +1385,7 @@ try {
     </button>
     <button type="button" class="pill-menu-item" id="pinDocOfflineBtn" role="menuitem" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-      <span id="pinDocOfflineLabel">Guardar na estante offline</span>
+      <span id="pinDocOfflineLabel">Salvar cópia no aparelho</span>
     </button>
     <button type="button" class="pill-menu-item" id="pillOpenFileBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
@@ -1301,15 +1452,48 @@ try {
 <div class="large-warning-backdrop" id="recentRemoveModal" role="dialog" aria-modal="true" aria-labelledby="recentRemoveTitle" hidden>
   <div class="large-warning-dialog recent-remove-dialog">
     <div class="large-warning-copy">
-      <strong id="recentRemoveTitle">Remover título</strong>
+      <strong id="recentRemoveTitle">Liberar ou remover</strong>
       <p class="recent-remove-doc" id="recentRemoveDocName"></p>
-      <p id="recentRemoveHint">Libere espaço mantendo o título e notas, ou remova tudo da biblioteca.</p>
+      <p id="recentRemoveHint">Você pode liberar espaço removendo só o arquivo e mantendo suas notas, ou tirar o livro da estante.</p>
     </div>
     <div class="recent-remove-actions">
       <button type="button" class="btn btn-ghost" id="recentFreeSpaceBtn" hidden>Liberar espaço</button>
-      <button type="button" class="btn btn-danger" id="recentDeleteBtn">Remover da biblioteca</button>
+      <button type="button" class="btn btn-danger" id="recentDeleteBtn">Tirar da estante</button>
       <button type="button" class="btn btn-ghost" id="recentRemoveCancelBtn">Cancelar</button>
     </div>
+  </div>
+</div>
+
+<!-- ── Backup Import Modal ──────────────────────────────────────────── -->
+<div class="large-warning-backdrop" id="backupImportModal" role="dialog" aria-modal="true" aria-labelledby="backupImportTitle" hidden>
+  <div class="large-warning-dialog recent-remove-dialog">
+    <div class="large-warning-copy">
+      <strong id="backupImportTitle">Restaurar notas (.json)</strong>
+      <p class="recent-remove-doc" id="backupImportSummary"></p>
+      <p id="backupImportHint">Mesclar preserva suas anotações e página atual, unindo tudo o que for mais recente. Substituir apaga as notas atuais antes de restaurar.</p>
+    </div>
+    <div class="recent-remove-actions">
+      <button type="button" class="btn btn-primary" id="backupMergeBtn">Mesclar (recomendado)</button>
+      <button type="button" class="btn btn-danger" id="backupReplaceBtn">Substituir tudo</button>
+      <button type="button" class="btn btn-ghost" id="backupCancelBtn">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── OneDrive File Browser Modal ──────────────────────────────────── -->
+<div class="large-warning-backdrop" id="onedrivePickerModal" role="dialog" aria-modal="true" aria-labelledby="odPickerTitle" hidden>
+  <div class="large-warning-dialog od-picker-dialog">
+    <div class="od-picker-head">
+      <strong id="odPickerTitle">OneDrive</strong>
+      <button type="button" class="icon-btn sm" id="odPickerCloseBtn" aria-label="Fechar OneDrive" title="Fechar">✕</button>
+    </div>
+    <div class="od-picker-bar">
+      <button type="button" class="btn btn-ghost sm" id="odPickerBackBtn" disabled>← Voltar</button>
+      <span class="od-picker-path" id="odPickerPath">Raiz</span>
+      <input type="search" id="odPickerSearchInput" class="od-picker-search" placeholder="Buscar no OneDrive…" autocomplete="off">
+    </div>
+    <p class="od-picker-status" id="odPickerStatus" hidden></p>
+    <ul class="od-picker-list" id="odPickerList"></ul>
   </div>
 </div>
 

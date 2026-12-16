@@ -4,9 +4,11 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
 
 ## Recursos
 
-- **Biblioteca Local ("Retomar")**:
-  - Página dedicada (`Biblioteca`) acessível pelo menu ou tela inicial (com seção *Retomar* colapsável e persistência), capa automática (da 1ª página do PDF ou capa do EPUB) e barra de progresso.
-  - Salvamento automático offline no **IndexedDB** para ebooks (`EPUB`, `MD`, `TXT`) e PDFs até **10 MB** (limite configurável: Manual, `5`, `10`, `25`, `50` ou `100 MB`) dentro do teto agregado de `250 MB` automáticos, além de opção manual *"Guardar na biblioteca offline"* para PDFs maiores e botão de limpeza com confirmação e preservação das anotações.
+- **Estante Local, Ponteiros sem Duplicação e Nuvem Opcional**:
+  - Tela inicial dedicada (`Estante`) com capa automática (1ª página do PDF ou capa do EPUB), busca, filtro por formato e barra de progresso.
+  - **Zero duplicação no Desktop (Chromium)**: arquivos abertos pelo seletor moderno, arrastar/soltar ou `launchQueue` guardam apenas o `FileSystemFileHandle` no IndexedDB (**No computador**), lendo direto do disco sem copiar os bytes.
+  - **Espaço reservado dinâmico estilo streaming** no **IndexedDB**: orçamento configurável (`250 MB`, `500 MB`, `1 GB` ou `2 GB`) e limite individual para PDFs (`Só quando eu pedir`, `5–250 MB`) com rotação LRU dos itens não fixados (**Disponível aqui** vs **Sempre disponível**), preservando sempre anotações, favoritos e progresso.
+  - **Backup & Sincronização**: exportação/restauração portátil em `.json` (com mesclagem por `id` e `updatedAt`), sincronização em pasta local (`showDirectoryPicker` → `releaf-sync.json`) e conectores opcionais para **Google Drive** (`drive.file` + Google Picker) e **Microsoft OneDrive** (OAuth 2.0 PKCE + Microsoft Graph `Files.Read` / `Files.ReadWrite.AppFolder`), com atualização automática em segundo plano enquanto conectado.
 - **Leitor de Ebooks & Texto Refluxível (`EPUB`, `MD`, `TXT`)**:
   - Leitura nativa em DOM integrado com suporte a **EPUB** (descompactado localmente via **JSZip**, com imagens em Blob URLs, sumário EPUB3 `nav`/EPUB2 `toc.ncx` e links internos entre capítulos), **Markdown (`.md`/`.markdown`)** e **Texto Puro (`.txt`)**.
   - Tipografia editorial limpa com seleção de fonte (**Literata**, **Inter**, **Atkinson Hyperlegible**, **IBM Plex Mono**), tamanho (`14–28px`, inclusive no Modo Foco), entrelinha (`1.3–2.2`), largura de coluna, alinhamento e temas **Original**, **Sépia** e **Noturno**.
@@ -36,12 +38,13 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
 
 ## Arquitetura (`web/`)
 
-- `web/index.html`, `web/style.css`, `web/manifest.webmanifest` e `web/sw.js` — shell responsivo (`100dvh`) e PWA instalável com cache offline (*Service Worker*).
+- `web/index.html`, `web/style.css`, `web/manifest.webmanifest`, `web/sw.js`, `web/privacy.html`, `web/terms.html` e `web/onedrive-callback.html` — shell responsivo (`100dvh`), PWA instalável com cache offline (*Service Worker*), páginas legais e callback OAuth PKCE.
 - `web/vendor/` — bibliotecas locais embutidas (`pdf.min.js`, `pdf.worker.min.js`, `pdf-lib.min.js` e `jszip.min.js`) para leitura e edição 100% offline.
 - `web/icons/` — ícones SVG, PNG e `maskable` do Releaf Reader.
 - `web/app.js` e `web/js/` — ES Modules puros:
   - `js/state.js` e `js/utils.js`
   - `js/adapters/pdf-adapter.js` e `js/adapters/ebook-adapter.js` — abstrações de leitura para PDF (PDF.js e pdf-lib) e livros refluxíveis (`EPUB` via JSZip, `MD` e `TXT`).
+  - `js/sources.js`, `js/gdrive-source.js`, `js/onedrive-source.js` — ponteiros locais (`FileSystemFileHandle`), pasta sincronizada, Google Drive (`drive.file` + Picker) e Microsoft OneDrive (PKCE + Graph).
   - `js/reader.js`, `js/reflow-reader.js`, `js/library.js`, `js/search.js`, `js/annotations.js`, `js/bookmarks.js`, `js/exporters.js`, `js/ink-recognizer.js`, `js/storage.js`, `js/tooltip.js`, `js/organizer.js`, `js/joiner.js`, `js/command-palette.js`, `js/main.js`.
 
 ## Executar localmente
@@ -56,11 +59,13 @@ Acesse <http://localhost:8000>.
 
 ### Verificação rápida
 
-Antes de commitar alterações, execute a checagem automatizada (Service Worker, módulos ES, IDs DOM, CSS, manifesto PWA e smoke test HTTP):
+Antes de commitar alterações, execute a checagem automatizada (Service Worker, módulos ES, IDs DOM, CSS, manifesto PWA, smoke test HTTP e testes unitários JS em `scripts/tests/` quando o Node.js estiver disponível):
 
 ```bash
-python3 scripts/verify.py
+python3 scripts/verify.py --require-js-tests
 ```
+
+*(Use `--no-js-tests` para rodar apenas as checagens em Python puro.)*
 
 ### Política de versionamento do cache (`web/sw.js`)
 
