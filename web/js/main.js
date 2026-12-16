@@ -680,7 +680,6 @@ function ensureReadAnnotTool(tool) {
 
 function closeHomePopovers(except = null) {
   const pairs = [
-    ["more", "homeMorePopover", "homeMoreBtn"],
     ["appearance", "homeAppearancePopover", "homeThemeBtn"],
     ["open", "homeOpenPopover", "homeOpenBtn"],
     ["cloud", "homeCloudPopover", "homeCloudBtn"],
@@ -694,18 +693,6 @@ function closeHomePopovers(except = null) {
       btn.classList.remove("is-active");
       btn.setAttribute("aria-expanded", "false");
     }
-  }
-}
-
-function setHomeMoreOpen(open) {
-  const pop = $("homeMorePopover");
-  const btn = $("homeMoreBtn");
-  const next = Boolean(open);
-  if (next) closeHomePopovers("more");
-  if (pop) pop.hidden = !next;
-  if (btn) {
-    btn.classList.toggle("is-active", next);
-    btn.setAttribute("aria-expanded", String(next));
   }
 }
 
@@ -797,10 +784,6 @@ function syncBrowserChromeColor() {
     meta.setAttribute("content", "#0f1115");
     return;
   }
-  if (inReadMode && S.paper === "sepia") {
-    meta.setAttribute("content", "#e7dcc7");
-    return;
-  }
   const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
   const color =
     S.theme === "sepia"
@@ -838,6 +821,10 @@ function setPaperInk(value) {
   if (pillRange && pillRange.value !== str) pillRange.value = str;
   const pillVal = $("pillPaperInkVal");
   if (pillVal) pillVal.textContent = label;
+  const settingsRange = $("settingsPaperInkRange");
+  if (settingsRange && settingsRange.value !== str) settingsRange.value = str;
+  const settingsVal = $("settingsPaperInkVal");
+  if (settingsVal) settingsVal.textContent = label;
 }
 
 function syncPaperSelectors(paper) {
@@ -847,6 +834,7 @@ function syncPaperSelectors(paper) {
   const showInkSlider = paper === "dark" || paper === "night";
   if ($("homePaperInkWrap")) $("homePaperInkWrap").hidden = !showInkSlider;
   if ($("pillPaperInkWrap")) $("pillPaperInkWrap").hidden = !showInkSlider;
+  if ($("settingsPaperInkWrap")) $("settingsPaperInkWrap").hidden = !showInkSlider;
   document.querySelectorAll("[data-paper-choice]").forEach((btn) => {
     const active = btn.dataset.paperChoice === paper;
     btn.classList.toggle("is-active", active);
@@ -1963,7 +1951,6 @@ function showHome({ fromHistory = false } = {}) {
   reflowReader.closeFootnotePopover();
   setModeMenuOpen(false);
   setHomeAppearanceOpen(false);
-  setHomeMoreOpen(false);
   setPillPopover(null);
   setSidebarOpen(false);
   setInspectorOpen(false);
@@ -1984,7 +1971,6 @@ function showWorkspace({ fromHistory = false } = {}) {
   S.showingHome = false;
   S.showingResults = false;
   setHomeAppearanceOpen(false);
-  setHomeMoreOpen(false);
   setTopbarHidden(false);
   syncActionStates();
   if (!fromHistory) {
@@ -2014,7 +2000,6 @@ function decideLargeFile(proceed) {
 async function openPrimaryFile(file, { forceRead = false, targetMode = null } = {}) {
   if (!(await confirmLargeFile(file))) return false;
   setHomeAppearanceOpen(false);
-  setHomeMoreOpen(false);
   const isEbook = EbookDocumentAdapter.canHandle(file);
   try {
     showAppLoader(isEbook ? "Abrindo livro…" : "Abrindo PDF…", 90);
@@ -2707,6 +2692,7 @@ function bindEvents() {
   const onPaperInkInput = (e) => setPaperInk(e.target.value);
   $("homePaperInkRange")?.addEventListener("input", onPaperInkInput);
   $("pillPaperInkRange")?.addEventListener("input", onPaperInkInput);
+  $("settingsPaperInkRange")?.addEventListener("input", onPaperInkInput);
   window.matchMedia?.("(prefers-color-scheme: dark)")?.addEventListener?.("change", () => {
     syncBrowserChromeColor();
   });
@@ -2724,23 +2710,16 @@ function bindEvents() {
     e.stopPropagation();
     setHomeCloudOpen($("homeCloudPopover")?.hidden);
   });
-  $("homeMoreBtn")?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    setHomeMoreOpen($("homeMorePopover")?.hidden);
+  $("libSettingsBtn")?.addEventListener("click", () => {
+    closeHomePopovers();
   });
   document.addEventListener("pointerdown", (e) => {
-    if (!$("homeMorePopover")?.hidden && !e.target.closest("#homeMoreWrap")) {
-      setHomeMoreOpen(false);
-    }
     if (!$("homeOpenPopover")?.hidden && !e.target.closest("#homeOpenWrap")) {
       setHomeOpenMenuOpen(false);
     }
     if (!$("homeCloudPopover")?.hidden && !e.target.closest("#homeCloudWrap")) {
       setHomeCloudOpen(false);
     }
-  });
-  $("libSettingsBtn")?.addEventListener("click", () => {
-    setHomeMoreOpen(false);
   });
 
   const syncFolderBtn = $("libSyncFolderBtn");
@@ -3774,21 +3753,6 @@ function bindEvents() {
     }
   });
 
-  document.querySelectorAll("[data-home-tool]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const tool = btn.dataset.homeTool;
-      setHomeMoreOpen(false);
-      if (!tool) return;
-      if (tool === "join" && S.join.length > 0) {
-        setMode("join");
-        showWorkspace();
-        return;
-      }
-      S.homeTask = tool;
-      openFilePicker(tool);
-    });
-  });
-
   const drop = $("drop");
   const fileInput = $("fileInput");
   fileInput.onchange = () => {
@@ -4040,7 +4004,10 @@ function bindEvents() {
     setPillPopover(null);
     setInspectorOpen(!S.inspectorOpen);
   });
-  $("homeCmdkBtn").onclick = () => palette.toggle();
+  $("settingsCmdkBtn")?.addEventListener("click", () => {
+    library.closeModal();
+    palette.toggle();
+  });
 
   // Reader Navigation Overlay + Ebook controls
   $("overlayPrevBtn").onclick = () => stepActivePage(-1);
@@ -4235,10 +4202,6 @@ function bindEvents() {
       }
       if ($("homeCloudPopover") && !$("homeCloudPopover").hidden) {
         setHomeCloudOpen(false);
-        return;
-      }
-      if ($("homeMorePopover") && !$("homeMorePopover").hidden) {
-        setHomeMoreOpen(false);
         return;
       }
       if ($("homeAppearancePopover") && !$("homeAppearancePopover").hidden) {

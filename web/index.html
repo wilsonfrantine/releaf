@@ -108,7 +108,6 @@ try {
         <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
       </svg>
       <span class="brand-name">Releaf</span>
-      <span class="brand-sub">Reader</span>
       <span class="brand-badge">Local</span>
     </div>
     <div class="topbar-right">
@@ -222,10 +221,6 @@ try {
           </button>
         </div>
       </div>
-      <button type="button" class="cmdk-trigger hide-touch" id="homeCmdkBtn" title="Paleta de comandos (⌘K)">
-        <span>Comandos</span>
-        <kbd>⌘K</kbd>
-      </button>
       <div class="home-appearance-wrap" id="homeAppearanceWrap">
         <button type="button" class="icon-btn" id="homeThemeBtn" aria-label="Aparência da interface e da página" aria-expanded="false" aria-haspopup="dialog" title="Aparência (interface e página)"></button>
         <div class="home-appearance-popover" id="homeAppearancePopover" role="dialog" aria-label="Aparência da interface e da página" hidden>
@@ -260,31 +255,9 @@ try {
           </div>
         </div>
       </div>
-      <div class="home-more-wrap" id="homeMoreWrap">
-        <button type="button" class="icon-btn" id="homeMoreBtn" aria-label="Mais opções" aria-expanded="false" aria-haspopup="menu" title="Mais opções">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.75" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.75" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.75" fill="currentColor" stroke="none"/></svg>
-        </button>
-        <div class="home-more-menu" id="homeMorePopover" role="menu" hidden>
-          <p class="pill-menu-heading">UTILITÁRIOS PDF</p>
-          <button type="button" class="pill-menu-item" data-home-tool="extract" role="menuitem">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 14l2 2 4-4"/></svg>
-            <span>Extrair páginas</span>
-          </button>
-          <button type="button" class="pill-menu-item" data-home-tool="ranges" role="menuitem">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg>
-            <span>Dividir PDF</span>
-          </button>
-          <button type="button" class="pill-menu-item" data-home-tool="join" role="menuitem">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/></svg>
-            <span>Juntar PDFs</span>
-          </button>
-          <div class="pill-menu-divider"></div>
-          <button type="button" class="pill-menu-item" id="libSettingsBtn" role="menuitem" aria-expanded="false" aria-controls="libSettingsPanel">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>
-            <span>Configurações da estante</span>
-          </button>
-        </div>
-      </div>
+      <button type="button" class="icon-btn" id="libSettingsBtn" aria-label="Configurações da estante" aria-expanded="false" aria-controls="libSettingsPanel" title="Configurações da estante">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.75" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.75" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.75" fill="currentColor" stroke="none"/></svg>
+      </button>
     </div>
   </header>
 
@@ -311,6 +284,43 @@ try {
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v4.5M10 6.2h.01" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
           <span>Onde ficam seus arquivos?</span>
         </button>
+        <button type="button" class="cloud-pop-footer-btn hide-touch" id="settingsCmdkBtn" title="Paleta de comandos (⌘K)">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 9h7M6.5 12h4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
+          <span>Paleta de comandos (⌘K)</span>
+        </button>
+      </section>
+
+      <section class="lib-drawer-section">
+        <details class="lib-settings-group" id="libAppearanceDetails">
+          <summary>Visualização</summary>
+          <div class="lib-settings-group-body">
+            <div class="pill-pop-section">
+              <span class="pill-pop-label">Interface</span>
+              <div class="seg-group" role="group" aria-label="Tema da interface">
+                <button type="button" class="seg-btn is-active" data-theme-pick="auto">Auto</button>
+                <button type="button" class="seg-btn" data-theme-pick="dark">Escuro</button>
+                <button type="button" class="seg-btn" data-theme-pick="light">Claro</button>
+                <button type="button" class="seg-btn" data-theme-pick="sepia">Sépia</button>
+              </div>
+            </div>
+            <div class="pill-pop-section">
+              <span class="pill-pop-label">Aparência da página</span>
+              <div class="seg-group" role="group" aria-label="Aparência da página">
+                <button type="button" class="seg-btn is-active" data-paper-choice="original">Original</button>
+                <button type="button" class="seg-btn" data-paper-choice="sepia">Sépia</button>
+                <button type="button" class="seg-btn" data-paper-choice="dark">Escuro</button>
+                <button type="button" class="seg-btn" data-paper-choice="night">Noturno</button>
+              </div>
+              <div class="pill-pop-slider" id="settingsPaperInkWrap" hidden>
+                <label class="pref-slider-row" for="settingsPaperInkRange">
+                  <span>Intensidade da letra</span>
+                  <input type="range" id="settingsPaperInkRange" min="45" max="100" step="1" value="78">
+                  <output id="settingsPaperInkVal" for="settingsPaperInkRange">78%</output>
+                </label>
+              </div>
+            </div>
+          </div>
+        </details>
       </section>
 
       <section class="lib-drawer-section" id="cloudLibrarySettingsSection">
