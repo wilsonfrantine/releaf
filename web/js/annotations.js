@@ -27,171 +27,28 @@ import {
   idbSaveAnnotations,
   idbSaveDocNote,
 } from "./storage.js";
+import {
+  SHAPE_TOOL_SVGS,
+  buildDynamicCursor,
+  buildManualShape,
+  cloneAnnot,
+  constrainShapePoint,
+  copyToClipboard,
+  createIconSvg,
+  createRecognizedShapeNode,
+  createShapePreviewNode,
+  formatCommentTime,
+  getCommentEntries,
+  mergeLineRects,
+  normAnnotText,
+  svgEl,
+  syncPrimaryComment,
+  updateShapePreviewNode,
+} from "./annot-geometry.js";
+import { renderSlotOverlays as renderAnnotationSlotOverlays } from "./annot-renderer.js";
 import { $, clamp, cleanPdfText, debounce, el, hideAppLoader, showAppLoader, toast, uid } from "./utils.js";
 
-const SVG_NS = "http://www.w3.org/2000/svg";
 const MAX_UNDO_HISTORY = 50;
-
-const SHAPE_TOOL_SVGS = {
-  rect: `<rect x="4" y="6" width="16" height="12" rx="1.5"/>`,
-  ellipse: `<ellipse cx="12" cy="12" rx="8" ry="6.5"/>`,
-  line: `<line x1="5" y1="19" x2="19" y2="5"/>`,
-  arrow: `<line x1="5" y1="19" x2="19" y2="5"/><polyline points="9 5 19 5 19 15"/>`,
-};
-
-function svgEl(tag, attrs = {}) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    node.setAttribute(k, String(v));
-  }
-  return node;
-}
-
-function createIconSvg(innerPaths, cls = "") {
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("aria-hidden", "true");
-  if (cls) svg.setAttribute("class", cls);
-  svg.innerHTML = innerPaths;
-  return svg;
-}
-
-function cloneAnnot(item) {
-  return JSON.parse(JSON.stringify(item));
-}
-
-function buildDynamicCursor(kind, hex) {
-  const encoded = encodeURIComponent(hex || "#eab308");
-  if (kind === "highlight") {
-    return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M4 20l4-1 10-10-3-3L5 16l-1 4z' fill='${encoded}' stroke='%23111318' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E") 3 21, crosshair`;
-  }
-  return `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cpath d='M3 21l3-1 12-12-2-2L4 18l-1 3z' fill='${encoded}' stroke='%23111318' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E") 3 21, crosshair`;
-}
-
-function constrainShapePoint(kind, sx, sy, ex, ey, ratio, shiftKey) {
-  if (!shiftKey) return { ex, ey };
-  const r = Math.max(0.1, ratio || 1);
-  if (kind === "rect" || kind === "ellipse") {
-    const dx = ex - sx;
-    const dy = ey - sy;
-    const size = Math.max(Math.abs(dx), Math.abs(dy) * r);
-    return {
-      ex: clamp(sx + (dx < 0 ? -size : size), 0, 1),
-      ey: clamp(sy + (dy < 0 ? -size / r : size / r), 0, 1),
-    };
-  }
-  if (kind === "line" || kind === "arrow") {
-    const vx = ex - sx;
-    const vy = (ey - sy) * r;
-    const len = Math.hypot(vx, vy);
-    if (len < 1e-6) return { ex, ey };
-    const angle = Math.atan2(vy, vx);
-    const snapped = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12);
-    return {
-      ex: clamp(sx + Math.cos(snapped) * len, 0, 1),
-      ey: clamp(sy + (Math.sin(snapped) * len) / r, 0, 1),
-    };
-  }
-  return { ex, ey };
-}
-
-function mergeLineRects(rects) {
-  if (rects.length <= 1) return rects;
-  const sorted = [...rects].sort((a, b) => a.y - b.y || a.x - b.x);
-  const merged = [];
-  for (const r of sorted) {
-    const prev = merged.at(-1);
-    if (
-      prev &&
-      Math.abs(prev.y - r.y) < 0.008 &&
-      Math.abs(prev.h - r.h) < 0.01 &&
-      r.x <= prev.x + prev.w + 0.008
-    ) {
-      const right = Math.max(prev.x + prev.w, r.x + r.w);
-      prev.x = Math.min(prev.x, r.x);
-      prev.w = right - prev.x;
-      prev.h = Math.max(prev.h, r.h);
-    } else {
-      merged.push({ ...r });
-    }
-  }
-  return merged;
-}
-
-function copyToClipboard(text) {
-  if (navigator.clipboard?.writeText) {
-    return navigator.clipboard.writeText(text).catch(() => fallbackCopy(text));
-  }
-  fallbackCopy(text);
-  return Promise.resolve();
-}
-
-function fallbackCopy(text) {
-  const area = document.createElement("textarea");
-  area.value = text;
-  area.style.position = "fixed";
-  area.style.opacity = "0";
-  document.body.appendChild(area);
-  area.select();
-  try {
-    document.execCommand("copy");
-  } catch {
-    // Ignore clipboard fallback error.
-  }
-  area.remove();
-}
-
-function formatCommentTime(ts) {
-  if (!ts) return "";
-  try {
-    return new Intl.DateTimeFormat("pt-BR", {
-      day: "2-digit",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    }).format(new Date(ts));
-  } catch {
-    return "";
-  }
-}
-
-function getCommentEntries(item) {
-  if (!item) return [];
-  if (Array.isArray(item.comments) && item.comments.length) {
-    return item.comments;
-  }
-  if (item.comment && item.comment.trim()) {
-    return [
-      {
-        id: `${item.id}_c0`,
-        text: item.comment.trim(),
-        createdAt: item.createdAt || Date.now(),
-      },
-    ];
-  }
-  return [];
-}
-
-function syncPrimaryComment(item) {
-  const list = Array.isArray(item.comments) ? item.comments : [];
-  item.comment = list.map((c) => c.text).filter(Boolean).join("\n\n");
-}
-
-function normAnnotText(str) {
-  return String(str || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase();
-}
-
-function buildArrowHeadPoints(x1, y1, x2, y2, size = 24) {
-  const angle = Math.atan2(y2 - y1, x2 - x1);
-  const p1x = x2 + Math.cos(angle + 2.62) * size;
-  const p1y = y2 + Math.sin(angle + 2.62) * size;
-  const p2x = x2 + Math.cos(angle - 2.62) * size;
-  const p2y = y2 + Math.sin(angle - 2.62) * size;
-  return `${p1x.toFixed(1)},${p1y.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)} ${p2x.toFixed(1)},${p2y.toFixed(1)}`;
-}
 
 export class AnnotationsController {
   constructor({
@@ -1928,7 +1785,7 @@ export class AnnotationsController {
         });
         svg.appendChild(previewNode);
       } else if (S.annotTool === "shape" && svg) {
-        previewNode = this.createShapePreviewNode(S.shapeKind, x, y, hex, strokeW, vh);
+        previewNode = createShapePreviewNode(S.shapeKind, x, y, hex, strokeW, vh);
         if (previewNode) svg.appendChild(previewNode);
       }
 
@@ -2049,7 +1906,7 @@ export class AnnotationsController {
               const shape = recognizeShapeOnly(st.points, vh / 1000);
               if (!shape) return;
               const strokeW = (S.annotPrefs.inkWidth * 1000).toFixed(1);
-              const snappedNode = this.createRecognizedShapeNode(shape, st.hex, strokeW, vh);
+              const snappedNode = createRecognizedShapeNode(shape, st.hex, strokeW, vh);
               if (snappedNode) {
                 snappedNode.classList.add("is-snapped");
                 st.previewNode?.replaceWith(snappedNode);
@@ -2061,7 +1918,7 @@ export class AnnotationsController {
         }
       } else if (st.tool === "shape" && st.previewNode) {
         const pt = constrainShapePoint(st.shapeKind, st.startX, st.startY, x, y, vh / 1000, e.shiftKey);
-        this.updateShapePreviewNode(st.previewNode, st.shapeKind, st.startX, st.startY, pt.ex, pt.ey, vh);
+        updateShapePreviewNode(st.previewNode, st.shapeKind, st.startX, st.startY, pt.ex, pt.ey, vh);
       }
     });
 
@@ -2240,7 +2097,7 @@ export class AnnotationsController {
         }
       } else if (st.tool === "shape") {
         const pt = constrainShapePoint(st.shapeKind, st.startX, st.startY, x, y, ratio, e.shiftKey);
-        const shapeItem = this.buildManualShape(st.shapeKind, st.startX, st.startY, pt.ex, pt.ey, st.pageNo, st.hex);
+        const shapeItem = buildManualShape(st.shapeKind, st.startX, st.startY, pt.ex, pt.ey, st.pageNo, st.hex);
         if (shapeItem) {
           S.annotations.push(shapeItem);
           this.pushUndo({ type: "add", item: cloneAnnot(shapeItem) });
@@ -2320,143 +2177,6 @@ export class AnnotationsController {
     pages.addEventListener("pointerup", finishPointer);
     pages.addEventListener("pointercancel", finishPointer);
     pages.addEventListener("pointerleave", () => this.clearHoveredAnnot());
-  }
-
-  createRecognizedShapeNode(shape, hex, strokeW, vh = 1000) {
-    const common = {
-      fill: "none",
-      stroke: hex,
-      "stroke-width": strokeW,
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-    };
-    if (shape.shape === "rect") {
-      return svgEl("rect", {
-        ...common,
-        x: (shape.x * 1000).toFixed(1),
-        y: (shape.y * vh).toFixed(1),
-        width: Math.max(4, shape.w * 1000).toFixed(1),
-        height: Math.max(4, shape.h * vh).toFixed(1),
-        rx: 6,
-      });
-    }
-    if (shape.shape === "ellipse") {
-      return svgEl("ellipse", {
-        ...common,
-        cx: ((shape.x + shape.w / 2) * 1000).toFixed(1),
-        cy: ((shape.y + shape.h / 2) * vh).toFixed(1),
-        rx: Math.max(3, (shape.w / 2) * 1000).toFixed(1),
-        ry: Math.max(3, (shape.h / 2) * vh).toFixed(1),
-      });
-    }
-    if (shape.shape === "triangle" && shape.points?.length === 3) {
-      return svgEl("polygon", {
-        ...common,
-        points: shape.points.map((p) => `${(p.x * 1000).toFixed(1)},${(p.y * vh).toFixed(1)}`).join(" "),
-      });
-    }
-    if (shape.shape === "line") {
-      return svgEl("line", {
-        ...common,
-        x1: (shape.x1 * 1000).toFixed(1),
-        y1: (shape.y1 * vh).toFixed(1),
-        x2: (shape.x2 * 1000).toFixed(1),
-        y2: (shape.y2 * vh).toFixed(1),
-      });
-    }
-    if (shape.shape === "arrow") {
-      const g = svgEl("g", common);
-      g.append(
-        svgEl("line", {
-          x1: (shape.x1 * 1000).toFixed(1),
-          y1: (shape.y1 * vh).toFixed(1),
-          x2: (shape.x2 * 1000).toFixed(1),
-          y2: (shape.y2 * vh).toFixed(1),
-        }),
-        svgEl("polyline", {
-          points: buildArrowHeadPoints(shape.x1 * 1000, shape.y1 * vh, shape.x2 * 1000, shape.y2 * vh),
-        })
-      );
-      return g;
-    }
-    return null;
-  }
-
-  createShapePreviewNode(kind, x, y, hex, strokeW, vh = 1000) {
-    const common = {
-      fill: "none",
-      stroke: hex,
-      "stroke-width": strokeW.toFixed(1),
-      "stroke-linecap": "round",
-      "stroke-linejoin": "round",
-    };
-    if (kind === "ellipse") {
-      return svgEl("ellipse", { ...common, cx: x * 1000, cy: y * vh, rx: 1, ry: 1 });
-    }
-    if (kind === "line") {
-      return svgEl("line", { ...common, x1: x * 1000, y1: y * vh, x2: x * 1000, y2: y * vh });
-    }
-    if (kind === "arrow") {
-      const g = svgEl("g", common);
-      g.append(
-        svgEl("line", { x1: x * 1000, y1: y * vh, x2: x * 1000, y2: y * vh }),
-        svgEl("polyline", { points: "" })
-      );
-      return g;
-    }
-    return svgEl("rect", { ...common, x: x * 1000, y: y * vh, width: 1, height: 1, rx: 6 });
-  }
-
-  updateShapePreviewNode(node, kind, sx, sy, ex, ey, vh = 1000) {
-    if (kind === "ellipse") {
-      node.setAttribute("cx", (((sx + ex) / 2) * 1000).toFixed(1));
-      node.setAttribute("cy", (((sy + ey) / 2) * vh).toFixed(1));
-      node.setAttribute("rx", Math.max(2, (Math.abs(ex - sx) / 2) * 1000).toFixed(1));
-      node.setAttribute("ry", Math.max(2, (Math.abs(ey - sy) / 2) * vh).toFixed(1));
-    } else if (kind === "line") {
-      node.setAttribute("x2", (ex * 1000).toFixed(1));
-      node.setAttribute("y2", (ey * vh).toFixed(1));
-    } else if (kind === "arrow") {
-      const line = node.firstElementChild;
-      const head = node.lastElementChild;
-      line?.setAttribute("x2", (ex * 1000).toFixed(1));
-      line?.setAttribute("y2", (ey * vh).toFixed(1));
-      head?.setAttribute("points", buildArrowHeadPoints(sx * 1000, sy * vh, ex * 1000, ey * vh));
-    } else {
-      node.setAttribute("x", (Math.min(sx, ex) * 1000).toFixed(1));
-      node.setAttribute("y", (Math.min(sy, ey) * vh).toFixed(1));
-      node.setAttribute("width", Math.max(4, Math.abs(ex - sx) * 1000).toFixed(1));
-      node.setAttribute("height", Math.max(4, Math.abs(ey - sy) * vh).toFixed(1));
-    }
-  }
-
-  buildManualShape(kind, sx, sy, ex, ey, pageNo, hex) {
-    const dx = Math.abs(ex - sx);
-    const dy = Math.abs(ey - sy);
-    if (Math.hypot(dx, dy) < 0.015) return null;
-
-    const base = {
-      id: uid(),
-      page: pageNo,
-      type: "shape",
-      shape: kind,
-      color: S.annotColor,
-      hex,
-      strokeWidth: S.annotPrefs.inkWidth,
-      x: Math.min(sx, ex),
-      y: Math.min(sy, ey),
-      w: dx,
-      h: dy,
-      comment: "",
-      createdAt: Date.now(),
-    };
-    if (kind === "line" || kind === "arrow") {
-      base.x1 = sx;
-      base.y1 = sy;
-      base.x2 = ex;
-      base.y2 = ey;
-    }
-    return base;
   }
 
   async loadForDoc(doc) {
@@ -2895,425 +2615,28 @@ export class AnnotationsController {
     });
   }
 
-  #appendSelectionHandles(svg, pinsLayer, item, vh) {
-    const makeHandle = (nx, ny, kind, extraClass = "") => {
-      const suffix = `${kind === "move" ? " is-move" : ""}${extraClass ? ` ${extraClass.trim()}` : ""}`;
-      const btn = el("button", `annot-handle-btn${suffix}`);
-      btn.type = "button";
-      btn.dataset.annotId = item.id;
-      btn.dataset.handleKind = kind;
-      btn.style.left = `${(clamp(nx, 0, 1) * 100).toFixed(3)}%`;
-      btn.style.top = `${(clamp(ny, 0, 1) * 100).toFixed(3)}%`;
-      btn.setAttribute("aria-label", kind === "move" ? "Mover anotação" : "Ajustar tamanho");
-      const dot = el("span", "annot-handle-dot");
-      if (kind === "move") {
-        dot.appendChild(
-          createIconSvg(
-            `<path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M2 12h20M12 2v20"/>`
-          )
-        );
-      }
-      btn.appendChild(dot);
-      btn.addEventListener(
-        "touchstart",
-        (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-        },
-        { passive: false }
-      );
-      pinsLayer.appendChild(btn);
-    };
-
-    const appendBox = (x, y, w, h, minPx = 4) => {
-      svg.appendChild(
-        svgEl("rect", {
-          x: (x * 1000).toFixed(1),
-          y: (y * vh).toFixed(1),
-          width: Math.max(minPx, w * 1000).toFixed(1),
-          height: Math.max(minPx, h * vh).toFixed(1),
-          fill: "none",
-          stroke: "var(--accent)",
-          "stroke-width": "1.5",
-          "stroke-dasharray": "5 4",
-          class: "annot-sel-box",
-        })
-      );
-    };
-
-    if (item.type === "shape") {
-      if (item.shape === "line" || item.shape === "arrow") {
-        makeHandle((item.x1 + item.x2) / 2, (item.y1 + item.y2) / 2, "move");
-        makeHandle(item.x1, item.y1, "p1");
-        makeHandle(item.x2, item.y2, "p2");
-      } else if (item.shape === "triangle" && Array.isArray(item.points) && item.points.length === 3) {
-        const cx = (item.points[0].x + item.points[1].x + item.points[2].x) / 3;
-        const cy = (item.points[0].y + item.points[1].y + item.points[2].y) / 3;
-        makeHandle(cx, cy, "move");
-      } else {
-        appendBox(item.x, item.y, item.w, item.h);
-        makeHandle(item.x + item.w / 2, item.y, "move", item.y > 0.07 ? "is-lifted" : "is-lifted-below");
-        makeHandle(item.x, item.y, "resize-tl");
-        makeHandle(item.x + item.w, item.y + item.h, "resize-br");
-      }
-    } else if (item.type === "glyph") {
-      const w = item.w || 0.04;
-      const h = item.h || 0.04;
-      appendBox(item.x, item.y, w, h, 8);
-      makeHandle(item.x + w / 2, item.y, "move", item.y > 0.07 ? "is-lifted" : "is-lifted-below");
-      makeHandle(item.x, item.y, "resize-tl");
-      makeHandle(item.x + w, item.y + h, "resize-br");
-    } else if (item.type === "ink" && Array.isArray(item.points) && item.points.length) {
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (const pt of item.points) {
-        if (pt.x < minX) minX = pt.x;
-        if (pt.x > maxX) maxX = pt.x;
-        if (pt.y < minY) minY = pt.y;
-        if (pt.y > maxY) maxY = pt.y;
-      }
-      appendBox(minX, minY, maxX - minX, maxY - minY, 8);
-      makeHandle((minX + maxX) / 2, minY, "move");
-    } else if (item.type === "highlight" && item.rects?.length === 1) {
-      const r = item.rects[0];
-      appendBox(r.x, r.y, r.w, r.h);
-      makeHandle(r.x + r.w / 2, r.y, "move", r.y > 0.07 ? "is-lifted" : "is-lifted-below");
-      makeHandle(r.x, r.y, "resize-tl");
-      makeHandle(r.x + r.w, r.y + r.h, "resize-br");
-    } else if (item.type === "highlight" && item.rects?.length > 1) {
-      const first = item.rects[0];
-      const last = item.rects[item.rects.length - 1];
-      makeHandle(first.x, first.y + first.h / 2, "resize-tl");
-      makeHandle(last.x + last.w, last.y + last.h / 2, "resize-br");
-    }
-  }
-
   renderSlotOverlays(pageNo, slot) {
-    const svg = slot.querySelector(".annot-svg");
-    const pinsLayer = slot.querySelector(".annot-pins-layer");
-    const drawLayer = slot.querySelector(".annot-draw-layer");
-    const marginLayer = slot.querySelector(".margin-comments");
-    if (drawLayer) {
-      drawLayer.classList.toggle("is-active", S.annotTool !== "select");
-    }
-    if (!svg || !pinsLayer) return;
-
-    const vh = this.getPageVh(pageNo, slot);
-    svg.replaceChildren();
-    pinsLayer.replaceChildren();
-    if (marginLayer) marginLayer.replaceChildren();
-
-    const items = S.annotations.filter((a) => a.page === pageNo);
-    const hasAnyComments = S.annotations.some((a) => a.type === "note" || !!a.comment);
-    $("readerPages")?.classList.toggle("has-margin-comments", hasAnyComments);
-    let pinIndex = 0;
-    const marginItems = [];
-    let selectedItem = null;
-
-    for (const item of items) {
-      const style = resolveAnnotStyle(item);
-      if (item.id === this.selectedAnnotId) {
-        selectedItem = item;
-      }
-      const openHandler = (e) => {
-        e.stopPropagation();
-        this.openNotePopover(item.id, e.clientX, e.clientY);
-      };
-
-      if (item.type === "highlight") {
-        for (const r of item.rects || []) {
-          const rect = svgEl("rect", {
-            x: (r.x * 1000).toFixed(1),
-            y: (r.y * vh).toFixed(1),
-            width: Math.max(4, r.w * 1000).toFixed(1),
-            height: Math.max(4, r.h * vh).toFixed(1),
-            fill: style.fill,
-            rx: 5,
-            class: "annot-rect",
-            "data-annot-id": item.id,
-          });
-          rect.onclick = openHandler;
-          svg.appendChild(rect);
+    renderAnnotationSlotOverlays(pageNo, slot, {
+      vh: this.getPageVh(pageNo, slot),
+      selectedAnnotId: this.selectedAnnotId,
+      getPinDragState: () => this.pinDragState,
+      setPinDragState: (st) => {
+        this.pinDragState = st;
+      },
+      onOpenPopover: (id, cx, cy) => this.openNotePopover(id, cx, cy),
+      onDeleteAnnotation: (id) => this.deleteAnnotation(id),
+      onCommitPinMove: (item, prev, pNo) => {
+        if (!item._isDraft) {
+          item.updatedAt = Date.now();
+          this.pushUndo({ type: "replace", id: item.id, prev, next: cloneAnnot(item) });
+          this.persist();
         }
-        if (item.comment && item.rects?.[0]) {
-          const first = item.rects[0];
-          pinIndex++;
-          const badge = el("button", "annot-pin is-comment-tag");
-          badge.type = "button";
-          badge.dataset.annotId = item.id;
-          badge.appendChild(
-            createIconSvg(
-              `<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`
-            )
-          );
-          badge.style.left = `${clamp((first.x + first.w) * 100, 4, 97.5)}%`;
-          badge.style.top = `${clamp(first.y * 100, 3, 96)}%`;
-          badge.style.setProperty("--annot-color", style.stroke);
-          badge.title = item.comment;
-          badge.setAttribute("aria-label", "Ver comentário");
-          badge.onclick = openHandler;
-          pinsLayer.appendChild(badge);
+        this.renderPage(pNo);
+        if (this.activePopoverId === item.id) {
+          this.positionNotePopover(item);
         }
-      } else if (item.type === "ink") {
-        const pts = item.points || [];
-        if (pts.length >= 2) {
-          const d = pointsToSmoothSvgPath(pts, item.smoothed !== false, vh);
-          const swNum = (item.strokeWidth || 0.004) * 1000;
-          const hit = svgEl("path", {
-            d,
-            fill: "none",
-            stroke: "transparent",
-            "stroke-width": Math.max(26, swNum + 18).toFixed(1),
-            "stroke-linecap": "round",
-            "stroke-linejoin": "round",
-            class: "annot-hit",
-            "data-annot-id": item.id,
-          });
-          hit.onclick = openHandler;
-          const path = svgEl("path", {
-            d,
-            fill: "none",
-            stroke: style.stroke,
-            "stroke-width": swNum.toFixed(1),
-            "stroke-linecap": "round",
-            "stroke-linejoin": "round",
-            "stroke-opacity": "0.88",
-            class: "annot-ink",
-            "data-annot-id": item.id,
-          });
-          path.onclick = openHandler;
-          svg.append(hit, path);
-        }
-      } else if (item.type === "shape") {
-        const swNum = (item.strokeWidth || 0.004) * 1000;
-        const sw = swNum.toFixed(1);
-        const hitSw = Math.max(26, swNum + 18).toFixed(1);
-        const shapeAttrs = {
-          fill: "transparent",
-          stroke: style.stroke,
-          "stroke-width": sw,
-          "stroke-linecap": "round",
-          "stroke-linejoin": "round",
-          class: "annot-shape",
-          "data-annot-id": item.id,
-        };
-        const hitAttrs = {
-          fill: "none",
-          stroke: "transparent",
-          "stroke-width": hitSw,
-          "stroke-linecap": "round",
-          "stroke-linejoin": "round",
-          class: "annot-hit",
-          "data-annot-id": item.id,
-        };
-        let node = null;
-        let hitNode = null;
-        if (item.shape === "rect") {
-          const geom = {
-            x: (item.x * 1000).toFixed(1),
-            y: (item.y * vh).toFixed(1),
-            width: Math.max(4, item.w * 1000).toFixed(1),
-            height: Math.max(4, item.h * vh).toFixed(1),
-            rx: 6,
-          };
-          node = svgEl("rect", { ...shapeAttrs, ...geom });
-          hitNode = svgEl("rect", { ...hitAttrs, ...geom });
-        } else if (item.shape === "ellipse") {
-          const geom = {
-            cx: ((item.x + item.w / 2) * 1000).toFixed(1),
-            cy: ((item.y + item.h / 2) * vh).toFixed(1),
-            rx: Math.max(3, (item.w / 2) * 1000).toFixed(1),
-            ry: Math.max(3, (item.h / 2) * vh).toFixed(1),
-          };
-          node = svgEl("ellipse", { ...shapeAttrs, ...geom });
-          hitNode = svgEl("ellipse", { ...hitAttrs, ...geom });
-        } else if (item.shape === "triangle" && item.points?.length === 3) {
-          const ptsAttr = item.points.map((p) => `${(p.x * 1000).toFixed(1)},${(p.y * vh).toFixed(1)}`).join(" ");
-          node = svgEl("polygon", { ...shapeAttrs, points: ptsAttr });
-          hitNode = svgEl("polygon", { ...hitAttrs, points: ptsAttr });
-        } else if (item.shape === "line") {
-          const geom = {
-            x1: (item.x1 * 1000).toFixed(1),
-            y1: (item.y1 * vh).toFixed(1),
-            x2: (item.x2 * 1000).toFixed(1),
-            y2: (item.y2 * vh).toFixed(1),
-          };
-          node = svgEl("line", { ...shapeAttrs, ...geom });
-          hitNode = svgEl("line", { ...hitAttrs, ...geom });
-        } else if (item.shape === "arrow") {
-          const lineGeom = {
-            x1: (item.x1 * 1000).toFixed(1),
-            y1: (item.y1 * vh).toFixed(1),
-            x2: (item.x2 * 1000).toFixed(1),
-            y2: (item.y2 * vh).toFixed(1),
-          };
-          const headPts = buildArrowHeadPoints(item.x1 * 1000, item.y1 * vh, item.x2 * 1000, item.y2 * vh);
-          node = svgEl("g", shapeAttrs);
-          node.append(svgEl("line", lineGeom), svgEl("polyline", { points: headPts }));
-          hitNode = svgEl("g", hitAttrs);
-          hitNode.append(svgEl("line", lineGeom), svgEl("polyline", { points: headPts }));
-        }
-        if (hitNode) {
-          hitNode.onclick = openHandler;
-          svg.appendChild(hitNode);
-        }
-        if (node) {
-          node.onclick = openHandler;
-          svg.appendChild(node);
-        }
-      } else if (item.type === "glyph") {
-        const fontSize = clamp((item.h || 0.04) * vh * 0.95, 22, 96);
-        const textNode = svgEl("text", {
-          x: (item.x * 1000).toFixed(1),
-          y: ((item.y + (item.h || 0.03) * 0.85) * vh).toFixed(1),
-          fill: style.stroke,
-          "font-size": fontSize.toFixed(1),
-          "font-family": "Inter, sans-serif",
-          "font-weight": "700",
-          class: "annot-glyph",
-          "data-annot-id": item.id,
-        });
-        textNode.textContent = item.text || "";
-        textNode.onclick = openHandler;
-        svg.appendChild(textNode);
-      } else if (item.type === "note") {
-        pinIndex++;
-        const pin = el("button", "annot-pin", String(pinIndex));
-        pin.type = "button";
-        pin.dataset.annotId = item.id;
-        pin.style.left = `${clamp(item.x * 100, 3, 97)}%`;
-        pin.style.top = `${clamp(item.y * 100, 3, 97)}%`;
-        pin.style.setProperty("--annot-color", style.stroke);
-        pin.title = item.comment || "Nota na página (arraste para mover)";
-        pin.addEventListener("pointerdown", (e) => {
-          if (e.button !== 0 && e.pointerType === "mouse") return;
-          e.stopPropagation();
-          if (S.annotTool === "eraser") {
-            this.deleteAnnotation(item.id);
-            return;
-          }
-          const inner = slot.querySelector(".reader-page-inner") || slot;
-          pin.setPointerCapture?.(e.pointerId);
-          this.pinDragState = {
-            pointerId: e.pointerId,
-            pin,
-            item,
-            pageNo,
-            inner,
-            prev: cloneAnnot(item),
-            startClientX: e.clientX,
-            startClientY: e.clientY,
-            moved: false,
-          };
-        });
-        pin.addEventListener("pointermove", (e) => {
-          const st = this.pinDragState;
-          if (!st || st.pin !== pin || e.pointerId !== st.pointerId) return;
-          const d = Math.hypot(e.clientX - st.startClientX, e.clientY - st.startClientY);
-          if (!st.moved && d <= 6) return;
-          st.moved = true;
-          pin.classList.add("is-dragging");
-          $("annotPopover")?.classList.add("is-dragging-target");
-          const r = st.inner.getBoundingClientRect();
-          const nx = clamp((e.clientX - r.left) / Math.max(1, r.width), 0.02, 0.98);
-          const ny = clamp((e.clientY - r.top) / Math.max(1, r.height), 0.02, 0.98);
-          st.item.x = nx;
-          st.item.y = ny;
-          pin.style.left = `${nx * 100}%`;
-          pin.style.top = `${ny * 100}%`;
-        });
-        const finishPin = (e) => {
-          const st = this.pinDragState;
-          if (!st || st.pin !== pin || e.pointerId !== st.pointerId) return;
-          this.pinDragState = null;
-          pin.classList.remove("is-dragging");
-          $("annotPopover")?.classList.remove("is-dragging-target");
-          try {
-            pin.releasePointerCapture?.(e.pointerId);
-          } catch {
-            // Ignore.
-          }
-          if (st.moved) {
-            if (!st.item._isDraft) {
-              st.item.updatedAt = Date.now();
-              this.pushUndo({ type: "replace", id: st.item.id, prev: st.prev, next: cloneAnnot(st.item) });
-              this.persist();
-            }
-            this.renderPage(st.pageNo);
-            if (this.activePopoverId === st.item.id) {
-              this.positionNotePopover(st.item);
-            }
-          } else if (e.type === "pointerup") {
-            this.openNotePopover(st.item.id, e.clientX, e.clientY);
-          }
-        };
-        pin.addEventListener("pointerup", finishPin);
-        pin.addEventListener("pointercancel", finishPin);
-        pinsLayer.appendChild(pin);
-      }
-
-      if (item.type === "note" || item.comment) {
-        const anchorY = item.y ?? item.rects?.[0]?.y ?? item.points?.[0]?.y ?? 0.1;
-        marginItems.push({
-          item,
-          style,
-          anchorY,
-          pinLabel: item.type === "note" ? String(pinIndex) : null,
-        });
-      }
-    }
-
-    if (selectedItem) {
-      this.#appendSelectionHandles(svg, pinsLayer, selectedItem, vh);
-    }
-
-    if (marginLayer && marginItems.length) {
-      marginItems.sort((a, b) => a.anchorY - b.anchorY);
-      const slotEl = slot.querySelector(".reader-page-slot") || slot;
-      const slotH = slotEl.offsetHeight || 800;
-      let minTopPx = 0;
-
-      for (const entry of marginItems) {
-        const desiredPx = Math.max(minTopPx, clamp(entry.anchorY, 0, 0.94) * slotH);
-
-        const card = el("button", "margin-comment-card");
-        card.type = "button";
-        card.style.top = `${Math.round(desiredPx)}px`;
-        card.style.setProperty("--annot-color", entry.style.stroke);
-
-        const head = el("div", "margin-comment-head");
-        const badge = el("span", "margin-comment-badge");
-        if (entry.pinLabel) {
-          badge.textContent = entry.pinLabel;
-        } else {
-          badge.appendChild(
-            createIconSvg(`<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>`)
-          );
-        }
-        head.append(badge, el("span", "margin-comment-page", `Pág. ${pageNo}`));
-        card.appendChild(head);
-
-        if (entry.item.quote) {
-          card.appendChild(el("div", "margin-comment-quote", entry.item.quote));
-        }
-        card.appendChild(
-          el(
-            "div",
-            entry.item.comment ? "margin-comment-body" : "margin-comment-body muted",
-            entry.item.comment || "Clique para escrever…"
-          )
-        );
-        card.onclick = (e) => {
-          e.stopPropagation();
-          this.openNotePopover(entry.item.id, e.clientX, e.clientY);
-        };
-        marginLayer.appendChild(card);
-        const cardH = card.offsetHeight || 72;
-        minTopPx = desiredPx + cardH + 8;
-      }
-    }
+      },
+    });
   }
 
   showSelectionPopover(selData) {
