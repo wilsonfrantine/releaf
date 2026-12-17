@@ -24,6 +24,8 @@ const STRIP_TAGS = new Set([
   "style",
   "link",
   "iframe",
+  "frame",
+  "frameset",
   "object",
   "embed",
   "applet",
@@ -36,6 +38,14 @@ const STRIP_TAGS = new Set([
   "base",
   "noscript",
   "template",
+  "audio",
+  "video",
+  "source",
+  "track",
+  "canvas",
+  "dialog",
+  "marquee",
+  "math",
   "foreignobject",
   "animate",
   "set",
@@ -44,14 +54,21 @@ const STRIP_TAGS = new Set([
   "use",
 ]);
 
+const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpe?g|gif|webp|avif);/i;
+
 function isUnsafeUri(raw) {
   const cleaned = String(raw || "").replace(/[\u0000-\u0020]+/g, "").toLowerCase();
-  return (
+  if (
     cleaned.startsWith("javascript:") ||
     cleaned.startsWith("vbscript:") ||
-    cleaned.startsWith("data:text/html") ||
-    cleaned.startsWith("data:image/svg")
-  );
+    cleaned.startsWith("file:")
+  ) {
+    return true;
+  }
+  if (cleaned.startsWith("data:") && !SAFE_DATA_IMAGE_RE.test(cleaned)) {
+    return true;
+  }
+  return false;
 }
 
 const MIME_BY_EXT = {
@@ -123,9 +140,8 @@ function guessMime(path, declared = "") {
 }
 
 function extractBodyText(html) {
-  const wrap = document.createElement("div");
-  wrap.innerHTML = html;
-  return wrap.textContent || "";
+  const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
+  return parsed.body?.textContent || "";
 }
 
 function sanitizeXmlLocalName(node, name) {
@@ -161,7 +177,7 @@ function extractInlineMd(text) {
   });
   // Images ![alt](url)
   out = out.replace(/!\[([^\]]*)\]\(([^)\s]+)\)/g, (_, alt, url) => {
-    const safeUrl = /^(https?:|data:image\/)/i.test(url) ? url : "";
+    const safeUrl = /^(https?:|data:image\/(png|jpe?g|gif|webp|avif);)/i.test(url) ? url : "";
     return safeUrl ? `<img src="${escapeHtml(safeUrl)}" alt="${alt}" loading="lazy">` : alt;
   });
   // Links [label](url)
@@ -838,12 +854,18 @@ export class EbookDocumentAdapter {
           name.startsWith("on") ||
           name === "style" ||
           name === "srcdoc" ||
+          name === "srcset" ||
+          name === "poster" ||
+          name === "background" ||
+          name === "ping" ||
+          name === "dynsrc" ||
+          name === "lowsrc" ||
           name === "formaction" ||
           name === "action"
         ) {
           node.removeAttribute(attr.name);
         } else if (
-          (name === "href" || name === "xlink:href" || name === "src") &&
+          (name === "href" || name === "xlink:href" || name === "src" || name === "data") &&
           isUnsafeUri(attr.value)
         ) {
           node.removeAttribute(attr.name);
@@ -879,12 +901,24 @@ export class EbookDocumentAdapter {
     // Resolve SVG <image> tags (e.g. cover wrappers)
     for (const svgImg of body.querySelectorAll("image")) {
       const href = svgImg.getAttribute("xlink:href") || svgImg.getAttribute("href");
-      if (!href) continue;
+      if (!href || isUnsafeUri(href)) {
+        svgImg.removeAttribute("href");
+        svgImg.removeAttribute("xlink:href");
+        continue;
+      }
+      if (/^(https?:|data:image\/(png|jpe?g|gif|webp|avif);)/i.test(href)) {
+        svgImg.setAttribute("href", href);
+        svgImg.removeAttribute("xlink:href");
+        continue;
+      }
       const { path } = resolveZipPath(chapterPath, href);
       const manifestItem = pathToManifest.get(path) || pathToManifest.get(path.toLowerCase());
       const blobUrl = await getBlobUrl(path, manifestItem?.mediaType || "");
       if (blobUrl) {
         svgImg.setAttribute("href", blobUrl);
+        svgImg.removeAttribute("xlink:href");
+      } else {
+        svgImg.removeAttribute("href");
         svgImg.removeAttribute("xlink:href");
       }
     }

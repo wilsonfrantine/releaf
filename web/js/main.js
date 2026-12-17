@@ -69,6 +69,7 @@ import {
 } from "./state.js";
 import {
   docKey,
+  estimateLibraryZipBytes,
   exportReleafBackupPayload,
   exportReleafZipBlob,
   idbClearLibrary,
@@ -171,6 +172,7 @@ let silentHistorySync = false;
 let silentHistoryTimer = null;
 let backExitHintTimer = null;
 let pendingSwReload = false;
+let pendingSwWorker = null;
 let swReloadTriggered = false;
 let isScrubberDragging = false;
 let centerTapTimer = null;
@@ -2162,7 +2164,7 @@ function clearResultsState() {
 
 function showHome({ fromHistory = false } = {}) {
   if (pendingSwReload && !S.doc && !S.join.length && !S.isRunning) {
-    triggerSwAutoReload();
+    activatePendingSw();
     return;
   }
   S.showingHome = true;
@@ -3301,10 +3303,25 @@ function bindEvents() {
   });
 
   $("libExportZipBtn")?.addEventListener("click", async () => {
+    const profile = getDeviceMemoryProfile();
+    const safeZipLimitBytes = profile.tier === "mobile" ? 250 * 1024 * 1024 : 500 * 1024 * 1024;
+    const est = await estimateLibraryZipBytes().catch(() => ({ fileCount: 0, totalBytes: 0 }));
+    let maxTotalBytes = Infinity;
+    if (est.totalBytes > safeZipLimitBytes) {
+      const proceed = await confirmStorageAction({
+        title: "Biblioteca offline muito grande para .zip",
+        message: `Você tem cerca de ${fmtSize(est.totalBytes)} em ${est.fileCount} arquivo(s) offline. Gerar um .zip único acima de ${fmtSize(safeZipLimitBytes)} neste dispositivo pode travar a aba por falta de RAM. Deseja exportar o .zip incluindo apenas os arquivos que couberem até ${fmtSize(safeZipLimitBytes)} (mantendo 100% das anotações/favoritos)? Para backup completo sem limites, use "Backup leve (.json)" ou sincronize via pasta/nuvem.`,
+        confirmLabel: `Exportar .zip até ${fmtSize(safeZipLimitBytes)}`,
+        cancelLabel: "Cancelar",
+      });
+      if (!proceed) return;
+      maxTotalBytes = safeZipLimitBytes;
+    }
+
     showAppLoader("Gerando pacote .zip da biblioteca…", 90);
     try {
       const JSZip = await ensureJsZip();
-      const res = await exportReleafZipBlob(JSZip, APP_VERSION);
+      const res = await exportReleafZipBlob(JSZip, APP_VERSION, { maxTotalBytes });
       const stamp = new Date().toISOString().slice(0, 10);
       const url = URL.createObjectURL(res.blob);
       const anchor = document.createElement("a");
@@ -3312,9 +3329,13 @@ function bindEvents() {
       anchor.download = `releaf-biblioteca-${stamp}.zip`;
       anchor.click();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      const skippedNote =
+        res.skippedFiles > 0
+          ? ` (${res.skippedFiles} arquivo(s) grande(s) pulado(s) para proteger a RAM)`
+          : "";
       toast(
-        `Biblioteca exportada (${res.docCount} ${res.docCount === 1 ? "livro" : "livros"}, ${res.fileCount} ${res.fileCount === 1 ? "arquivo" : "arquivos"} offline).`,
-        3200,
+        `Biblioteca exportada (${res.docCount} ${res.docCount === 1 ? "livro" : "livros"}, ${res.fileCount} ${res.fileCount === 1 ? "arquivo" : "arquivos"} offline)${skippedNote}.`,
+        3800,
       );
     } catch (err) {
       toast(`Não foi possível gerar o .zip: ${err.message}`);
@@ -4811,6 +4832,39 @@ function triggerSwAutoReload() {
   location.reload();
 }
 
+function activatePendingSw(worker = pendingSwWorker) {
+  if (worker) {
+    pendingSwWorker = null;
+    pendingSwReload = true;
+    try {
+      worker.postMessage({ type: "SKIP_WAITING" });
+      return;
+    } catch {
+      // Fallback to direct reload below.
+    }
+  }
+  triggerSwAutoReload();
+}
+
+function handleWaitingSw(worker) {
+  if (!worker || !navigator.serviceWorker.controller) return;
+  if (consumingShare || location.search.includes("share-target")) {
+    pendingSwWorker = worker;
+    pendingSwReload = true;
+    return;
+  }
+  if (!S.doc && !S.join.length && !S.isRunning) {
+    activatePendingSw(worker);
+    return;
+  }
+  pendingSwWorker = worker;
+  pendingSwReload = true;
+  toast("Nova versão pronta.", 6000, {
+    actionLabel: "Atualizar",
+    onAction: () => activatePendingSw(worker),
+  });
+}
+
 function registerPwaFeatures() {
   if ("serviceWorker" in navigator) {
     const isSecure =
@@ -4827,7 +4881,7 @@ function registerPwaFeatures() {
       navigator.serviceWorker.addEventListener("controllerchange", () => {
         if (!hadController) return;
         if (consumingShare || location.search.includes("share-target")) return;
-        if (!S.doc && !S.join.length && !S.isRunning) {
+        if (pendingSwReload || (!S.doc && !S.join.length && !S.isRunning)) {
           triggerSwAutoReload();
         } else {
           pendingSwReload = true;
@@ -4842,14 +4896,14 @@ function registerPwaFeatures() {
         .register("./sw.js")
         .then((reg) => {
           if (reg.waiting && navigator.serviceWorker.controller) {
-            reg.waiting.postMessage({ type: "SKIP_WAITING" });
+            handleWaitingSw(reg.waiting);
           }
           reg.addEventListener("updatefound", () => {
             const next = reg.installing;
             if (!next) return;
             next.addEventListener("statechange", () => {
               if (next.state === "installed" && navigator.serviceWorker.controller) {
-                next.postMessage({ type: "SKIP_WAITING" });
+                handleWaitingSw(next);
               }
             });
           });

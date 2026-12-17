@@ -1259,6 +1259,50 @@ export async function importReleafBackupPayload(payload, { mode = "merge" } = {}
   };
 }
 
+async function idbListKeys(storeName) {
+  const db = await openDb();
+  if (!db) return [];
+  return new Promise((resolve) => {
+    try {
+      const tx = db.transaction(storeName, "readonly");
+      const store = tx.objectStore(storeName);
+      if (typeof store.getAllKeys === "function") {
+        const req = store.getAllKeys();
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => resolve([]);
+        return;
+      }
+      const keys = [];
+      const req = typeof store.openKeyCursor === "function" ? store.openKeyCursor() : store.openCursor();
+      req.onsuccess = (e) => {
+        const cursor = e.target.result;
+        if (cursor) {
+          keys.push(cursor.key);
+          cursor.continue();
+        } else {
+          resolve(keys);
+        }
+      };
+      req.onerror = () => resolve([]);
+    } catch {
+      resolve([]);
+    }
+  });
+}
+
+export async function estimateLibraryZipBytes() {
+  const [keys, metas] = await Promise.all([
+    idbListKeys(STORE_LIB_FILES),
+    idbListLibraryMeta(),
+  ]);
+  const metaSizeByKey = new Map(metas.map((m) => [m.key, Number(m.size || 0)]));
+  let totalBytes = 0;
+  for (const key of keys) {
+    totalBytes += metaSizeByKey.get(key) || 0;
+  }
+  return { fileCount: keys.length, totalBytes };
+}
+
 export async function idbListAllLibraryFiles() {
   const entries = await idbGetAllEntries(STORE_LIB_FILES);
   return entries
@@ -1281,27 +1325,46 @@ function safeZipFileName(name, idx) {
   return `${String(idx + 1).padStart(3, "0")}_${cleaned}`;
 }
 
-export async function exportReleafZipBlob(JSZip, appVersion = "0.10.0") {
-  const [payload, files] = await Promise.all([
+export async function exportReleafZipBlob(
+  JSZip,
+  appVersion = "0.12.0",
+  { maxTotalBytes = Infinity } = {},
+) {
+  const [payload, keys] = await Promise.all([
     exportReleafBackupPayload(appVersion),
-    idbListAllLibraryFiles(),
+    idbListKeys(STORE_LIB_FILES),
   ]);
 
   const zip = new JSZip();
   const filesIndex = {};
   let totalFileBytes = 0;
+  let fileCount = 0;
+  let skippedFiles = 0;
+  let skippedBytes = 0;
 
-  for (let i = 0; i < files.length; i++) {
-    const rec = files[i];
-    const relPath = `files/${safeZipFileName(rec.name, i)}`;
-    filesIndex[rec.key] = {
+  // Read cached files one by one instead of loading the entire object store into RAM at once.
+  for (let i = 0; i < keys.length; i++) {
+    const key = keys[i];
+    const rec = await idbGet(STORE_LIB_FILES, key);
+    if (!rec?.blob) continue;
+    const size = Number(rec.size || rec.blob.size || 0);
+    if (Number.isFinite(maxTotalBytes) && totalFileBytes + size > maxTotalBytes) {
+      skippedFiles += 1;
+      skippedBytes += size;
+      continue;
+    }
+    const name = rec.name || "documento";
+    const type = rec.type || "application/octet-stream";
+    const relPath = `files/${safeZipFileName(name, fileCount)}`;
+    filesIndex[key] = {
       path: relPath,
-      name: rec.name,
-      type: rec.type,
-      size: rec.size,
+      name,
+      type,
+      size,
     };
     zip.file(relPath, rec.blob, { compression: "STORE" });
-    totalFileBytes += rec.size;
+    totalFileBytes += size;
+    fileCount += 1;
   }
 
   payload.filesIndex = filesIndex;
@@ -1311,8 +1374,10 @@ export async function exportReleafZipBlob(JSZip, appVersion = "0.10.0") {
   return {
     blob,
     docCount: payload.libraryMeta.length,
-    fileCount: files.length,
+    fileCount,
     totalFileBytes,
+    skippedFiles,
+    skippedBytes,
   };
 }
 

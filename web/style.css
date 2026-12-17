@@ -5526,86 +5526,90 @@ mark.search-hit.is-current {
   pointer-events: none;
 }
 
-/* Styled Scrollbars */
-.reflow-viewport,
-.reader-scroll,
-.organizer-scroll,
-.sidebar-tab-pane,
-.annot-list,
-.annot-thread-list,
-.inspector-body,
-.lib-body,
-.cmdk-list,
-.reflow-content pre {
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ink-muted) 28%, transparent) transparent;
+/* Styled Scrollbars (App Window + Inner Containers) */
+:root {
+  --sb-track: transparent;
+  --sb-thumb: color-mix(in srgb, var(--ink-muted) 28%, transparent);
+  --sb-thumb-hover: color-mix(in srgb, var(--ink-muted) 52%, transparent);
+  --sb-thumb-active: color-mix(in srgb, var(--accent) 55%, var(--ink-muted));
 }
-.reflow-viewport::-webkit-scrollbar,
-.reader-scroll::-webkit-scrollbar,
-.organizer-scroll::-webkit-scrollbar,
-.sidebar-tab-pane::-webkit-scrollbar,
-.annot-list::-webkit-scrollbar,
-.annot-thread-list::-webkit-scrollbar,
-.inspector-body::-webkit-scrollbar,
-.lib-body::-webkit-scrollbar,
-.cmdk-list::-webkit-scrollbar,
-.reflow-content pre::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+
+.reflow-viewport {
+  --sb-thumb: var(--rf-border);
+  --sb-thumb-hover: var(--rf-muted);
 }
-.reflow-viewport::-webkit-scrollbar-track,
-.reader-scroll::-webkit-scrollbar-track,
-.organizer-scroll::-webkit-scrollbar-track,
-.sidebar-tab-pane::-webkit-scrollbar-track,
-.annot-list::-webkit-scrollbar-track,
-.annot-thread-list::-webkit-scrollbar-track,
-.inspector-body::-webkit-scrollbar-track,
-.lib-body::-webkit-scrollbar-track,
-.cmdk-list::-webkit-scrollbar-track,
-.reflow-content pre::-webkit-scrollbar-track {
+
+.workspace[data-mode="read"][data-paper="sepia"] .reader-scroll {
+  --sb-thumb: rgba(94, 80, 61, 0.28);
+  --sb-thumb-hover: rgba(94, 80, 61, 0.52);
+  --sb-thumb-active: #8c5a32;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--sb-track);
+}
+
+*::-webkit-scrollbar-corner {
   background: transparent;
 }
-.reflow-viewport::-webkit-scrollbar-thumb,
-.reader-scroll::-webkit-scrollbar-thumb,
-.organizer-scroll::-webkit-scrollbar-thumb,
-.sidebar-tab-pane::-webkit-scrollbar-thumb,
-.annot-list::-webkit-scrollbar-thumb,
-.annot-thread-list::-webkit-scrollbar-thumb,
-.inspector-body::-webkit-scrollbar-thumb,
-.lib-body::-webkit-scrollbar-thumb,
-.cmdk-list::-webkit-scrollbar-thumb,
-.reflow-content pre::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ink-muted) 26%, transparent);
+
+*::-webkit-scrollbar-thumb {
+  background: var(--sb-thumb);
   border-radius: 999px;
-  border: 1.5px solid transparent;
-  background-clip: padding-box;
-}
-.reflow-viewport::-webkit-scrollbar-thumb:hover,
-.reader-scroll::-webkit-scrollbar-thumb:hover,
-.organizer-scroll::-webkit-scrollbar-thumb:hover,
-.sidebar-tab-pane::-webkit-scrollbar-thumb:hover,
-.annot-list::-webkit-scrollbar-thumb:hover,
-.annot-thread-list::-webkit-scrollbar-thumb:hover,
-.inspector-body::-webkit-scrollbar-thumb:hover,
-.lib-body::-webkit-scrollbar-thumb:hover,
-.cmdk-list::-webkit-scrollbar-thumb:hover,
-.reflow-content pre::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--ink-muted) 52%, transparent);
-  border: 1.5px solid transparent;
-  background-clip: padding-box;
-}
-.reflow-viewport {
-  scrollbar-color: var(--rf-border) transparent;
-}
-.reflow-viewport::-webkit-scrollbar-thumb {
-  background: var(--rf-border);
   border: 2px solid transparent;
   background-clip: padding-box;
 }
-.reflow-viewport::-webkit-scrollbar-thumb:hover {
-  background: var(--rf-muted);
-  border: 2px solid transparent;
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--sb-thumb-hover);
+  border: 1.5px solid transparent;
   background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: var(--sb-thumb-active);
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  html,
+  body,
+  .reflow-viewport,
+  .reader-scroll,
+  .organizer-scroll,
+  .sidebar-tab-pane,
+  .annot-list,
+  .annot-thread-list,
+  .inspector-body,
+  .lib-body,
+  .lib-drawer-body,
+  .cmdk-list,
+  .pill-popover,
+  .od-picker-list,
+  .footnote-pop-body,
+  .reflow-content pre {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) var(--sb-track);
+  }
+}
+
+/* Keep horizontal floating pill strips clean without visible scrollbars */
+.annot-dock::-webkit-scrollbar,
+.selection-popover::-webkit-scrollbar,
+.bottom-pill::-webkit-scrollbar {
+  display: none;
 }
 
 /* Highlight marks & Search marks inside reflow text */
@@ -6016,8 +6020,6 @@ mark.rf-highlight.is-flash {
   display: flex;
   flex-direction: column;
   gap: 18px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 .lib-drawer-section {
   display: flex;
@@ -6123,8 +6125,6 @@ mark.rf-highlight.is-flash {
   min-height: 180px;
   overflow-y: auto;
   padding: 16px 18px;
-  scrollbar-width: thin;
-  scrollbar-color: var(--border-strong) transparent;
 }
 .lib-loading {
   display: flex;

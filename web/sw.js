@@ -7,7 +7,7 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.11.0";
+const SHELL_CACHE = "releaf-shell-v0.12.0";
 const VENDOR_CACHE = "releaf-vendor-v2";
 const OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v1";
 const FONT_CACHE = "releaf-fonts-v1";
@@ -21,6 +21,7 @@ const SHELL_ASSETS = [
   "./terms.html",
   "./onedrive-callback.html",
   "./style.css",
+  "./theme-boot.js",
   "./app.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",
@@ -74,7 +75,7 @@ self.addEventListener("install", (event) => {
     Promise.all([
       caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_ASSETS)),
       caches.open(VENDOR_CACHE).then((cache) => cache.addAll(VENDOR_ASSETS)),
-    ]).then(() => self.skipWaiting()),
+    ]),
   );
 });
 
