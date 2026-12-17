@@ -7,11 +7,12 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.10.3";
-const VENDOR_CACHE = "releaf-vendor-v1";
+const SHELL_CACHE = "releaf-shell-v0.11.0";
+const VENDOR_CACHE = "releaf-vendor-v2";
+const OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v1";
 const FONT_CACHE = "releaf-fonts-v1";
 const SHARE_CACHE = "releaf-share-v1";
-const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, FONT_CACHE, SHARE_CACHE]);
+const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, OPTIONAL_VENDOR_CACHE, FONT_CACHE, SHARE_CACHE]);
 
 const SHELL_ASSETS = [
   "./",
@@ -40,6 +41,8 @@ const SHELL_ASSETS = [
   "./js/onedrive-source.js",
   "./js/organizer.js",
   "./js/pdf-touch-select.js",
+  "./js/pdfium-editor.js",
+  "./js/pdfium-worker.js",
   "./js/reader.js",
   "./js/reflow-reader.js",
   "./js/search.js",
@@ -54,10 +57,16 @@ const SHELL_ASSETS = [
 ];
 
 const VENDOR_ASSETS = [
-  "./vendor/pdf.min.js",
-  "./vendor/pdf.worker.min.js",
+  "./vendor/pdf.min.mjs",
+  "./vendor/pdf.worker.min.mjs",
   "./vendor/pdf-lib.min.js",
   "./vendor/jszip.min.js",
+];
+
+// Lazy-loaded heavy runtime assets (not precached on initial install).
+const OPTIONAL_VENDOR_ASSETS = [
+  "./vendor/optional/pdfium.js",
+  "./vendor/optional/pdfium.wasm",
 ];
 
 self.addEventListener("install", (event) => {
@@ -120,12 +129,11 @@ async function storeSharePayload({ files = [], title = "", text = "", url = "" }
   const fileEntries = [];
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
-    const buf = await file.arrayBuffer();
-    if (!buf || buf.byteLength === 0) continue;
+    if (!file || (typeof file.size === "number" && file.size === 0)) continue;
     const key = new URL(`releaf-shared/file-${i}`, scopeUrl).href;
     await cache.put(
       key,
-      new Response(buf, {
+      new Response(file, {
         headers: {
           "Content-Type": file.type || "application/octet-stream",
         },
@@ -244,6 +252,10 @@ self.addEventListener("fetch", (event) => {
   if (!url.pathname.startsWith(basePath)) return;
   const relPath = url.pathname.slice(basePath.length);
 
+  if (relPath.startsWith("vendor/optional/")) {
+    event.respondWith(cacheFirst(request, OPTIONAL_VENDOR_CACHE));
+    return;
+  }
   if (relPath.startsWith("vendor/")) {
     event.respondWith(cacheFirst(request, VENDOR_CACHE));
     return;

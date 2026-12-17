@@ -24,15 +24,28 @@ function loadClassicScript(src) {
 
 export async function ensurePdfJs() {
   if (!globalThis.pdfjsLib) {
-    await loadClassicScript("./vendor/pdf.min.js");
+    if (!pendingLoads.has("pdfjs")) {
+      pendingLoads.set(
+        "pdfjs",
+        import("../vendor/pdf.min.mjs").then((mod) => {
+          const lib = mod?.default && mod.getDocument ? mod.default : mod;
+          globalThis.pdfjsLib = lib;
+          return lib;
+        }).catch((err) => {
+          pendingLoads.delete("pdfjs");
+          throw err;
+        })
+      );
+    }
+    await pendingLoads.get("pdfjs");
   }
   if (!globalThis.pdfjsLib) {
     throw new Error("PDF.js não foi inicializado corretamente.");
   }
   if (!globalThis.pdfjsLib.GlobalWorkerOptions.workerSrc) {
     globalThis.pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-      "./vendor/pdf.worker.min.js",
-      window.location.href
+      "../vendor/pdf.worker.min.mjs",
+      import.meta.url
     ).href;
   }
   return globalThis.pdfjsLib;

@@ -1,7 +1,7 @@
 /** Main orchestrator for Releaf PDF Suite. */
 
 import { EbookDocumentAdapter } from "./adapters/ebook-adapter.js";
-import { LARGE_FILE_BYTES, PdfDocumentAdapter } from "./adapters/pdf-adapter.js";
+import { PdfDocumentAdapter } from "./adapters/pdf-adapter.js";
 import { AnnotationsController } from "./annotations.js";
 import { BookmarksController } from "./bookmarks.js";
 import {
@@ -35,6 +35,7 @@ import {
   listOneDriveFolder,
 } from "./onedrive-source.js";
 import { OrganizerController } from "./organizer.js";
+import { precacheHeavyEditorAssets, saveOutputFile } from "./pdfium-editor.js";
 import { ReaderController } from "./reader.js";
 import { ReflowReaderController } from "./reflow-reader.js";
 import { SearchController } from "./search.js";
@@ -56,6 +57,7 @@ import {
   applyPaper,
   applyPaperInk,
   applyTheme,
+  getDeviceMemoryProfile,
   isDesktopWide,
   isEbookPaged,
   isMobileViewport,
@@ -160,6 +162,7 @@ let resolveLargeWarning = null;
 let pickerPurpose = "default"; // "default" | "join"
 let sidebarThumbObserver = null;
 let sidebarThumbsBuiltForDoc = null;
+const sidebarRenderedThumbs = new Map();
 let activeResultUrls = [];
 let lastHasMarginComments = false;
 let topbarHidden = false;
@@ -171,6 +174,7 @@ let pendingSwReload = false;
 let swReloadTriggered = false;
 let isScrubberDragging = false;
 let centerTapTimer = null;
+let jumpBackHideTimer = null;
 let consumingShare = false;
 let libraryReadyPromise = Promise.resolve();
 const SHARE_CACHE = "releaf-share-v1";
@@ -211,10 +215,21 @@ function setTopbarHidden(hidden) {
 function setTopbarPinned(pinned, { silent = false } = {}) {
   S.topbarPinned = Boolean(pinned);
   savePref("releaf-topbar-pinned", String(S.topbarPinned));
-  const btn = $("pillPinTopbarBtn");
-  if (btn) {
-    btn.classList.toggle("is-active", S.topbarPinned);
-    btn.setAttribute("aria-pressed", String(S.topbarPinned));
+  const menuBtn = $("pillPinTopbarBtn");
+  if (menuBtn) {
+    menuBtn.classList.toggle("is-active", S.topbarPinned);
+    menuBtn.setAttribute("aria-pressed", String(S.topbarPinned));
+  }
+  const topBtn = $("topbarPinBtn");
+  if (topBtn) {
+    topBtn.classList.toggle("is-active", S.topbarPinned);
+    topBtn.setAttribute("aria-pressed", String(S.topbarPinned));
+    const tip = S.topbarPinned
+      ? "Barra superior fixada (clique para auto-ocultar)"
+      : "Fixar barra superior (desativar auto-ocultar)";
+    topBtn.dataset.tip = tip;
+    topBtn.setAttribute("aria-label", tip);
+    topBtn.removeAttribute("title");
   }
   const lbl = $("pillPinTopbarLabel");
   if (lbl) {
@@ -307,7 +322,54 @@ const reader = new ReaderController({
     annotations.hideSelectionPopover();
     requestAnimationFrame(() => annotations.hideSelectionPopover());
   },
+  onJumpHistoryChange: (hist) => syncJumpBackUI(hist),
+  onShowNativeNote: (info) => showNativePdfNotePopover(info),
 });
+
+function syncJumpBackUI(hist = reader.jumpHistory) {
+  const btn = $("jumpBackBtn");
+  const num = $("jumpBackPageNum");
+  if (!btn) return;
+  clearTimeout(jumpBackHideTimer);
+  const target = hist?.at(-1);
+  if (!target || S.mode !== "read" || S.showingHome || S.showingResults) {
+    btn.hidden = true;
+    return;
+  }
+  if (num) num.textContent = String(target);
+  btn.hidden = false;
+  jumpBackHideTimer = setTimeout(() => {
+    btn.hidden = true;
+  }, 8000);
+}
+
+function closeNativePdfNotePopover() {
+  const pop = $("pdfNativeNotePopover");
+  if (pop) pop.hidden = true;
+}
+
+function showNativePdfNotePopover({ pageNo, author, text, anchorEl } = {}) {
+  const pop = $("pdfNativeNotePopover");
+  if (!pop || !text) return;
+  if ($("pdfNativeNoteAuthor")) {
+    $("pdfNativeNoteAuthor").textContent = author ? `${author} · Pág. ${pageNo}` : `Nota do PDF · Pág. ${pageNo}`;
+  }
+  if ($("pdfNativeNoteBody")) $("pdfNativeNoteBody").textContent = text;
+  pop.hidden = false;
+  const vw = window.innerWidth || 1024;
+  const vh = window.innerHeight || 768;
+  const pw = pop.offsetWidth || 280;
+  const ph = pop.offsetHeight || 140;
+  let left = Math.round((vw - pw) / 2);
+  let top = Math.round((vh - ph) / 2);
+  if (anchorEl?.getBoundingClientRect) {
+    const r = anchorEl.getBoundingClientRect();
+    left = clamp(Math.round(r.left), 12, Math.max(12, vw - pw - 12));
+    top = clamp(Math.round(r.bottom + 8), 12, Math.max(12, vh - ph - 12));
+  }
+  pop.style.left = `${left}px`;
+  pop.style.top = `${top}px`;
+}
 
 const reflowReader = new ReflowReaderController({
   onChapterChange: () => {
@@ -387,6 +449,17 @@ async function printFileFromLibrary(file) {
   }
 }
 
+async function confirmAnnotatedPagesOnlyExport({ doc, annotatedPageCount }) {
+  return confirmStorageAction({
+    title: "Exportar apenas páginas anotadas:",
+    fileName: doc?.title || doc?.name || "",
+    fileSizeText: fmtSize(doc?.size || 0),
+    body: `Este PDF é grande demais para regravar inteiro no navegador. Deseja gerar um PDF leve contendo apenas as ${annotatedPageCount} ${annotatedPageCount === 1 ? "página anotada" : "páginas anotadas"} (recomendado)? Você também pode exportar as notas em Markdown.`,
+    confirmLabel: "Exportar páginas anotadas",
+    cancelLabel: "Cancelar",
+  });
+}
+
 async function exportAnnotatedPdfFromLibrary(file, expectedMeta) {
   if (!isPdfFile(file)) return;
   showAppLoader("Preparando PDF anotado…", 90);
@@ -398,7 +471,9 @@ async function exportAnnotatedPdfFromLibrary(file, expectedMeta) {
       toast("Este documento não possui anotações para exportar.");
       return;
     }
-    await exportAnnotatedPdf(adapter, annots);
+    await exportAnnotatedPdf(adapter, annots, {
+      confirmAnnotatedPagesOnly: confirmAnnotatedPagesOnlyExport,
+    });
   } catch (err) {
     toast(`Não foi possível exportar "${expectedMeta?.name || file.name}": ${err.message}`);
   } finally {
@@ -461,6 +536,38 @@ const library = new LibraryController({
   onRemoveFromCloud: (item) => handleManualCloudRemove?.(item),
   onOpenStorageGuide: () => handleOpenStorageGuide?.(),
   onExportMarkdown: (item) => exportMarkdownFromLibrary(item),
+  onConfirmCacheSave: async ({ meta, file, impact }) => {
+    const evictCount = impact?.evictedItems?.length || 0;
+    const evictNote =
+      evictCount > 0
+        ? ` Isso apagará ${evictCount} ${evictCount === 1 ? "arquivo antigo" : "arquivos antigos"} (${fmtSize(impact.evictedBytes)}) do cache local (suas anotações serão mantidas).`
+        : " Suas anotações e progresso serão mantidos.";
+    return confirmStorageAction({
+      title: "Manter cópia offline:",
+      fileName: meta?.title || meta?.name || file?.name || "",
+      fileSizeText: fmtSize(file?.size || meta?.size || 0),
+      body: `Deseja salvar uma cópia deste arquivo no navegador para acesso offline?${evictNote}`,
+      confirmLabel: "Manter cópia offline",
+      cancelLabel: "Cancelar",
+    });
+  },
+  onRequestHandlePermission: async (meta, handleRec) => {
+    const proceed = await confirmStorageAction({
+      title: "Permitir acesso ao arquivo:",
+      fileName: meta?.title || meta?.name || handleRec?.name || "",
+      fileSizeText: meta?.size ? fmtSize(meta.size) : "",
+      body: "O navegador precisa da sua autorização para abrir este arquivo direto da pasta local sem copiá-lo.",
+      confirmLabel: "Permitir acesso",
+      cancelLabel: "Cancelar",
+    });
+    if (!proceed) return null;
+    const resolved = await resolveHandleFile(handleRec, { prompt: true });
+    if (resolved.ok && resolved.file) {
+      return resolved.file;
+    }
+    toast("Permissão negada pelo navegador. Tente novamente quando desejar abrir o arquivo.", 3200);
+    return null;
+  },
 });
 
 const search = new SearchController({
@@ -528,6 +635,7 @@ const annotations = new AnnotationsController({
       }
     }
   },
+  onConfirmAnnotatedPagesOnly: confirmAnnotatedPagesOnlyExport,
 });
 
 const organizer = new OrganizerController({
@@ -562,7 +670,9 @@ const palette = new CommandPalette({
 function buildCommandList() {
   const isReflow = Boolean(S.doc?.isReflow);
   const cmds = [
-    { group: "Navegação", label: isReflow ? "Buscar texto no livro…" : "Buscar texto no PDF…", shortcut: "⌘F", requiresDoc: true, run: () => { setMode("read"); search.open(); } },
+    { group: "Navegação", label: "Buscar texto no PDF…", shortcut: "⌘F", requiresDoc: true, run: () => { setMode("read"); search.open(); } },
+    ...(S.doc && !isReflow && reader.jumpHistory?.length ? [{ group: "Navegação", label: "Voltar à página anterior do salto", shortcut: "Alt+←", requiresDoc: true, run: () => reader.jumpBack() }] : []),
+    ...(S.doc ? [{ group: "Navegação", label: "Imprimir documento", shortcut: "⌘P", requiresDoc: true, run: () => printCurrentDocument() }] : []),
     { group: "Navegação", label: "Abrir arquivo (PDF, EPUB, MD, TXT)...", shortcut: "O", keywords: "open file", run: () => openFilePicker("default") },
     { group: "Navegação", label: "Abrir biblioteca local (Retomar)", keywords: "library biblioteca estante livros retomar", run: () => library.openModal() },
     ...(S.doc ? [{ group: "Navegação", label: "Marcar página / posição atual", shortcut: "B", requiresDoc: true, run: () => bookmarks.toggleCurrent() }] : []),
@@ -619,6 +729,8 @@ function buildCommandList() {
           { group: "Leitor", label: "Layout conectado (sem margens)", requiresDoc: true, run: () => { setMode("read"); setReadLayout("seamless"); } },
           { group: "Leitor", label: "Layout página única", requiresDoc: true, run: () => { setMode("read"); setReadLayout("single"); } },
           { group: "Leitor", label: "Layout 2 páginas (lado a lado)", requiresDoc: true, run: () => { setMode("read"); setReadLayout("spread"); } },
+          { group: "Leitor", label: "PDF: Girar página 90°", shortcut: "R", requiresDoc: true, run: () => setPdfRotation((S.pdfRotation + 90) % 360) },
+          { group: "Leitor", label: "PDF: Restaurar rotação (0°)", requiresDoc: true, run: () => setPdfRotation(0) },
         ]),
     { group: "Leitor", label: "Papel: Original", requiresDoc: true, run: () => setPaper("original") },
     { group: "Leitor", label: "Papel: Sépia confortável", requiresDoc: true, run: () => setPaper("sepia") },
@@ -991,6 +1103,18 @@ function syncReaderStatus(page, total) {
   const bar = $("readProgressBar");
   if (bar) bar.style.width = `${clamp(pct, 0, 100)}%`;
 
+  const pageInput = $("readPageInput");
+  if (pageInput) {
+    pageInput.max = String(total);
+    if (document.activeElement !== pageInput) {
+      pageInput.value = String(page);
+    }
+  }
+  const pageTotal = $("readPageTotal");
+  if (pageTotal) {
+    pageTotal.textContent = `/ ${total}`;
+  }
+
   syncReadingScrubber();
   syncAnnotMobileNav();
 
@@ -1041,6 +1165,7 @@ function jumpToOutlineEntry(entry, idx = -1) {
     if (S.mode !== "read") setMode("read");
     reflowReader.goToChapter(entry.chapterIndex ?? entry.page - 1, entry.anchorId || "");
   } else if (S.mode === "read") {
+    reader.recordJumpFrom(S.readPage, entry.page);
     reader.goToPage(entry.page);
   } else if (S.mode === "extract") {
     const i = idx >= 0 ? idx : S.doc.outline.indexOf(entry);
@@ -1198,6 +1323,7 @@ function buildSidebarThumbs() {
 
   sidebarThumbObserver?.disconnect();
   list.replaceChildren();
+  sidebarRenderedThumbs.clear();
 
   if (!S.doc) {
     sidebarThumbsBuiltForDoc = null;
@@ -1210,9 +1336,10 @@ function buildSidebarThumbs() {
   sidebarThumbObserver = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
         const btn = entry.target;
-        sidebarThumbObserver.unobserve(btn);
+        btn.dataset.thumbVisible = entry.isIntersecting ? "1" : "0";
+        if (!entry.isIntersecting) continue;
+        if (btn.querySelector("img") || btn.dataset.loadingThumb === "1") continue;
         const pageNo = Number(btn.dataset.page);
         renderSidebarThumb(pageNo, btn);
       }
@@ -1258,16 +1385,32 @@ function buildSidebarThumbs() {
 
 async function renderSidebarThumb(pageNo, btn) {
   if (!S.doc) return;
+  btn.dataset.loadingThumb = "1";
   try {
     const url = await S.doc.renderThumbnail(pageNo, 160);
     const ph = btn.querySelector(".sidebar-thumb-ph");
-    if (!ph) return;
+    if (!ph || !btn.isConnected) return;
     const img = new Image();
     img.alt = `Miniatura página ${pageNo}`;
     img.src = url;
-    img.onload = () => ph.replaceWith(img);
+    img.onload = () => {
+      if (ph.isConnected) {
+        ph.replaceWith(img);
+        sidebarRenderedThumbs.delete(pageNo);
+        sidebarRenderedThumbs.set(pageNo, btn);
+        for (const [oldPage, oldBtn] of [...sidebarRenderedThumbs.entries()]) {
+          if (sidebarRenderedThumbs.size <= 60) break;
+          if (oldPage === pageNo || oldBtn.dataset.thumbVisible === "1") continue;
+          const oldImg = oldBtn.querySelector("img");
+          if (oldImg) oldImg.replaceWith(el("div", "sidebar-thumb-ph"));
+          sidebarRenderedThumbs.delete(oldPage);
+        }
+      }
+    };
   } catch {
     // Keep placeholder if thumbnail fails.
+  } finally {
+    delete btn.dataset.loadingThumb;
   }
 }
 
@@ -1508,6 +1651,72 @@ function setPillPopover(which) {
       });
     }
   }
+  if (showMore) {
+    renderPillRecentDocs();
+    const isReflow = Boolean(S.doc?.isReflow);
+    const hasAnnots = S.annotations.some((a) => !a._isDraft);
+    const expPdf = $("pillExportPdfBtn");
+    if (expPdf) {
+      expPdf.hidden = isReflow;
+      expPdf.disabled = !hasAnnots;
+    }
+    const expMd = $("pillExportMdBtn");
+    if (expMd) {
+      expMd.disabled = !hasAnnots;
+    }
+  }
+}
+
+function renderPillRecentDocs() {
+  const group = $("pillRecentDocsGroup");
+  const list = $("pillRecentDocsList");
+  if (!group || !list) return;
+  const currentKey = docKey(S.doc);
+  const recents = S.libraryItems
+    .filter((it) => it?.key && it.key !== currentKey)
+    .slice(0, 4);
+  group.hidden = recents.length === 0;
+  list.replaceChildren();
+  for (const item of recents) {
+    const btn = el("button", "pill-menu-item pill-recent-item");
+    btn.type = "button";
+    btn.setAttribute("role", "menuitem");
+    const titleSpan = el("span", "pill-recent-title", item.title || item.name);
+    const metaSpan = el("span", "pill-recent-meta", item.progressLabel || `${item.progressPct || 0}%`);
+    btn.append(titleSpan, metaSpan);
+    btn.addEventListener("click", () => {
+      setPillPopover(null);
+      library.openLibraryEntry(item.key);
+    });
+    list.appendChild(btn);
+  }
+}
+
+async function printCurrentDocument() {
+  if (!S.doc) return;
+  if (S.doc.isReflow) {
+    window.print();
+    return;
+  }
+  const hasFilledForm = Boolean(S.doc.formValues?.size);
+  if (hasFilledForm && (S.doc.size || 0) < getDeviceMemoryProfile().pdfLibEditMaxBytes) {
+    showAppLoader("Preparando formulário para impressão…", 90);
+    try {
+      const filledBytes = await S.doc.exportWithFormValues();
+      const filledFile = new File([filledBytes], S.doc.name || "documento.pdf", {
+        type: "application/pdf",
+      });
+      await printFileFromLibrary(filledFile);
+      return;
+    } catch {
+      // Fallback to original file if AcroForm serialization fails.
+    } finally {
+      hideAppLoader();
+    }
+  }
+  if (S.doc.file) {
+    await printFileFromLibrary(S.doc.file);
+  }
 }
 
 function syncBottomPill() {
@@ -1626,6 +1835,23 @@ function setEbookRotation(deg) {
   S.ebookRotation = valid;
   syncEbookPrefsUI();
   reflowReader.applyPreferences();
+}
+
+function syncPdfRotationUI() {
+  const btn = $("pdfRotateResetBtn");
+  if (btn) {
+    btn.textContent = `${S.pdfRotation || 0}°`;
+    btn.classList.toggle("is-active", Boolean(S.pdfRotation));
+  }
+}
+
+async function setPdfRotation(deg) {
+  if (!S.doc || S.doc.isReflow) return;
+  const norm = (((Math.round(Number(deg) || 0) % 360) + 360) % 360);
+  const valid = [0, 90, 180, 270].includes(norm) ? norm : 0;
+  S.pdfRotation = valid;
+  syncPdfRotationUI();
+  await reader.setRotation(valid);
 }
 
 function syncEbookPrefsUI() {
@@ -1978,11 +2204,21 @@ function showWorkspace({ fromHistory = false } = {}) {
   }
 }
 
-function confirmLargeFile(file) {
-  if (file.size < LARGE_FILE_BYTES) return Promise.resolve(true);
+function confirmStorageAction({
+  title = "Confirmar ação:",
+  fileName = "",
+  fileSizeText = "",
+  body = "Deseja continuar?",
+  confirmLabel = "Continuar",
+  cancelLabel = "Cancelar",
+} = {}) {
   if (resolveLargeWarning) resolveLargeWarning(false);
-  $("largeFileName").textContent = file.name;
-  $("largeFileSize").textContent = fmtSize(file.size);
+  if ($("largeWarningHeading")) $("largeWarningHeading").textContent = title;
+  if ($("largeFileName")) $("largeFileName").textContent = fileName;
+  if ($("largeFileSize")) $("largeFileSize").textContent = fileSizeText ? `(${fileSizeText})` : "";
+  if ($("largeWarningBody")) $("largeWarningBody").textContent = body;
+  if ($("continueLarge")) $("continueLarge").textContent = confirmLabel;
+  if ($("cancelLarge")) $("cancelLarge").textContent = cancelLabel;
   $("largeWarning").hidden = false;
   requestAnimationFrame(() => $("cancelLarge")?.focus());
   return new Promise((resolve) => {
@@ -1997,8 +2233,36 @@ function decideLargeFile(proceed) {
   resolve?.(proceed);
 }
 
+async function promptAutoCacheConfirmIfNeeded(file, libRes) {
+  if (!libRes?.needsCacheConfirm || !libRes.cacheImpact || !file) return;
+  const impact = libRes.cacheImpact;
+  const evictCount = impact.evictedItems.length;
+  const evictMsg =
+    evictCount > 0
+      ? ` Isso apagará ${evictCount} ${evictCount === 1 ? "arquivo antigo" : "arquivos antigos"} (${fmtSize(impact.evictedBytes)}) do cache local (suas anotações e progresso continuam salvos).`
+      : " Suas anotações e progresso já são salvos automaticamente sem precisar copiar o arquivo.";
+  const reasonLead = impact.exceedsSingleAutoCap
+    ? "Este arquivo é grande para salvamento automático silencioso."
+    : "O cache local está próximo do limite configurado.";
+  const keep = await confirmStorageAction({
+    title: "Manter cópia offline:",
+    fileName: file.name,
+    fileSizeText: fmtSize(file.size),
+    body: `${reasonLead} Deseja manter uma cópia offline no navegador?${evictMsg}`,
+    confirmLabel: "Manter cópia offline",
+    cancelLabel: "Ler sem copiar",
+  });
+  if (keep) {
+    const res = await library.saveEntryFileCache(libRes.entryKey, file, { pinned: false });
+    if (res.ok) {
+      toast("Cópia salva no armazenamento local.", 2200);
+    } else {
+      toast("Não foi possível salvar a cópia no armazenamento local.", 2800);
+    }
+  }
+}
+
 async function openPrimaryFile(file, { forceRead = false, targetMode = null } = {}) {
-  if (!(await confirmLargeFile(file))) return false;
   setHomeAppearanceOpen(false);
   const isEbook = EbookDocumentAdapter.canHandle(file);
   try {
@@ -2063,7 +2327,11 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
 
     S.doc = adapter;
     S.chapterIndex = 0;
+    S.pdfRotation = 0;
     S.readPage = 1;
+    syncPdfRotationUI();
+    closeNativePdfNotePopover();
+    syncJumpBackUI([]);
     S.cuts.clear();
     S.names.clear();
     S.pages.clear();
@@ -2100,11 +2368,16 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
       toast(`Retomando da página ${resumePage}`, 2600);
     } else if (libRes?.skippedOversized) {
       toast(
-        `Abri "${adapter.name}" sem ocupar espaço extra (ele passa do espaço reservado de ${libRes.budgetMb} MB). Suas anotações continuam sendo salvas normalmente.`,
-        3800,
+        `Abri "${adapter.name}" para leitura direta sem copiar (${fmtSize(adapter.size)} passa do espaço reservado de ${libRes.budgetMb} MB). Suas anotações continuam salvas normalmente.`,
+        4000,
       );
     } else {
       hideToast();
+    }
+    if (libRes?.needsCacheConfirm) {
+      queueMicrotask(() => {
+        promptAutoCacheConfirmIfNeeded(file, libRes);
+      });
     }
     return true;
   } catch (err) {
@@ -2116,7 +2389,6 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
 }
 
 async function queueJoinPdf(file) {
-  if (!(await confirmLargeFile(file))) return false;
   try {
     showAppLoader(`Carregando ${file.name}…`, 90);
     const entry = await PdfDocumentAdapter.inspectForJoin(file);
@@ -2328,6 +2600,21 @@ function clearProgress() {
 
 async function executeJob() {
   if (S.isRunning) return;
+  const maxWasm32Bytes = 0xffffffff;
+  if ((S.mode === "extract" || CUTTING(S.mode)) && S.doc && (S.doc.size || 0) > maxWasm32Bytes) {
+    toast("Arquivos acima de 4 GB excedem o limite de edição no navegador.", 4200);
+    return;
+  }
+  if (S.mode === "join") {
+    const totalJoinBytes = S.join.reduce((acc, it) => acc + (it.size || 0), 0);
+    if (totalJoinBytes > 450 * 1024 * 1024) {
+      toast(
+        `Os PDFs selecionados somam ${fmtSize(totalJoinBytes)} e excedem o limite seguro de junção no navegador (450 MB). Extraia ou divida as partes necessárias antes de juntar.`,
+        4200,
+      );
+      return;
+    }
+  }
   S.isRunning = true;
   syncActionStates();
   const outputs = [];
@@ -2354,7 +2641,7 @@ async function executeJob() {
 
     clearProgress();
     for (const file of outputs) {
-      downloadBytes(file.bytes, file.name);
+      await saveOutputFile(file);
     }
     showResults(outputs);
     toast(`Pronto: ${outputs.length} PDF${outputs.length === 1 ? "" : "s"} gerado${outputs.length === 1 ? "" : "s"}.`);
@@ -2385,13 +2672,14 @@ function showResults(files) {
     "Download iniciado no navegador. Você também pode baixar novamente abaixo:";
 
   for (const file of files) {
+    const blob = file.blob || new Blob([file.bytes], { type: "application/pdf" });
     const li = el("li", "result-item");
     li.append(
       el("span", "result-name", file.name),
-      el("span", "result-meta", `${file.pages} págs. · ${fmtSize(file.bytes.length)}`)
+      el("span", "result-meta", `${file.pages} págs. · ${fmtSize(blob.size)}`)
     );
     const link = el("a", "result-dl", "Baixar novamente");
-    const url = URL.createObjectURL(new Blob([file.bytes], { type: "application/pdf" }));
+    const url = URL.createObjectURL(blob);
     activeResultUrls.push(url);
     link.href = url;
     link.download = file.name;
@@ -2402,7 +2690,8 @@ function showResults(files) {
   $("joinOutputs").onclick = async () => {
     const wrapped = [];
     for (const f of files) {
-      const fakeFile = new File([f.bytes], f.name, { type: "application/pdf" });
+      const payload = f.blob || f.bytes;
+      const fakeFile = new File([payload], f.name, { type: "application/pdf" });
       const entry = await PdfDocumentAdapter.inspectForJoin(fakeFile);
       wrapped.push(entry);
     }
@@ -3303,6 +3592,31 @@ function bindEvents() {
       toast("Não foi possível acessar o arquivo local para enviar à nuvem.");
       return;
     }
+    const impact = await cloudSync.previewCloudUploadImpact(item, file);
+    if (!impact.ok) {
+      if (impact.reason === "file-exceeds-budget" || impact.reason === "budget-exceeded") {
+        toast(`O livro excede o espaço reservado na nuvem (${impact.budgetMb} MB). Ajuste nas configurações da estante.`);
+      } else {
+        toast("Conecte uma conta na nuvem nas opções da estante antes de enviar.");
+      }
+      return;
+    }
+    if (impact.wouldEvict || (file.size || 0) > 100 * 1024 * 1024) {
+      const evictCount = impact.evictedItems?.length || 0;
+      const evictText =
+        evictCount > 0
+          ? ` Isso removerá ${evictCount} ${evictCount === 1 ? "livro antigo" : "livros antigos"} (${fmtSize(impact.evictedBytes)}) da biblioteca na nuvem (notas mantidas).`
+          : "";
+      const confirmed = await confirmStorageAction({
+        title: "Enviar livro para a nuvem:",
+        fileName: item.title || item.name || file.name,
+        fileSizeText: fmtSize(file.size),
+        body: `Confirmar envio deste arquivo para sua nuvem?${evictText}`,
+        confirmLabel: "Enviar para a nuvem",
+        cancelLabel: "Cancelar",
+      });
+      if (!confirmed) return;
+    }
     showAppLoader(`Enviando "${item.title || item.name}" para a nuvem…`, 90);
     try {
       const res = await cloudSync.uploadBookToCloud(item, file);
@@ -3931,9 +4245,32 @@ function bindEvents() {
     setPillPopover(null);
     setTopbarPinned(!S.topbarPinned);
   });
+  $("topbarPinBtn")?.addEventListener("click", () => {
+    setTopbarPinned(!S.topbarPinned);
+  });
   $("pillOpenFileBtn")?.addEventListener("click", () => {
     setPillPopover(null);
     openFilePicker("default");
+  });
+  $("pillPrintBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    printCurrentDocument();
+  });
+  $("pillExportPdfBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    annotations.exportAnnotatedPdf();
+  });
+  $("pillExportMdBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    annotations.exportMarkdown();
+  });
+  $("jumpBackBtn")?.addEventListener("click", () => reader.jumpBack());
+  $("pdfNativeNoteClose")?.addEventListener("click", () => closeNativePdfNotePopover());
+  document.addEventListener("pointerdown", (e) => {
+    const pop = $("pdfNativeNotePopover");
+    if (pop && !pop.hidden && !e.target.closest("#pdfNativeNotePopover, .pdf-native-note")) {
+      closeNativePdfNotePopover();
+    }
   });
   $("pillModeExtractBtn")?.addEventListener("click", () => {
     setPillPopover(null);
@@ -4008,6 +4345,22 @@ function bindEvents() {
     library.closeModal();
     palette.toggle();
   });
+  $("libPrecacheHeavyEditorBtn")?.addEventListener("click", async () => {
+    const btn = $("libPrecacheHeavyEditorBtn");
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    const prevText = btn.textContent;
+    btn.textContent = "Baixando motor pesado…";
+    try {
+      await precacheHeavyEditorAssets();
+      btn.textContent = "Motor para PDFs grandes pronto offline ✓";
+      toast("Motor PDFium salvo para uso offline ✓", 2600);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = prevText;
+      toast(`Não foi possível baixar o motor: ${err.message}`, 3400);
+    }
+  });
 
   // Reader Navigation Overlay + Ebook controls
   $("overlayPrevBtn").onclick = () => stepActivePage(-1);
@@ -4054,6 +4407,9 @@ function bindEvents() {
   $("rfRotateLeftBtn")?.addEventListener("click", () => setEbookRotation((S.ebookRotation + 270) % 360));
   $("rfRotateRightBtn")?.addEventListener("click", () => setEbookRotation((S.ebookRotation + 90) % 360));
   $("rfRotateResetBtn")?.addEventListener("click", () => setEbookRotation(0));
+  $("pdfRotateLeftBtn")?.addEventListener("click", () => setPdfRotation((S.pdfRotation + 270) % 360));
+  $("pdfRotateRightBtn")?.addEventListener("click", () => setPdfRotation((S.pdfRotation + 90) % 360));
+  $("pdfRotateResetBtn")?.addEventListener("click", () => setPdfRotation(0));
 
   $("readPageInput").onchange = (e) => {
     const val = parseInt(e.target.value, 10);
@@ -4122,6 +4478,36 @@ function bindEvents() {
       e.preventDefault();
       if (S.mode !== "read") setMode("read");
       search.open();
+      return;
+    }
+
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "p" && S.doc && !S.showingHome) {
+      e.preventDefault();
+      printCurrentDocument();
+      return;
+    }
+
+    if (e.altKey && e.key === "ArrowLeft" && S.mode === "read" && S.doc && !S.doc.isReflow) {
+      if (reader.jumpBack()) {
+        e.preventDefault();
+        return;
+      }
+    }
+
+    if (
+      !e.metaKey &&
+      !e.ctrlKey &&
+      !e.altKey &&
+      e.key.toLowerCase() === "r" &&
+      S.mode === "read" &&
+      S.doc &&
+      !S.showingHome &&
+      !document.activeElement?.closest("input, textarea, select, [contenteditable]")
+    ) {
+      e.preventDefault();
+      const delta = e.shiftKey ? 270 : 90;
+      if (S.doc.isReflow) setEbookRotation((S.ebookRotation + delta) % 360);
+      else setPdfRotation((S.pdfRotation + delta) % 360);
       return;
     }
 
@@ -4543,6 +4929,19 @@ function bootstrap() {
     dismissAppSplash();
     consumeSharedFiles();
     scheduleCloudAutoSync?.();
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const openKey = params.get("openKey");
+      if (openKey) {
+        params.delete("openKey");
+        const cleanQs = params.toString();
+        const cleanUrl = `${window.location.pathname}${cleanQs ? `?${cleanQs}` : ""}${window.location.hash}`;
+        history.replaceState(history.state, "", cleanUrl);
+        library.openLibraryEntry(openKey);
+      }
+    } catch {
+      // Ignore URL openKey query parsing failures.
+    }
   });
   bindEvents();
   initPanelResizers();

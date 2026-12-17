@@ -1,7 +1,7 @@
 /** Progressive accent-insensitive full-text PDF search controller (Ctrl/Cmd+F). */
 
-import { S, isEbookPaged } from "./state.js";
-import { $, debounce, el } from "./utils.js";
+import { S, getDeviceMemoryProfile, isEbookPaged } from "./state.js";
+import { $, debounce, el, toast } from "./utils.js";
 
 function foldText(str) {
   return String(str || "")
@@ -22,7 +22,21 @@ export class SearchController {
     this.totalHits = 0;
     this.currentHit = -1; // 0..totalHits-1
     this.seq = 0;
+    this.scannedPage = 0;
+    this.totalPages = 0;
+    this._scannedWarnedDoc = null;
     this.foldedCache = new Map();
+  }
+
+  #setBoundedFoldedCache(pageNo, text) {
+    const cap = Math.max(20, getDeviceMemoryProfile().searchCachePages);
+    if (this.foldedCache.has(pageNo)) {
+      this.foldedCache.delete(pageNo);
+    } else if (this.foldedCache.size >= cap) {
+      const oldest = this.foldedCache.keys().next().value;
+      if (oldest !== undefined) this.foldedCache.delete(oldest);
+    }
+    this.foldedCache.set(pageNo, text);
   }
 
   init() {
@@ -44,7 +58,15 @@ export class SearchController {
 
     $("searchPrevBtn").onclick = () => this.prev();
     $("searchNextBtn").onclick = () => this.next();
+    $("searchCancelBtn").onclick = () => this.cancel();
     $("searchCloseBtn").onclick = () => this.close();
+    this.updateCountUI();
+  }
+
+  cancel() {
+    if (!this.isSearching) return;
+    this.seq++;
+    this.isSearching = false;
     this.updateCountUI();
   }
 
@@ -58,6 +80,15 @@ export class SearchController {
     bar.hidden = false;
     $("readSearchBtn")?.classList.add("is-active");
     $("readSearchBtn")?.setAttribute("aria-expanded", "true");
+    if (!S.doc.isReflow && typeof S.doc.detectScannedPdf === "function" && this._scannedWarnedDoc !== S.doc) {
+      const targetDoc = S.doc;
+      targetDoc.detectScannedPdf().then((isScanned) => {
+        if (isScanned && this.isOpen && S.doc === targetDoc && this._scannedWarnedDoc !== targetDoc) {
+          this._scannedWarnedDoc = targetDoc;
+          toast("Este PDF parece escaneado sem camada de texto — a busca pode não encontrar termos.", 4000);
+        }
+      }).catch(() => {});
+    }
     requestAnimationFrame(() => {
       input.focus();
       input.select();
@@ -85,6 +116,9 @@ export class SearchController {
     this.matches = [];
     this.totalHits = 0;
     this.currentHit = -1;
+    this.scannedPage = 0;
+    this.totalPages = 0;
+    this._scannedWarnedDoc = null;
     this.foldedCache.clear();
     if ($("searchInput")) $("searchInput").value = "";
     this.updateCountUI();
@@ -98,6 +132,8 @@ export class SearchController {
     this.matches = [];
     this.totalHits = 0;
     this.currentHit = -1;
+    this.scannedPage = 0;
+    this.totalPages = S.doc?.pageCount || 0;
 
     if (!folded || !S.doc) {
       this.isSearching = false;
@@ -113,12 +149,16 @@ export class SearchController {
 
     for (let p = 1; p <= S.doc.pageCount; p++) {
       if (seq !== this.seq) return;
+      this.scannedPage = p;
       let haystack = this.foldedCache.get(p);
-      if (haystack === undefined) {
+      if (haystack !== undefined) {
+        this.foldedCache.delete(p);
+        this.foldedCache.set(p, haystack);
+      } else {
         const pageText = await S.doc.getPageText(p);
         if (seq !== this.seq) return;
         haystack = foldText(pageText);
-        this.foldedCache.set(p, haystack);
+        this.#setBoundedFoldedCache(p, haystack);
       }
 
       let idx = 0;
@@ -139,7 +179,7 @@ export class SearchController {
         }
       }
 
-      if (p % 15 === 0 || performance.now() - lastYield > 20) {
+      if (p % 12 === 0 || performance.now() - lastYield > 18) {
         this.updateCountUI();
         await new Promise((r) => setTimeout(r, 0));
         if (seq !== this.seq) return;
@@ -199,13 +239,25 @@ export class SearchController {
 
   updateCountUI() {
     const label = $("searchMatchCount");
+    const cancelBtn = $("searchCancelBtn");
+    if (cancelBtn) cancelBtn.hidden = !this.isSearching;
     if (!label) return;
     if (!this.query) {
       label.textContent = "";
     } else if (!this.totalHits) {
-      label.textContent = this.isSearching ? "Buscando…" : "0 / 0";
+      label.textContent = this.isSearching
+        ? this.totalPages > 40 && this.scannedPage > 0
+          ? `Buscando ${this.scannedPage}/${this.totalPages}…`
+          : "Buscando…"
+        : "0 / 0";
     } else {
-      label.textContent = `${this.currentHit + 1} / ${this.totalHits}${this.isSearching ? "…" : ""}`;
+      const progress =
+        this.isSearching && this.totalPages > 40 && this.scannedPage > 0
+          ? ` (${this.scannedPage}/${this.totalPages}…)`
+          : this.isSearching
+            ? "…"
+            : "";
+      label.textContent = `${this.currentHit + 1} / ${this.totalHits}${progress}`;
     }
     const disabled = this.totalHits === 0;
     if ($("searchPrevBtn")) $("searchPrevBtn").disabled = disabled;

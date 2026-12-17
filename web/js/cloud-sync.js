@@ -156,6 +156,101 @@ export function buildCloudBookFilename(meta) {
   return `${stem}__${keyHash}${ext}`;
 }
 
+export function simulateCloudCacheImpact({
+  items = [],
+  provider = null,
+  neededBytes = 0,
+  excludeKey = null,
+  budgetMb = DEFAULT_CLOUD_PREFS.cloudBudgetMb,
+  autoEvict = true,
+} = {}) {
+  const need = Math.max(0, Number(neededBytes || 0));
+  const mb = Number(budgetMb || 0);
+  if (!mb || mb <= 0) {
+    return {
+      ok: true,
+      reason: null,
+      budgetMb: 0,
+      budgetBytes: 0,
+      wouldEvict: false,
+      evictedItems: [],
+      evictedBytes: 0,
+    };
+  }
+
+  const budgetBytes = mb * 1024 * 1024;
+  if (need > budgetBytes) {
+    return {
+      ok: false,
+      reason: "file-exceeds-budget",
+      budgetMb: mb,
+      budgetBytes,
+      wouldEvict: false,
+      evictedItems: [],
+      evictedBytes: 0,
+    };
+  }
+
+  const list = Array.isArray(items) ? items : [];
+  const candidates = list.filter(
+    (it) => it?.cloudAppFile?.provider === provider && it.key !== excludeKey
+  );
+  const usedBytes = candidates.reduce(
+    (acc, it) => acc + Number(it.cloudAppFile?.size || it.size || 0),
+    0
+  );
+
+  if (usedBytes + need <= budgetBytes) {
+    return {
+      ok: true,
+      reason: null,
+      budgetMb: mb,
+      budgetBytes,
+      wouldEvict: false,
+      evictedItems: [],
+      evictedBytes: 0,
+    };
+  }
+
+  if (!autoEvict) {
+    return {
+      ok: false,
+      reason: "budget-exceeded",
+      budgetMb: mb,
+      budgetBytes,
+      wouldEvict: false,
+      evictedItems: [],
+      evictedBytes: 0,
+    };
+  }
+
+  const evictOrder = candidates
+    .filter((it) => !it.cloudAppFile?.pinnedInCloud)
+    .sort((a, b) => (a.lastOpenedAt || 0) - (b.lastOpenedAt || 0));
+
+  const evictedItems = [];
+  let evictedBytes = 0;
+  let remaining = usedBytes;
+  for (const cand of evictOrder) {
+    if (remaining + need <= budgetBytes) break;
+    const sz = Number(cand.cloudAppFile?.size || cand.size || 0);
+    evictedItems.push(cand);
+    evictedBytes += sz;
+    remaining -= sz;
+  }
+
+  const ok = remaining + need <= budgetBytes;
+  return {
+    ok,
+    reason: ok ? null : "budget-exceeded",
+    budgetMb: mb,
+    budgetBytes,
+    wouldEvict: evictedItems.length > 0,
+    evictedItems,
+    evictedBytes,
+  };
+}
+
 export class CloudSyncController {
   constructor({ appVersion = "0.10.2", onStatusChange, onSyncPulled, onLibraryChanged } = {}) {
     this.appVersion = appVersion;
@@ -278,37 +373,50 @@ export class CloudSyncController {
     }
   }
 
+  async previewCloudUploadImpact(meta, file) {
+    const active = this.resolveActiveProvider();
+    const provider =
+      active === "onedrive" || active === "gdrive"
+        ? active
+        : isOneDriveLinked()
+          ? "onedrive"
+          : isGdriveLinked()
+            ? "gdrive"
+            : null;
+    if (!provider) {
+      return { ok: false, reason: "unlinked", wouldEvict: false, evictedItems: [], evictedBytes: 0 };
+    }
+    const prefs = loadCloudPrefs();
+    const allMeta = await idbListLibraryMeta();
+    return {
+      provider,
+      ...simulateCloudCacheImpact({
+        items: allMeta,
+        provider,
+        neededBytes: file?.size || meta?.size || 0,
+        excludeKey: meta?.key || null,
+        budgetMb: prefs.cloudBudgetMb,
+        autoEvict: prefs.cloudAutoEvict,
+      }),
+    };
+  }
+
   async _evictCloudBooksIfNeeded(provider, neededBytes, excludeKey) {
     const prefs = loadCloudPrefs();
-    if (!prefs.cloudBudgetMb || prefs.cloudBudgetMb <= 0) {
-      return { ok: true, evicted: 0 };
-    }
-    const budgetBytes = prefs.cloudBudgetMb * 1024 * 1024;
-    if (neededBytes > budgetBytes) {
-      return { ok: false, reason: "file-exceeds-budget", budgetMb: prefs.cloudBudgetMb };
-    }
-
     const allMeta = await idbListLibraryMeta();
-    const candidates = allMeta
-      .filter((it) => it?.cloudAppFile?.provider === provider && it.key !== excludeKey);
-    let usedBytes = candidates.reduce(
-      (acc, it) => acc + Number(it.cloudAppFile?.size || it.size || 0),
-      0,
-    );
-    if (usedBytes + neededBytes <= budgetBytes) {
-      return { ok: true, evicted: 0 };
+    const sim = simulateCloudCacheImpact({
+      items: allMeta,
+      provider,
+      neededBytes,
+      excludeKey,
+      budgetMb: prefs.cloudBudgetMb,
+      autoEvict: prefs.cloudAutoEvict,
+    });
+    if (!sim.ok) {
+      return { ok: false, reason: sim.reason, budgetMb: sim.budgetMb };
     }
-    if (!prefs.cloudAutoEvict) {
-      return { ok: false, reason: "budget-exceeded", budgetMb: prefs.cloudBudgetMb };
-    }
-
-    const evictOrder = candidates
-      .filter((it) => !it.cloudAppFile?.pinnedInCloud)
-      .sort((a, b) => (a.lastOpenedAt || 0) - (b.lastOpenedAt || 0));
-
     let evicted = 0;
-    for (const cand of evictOrder) {
-      if (usedBytes + neededBytes <= budgetBytes) break;
+    for (const cand of sim.evictedItems) {
       const ref = cand.cloudAppFile;
       if (provider === "onedrive") {
         await deleteOneDriveAppItem(ref.itemId || (ref.path ? `path:${ref.path}` : ""), { silent: true });
@@ -319,13 +427,9 @@ export class CloudSyncController {
       delete nextMeta.cloudAppFile;
       nextMeta.sourceKind = inferSourceKind(nextMeta);
       await idbSaveLibraryMeta(nextMeta);
-      usedBytes -= Number(ref.size || cand.size || 0);
       evicted++;
     }
-
-    return usedBytes + neededBytes <= budgetBytes
-      ? { ok: true, evicted }
-      : { ok: false, reason: "budget-exceeded", budgetMb: prefs.cloudBudgetMb };
+    return { ok: true, evicted };
   }
 
   async uploadBookToCloud(meta, file, { onProgress = null, pinnedInCloud = false, silent = false } = {}) {

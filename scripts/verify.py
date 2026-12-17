@@ -29,7 +29,18 @@ def check_service_worker() -> tuple[str, set[str], set[str], set[str]]:
 
     sw_paths = set(re.findall(r'"(\./[^"]+)"', sw_text))
     js_files = {f"./{p.relative_to(WEB).as_posix()}" for p in (WEB / "js").rglob("*.js")}
-    vendor_files = {f"./{p.relative_to(WEB).as_posix()}" for p in (WEB / "vendor").iterdir() if p.is_file()}
+    vendor_dir = WEB / "vendor"
+    opt_dir = vendor_dir / "optional"
+    vendor_files = {
+        f"./{p.relative_to(WEB).as_posix()}"
+        for p in vendor_dir.rglob("*")
+        if p.is_file() and opt_dir not in p.parents
+    }
+    opt_vendor_files = (
+        {f"./{p.relative_to(WEB).as_posix()}" for p in opt_dir.rglob("*") if p.is_file()}
+        if opt_dir.is_dir()
+        else set()
+    )
 
     missing_js = js_files - sw_paths
     if missing_js:
@@ -37,6 +48,17 @@ def check_service_worker() -> tuple[str, set[str], set[str], set[str]]:
     missing_vendor = vendor_files - sw_paths
     if missing_vendor:
         raise AssertionError(f"Unlisted vendor files in web/sw.js: {sorted(missing_vendor)}")
+    missing_opt_vendor = opt_vendor_files - sw_paths
+    if missing_opt_vendor:
+        raise AssertionError(f"Unlisted optional vendor files in web/sw.js: {sorted(missing_opt_vendor)}")
+
+    # Ensure optional vendor assets are NOT placed in VENDOR_ASSETS (must be lazy-cached).
+    vendor_block = re.search(r"VENDOR_ASSETS\s*=\s*\[([^\]]*)\]", sw_text, re.S)
+    if vendor_block and opt_vendor_files:
+        eager_paths = set(re.findall(r'"(\./[^"]+)"', vendor_block.group(1)))
+        leaked = opt_vendor_files & eager_paths
+        if leaked:
+            raise AssertionError(f"Optional vendor assets must not be in VENDOR_ASSETS: {sorted(leaked)}")
 
     missing_disk = []
     for rel in sorted(sw_paths):

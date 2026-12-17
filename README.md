@@ -5,23 +5,24 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
 ## Recursos
 
 - **Estante Local, Ponteiros sem Duplicação e Nuvem Opcional**:
-  - Tela inicial dedicada (`Estante`) com capa automática (1ª página do PDF ou capa do EPUB), busca, filtro por formato e barra de progresso.
-  - **Zero duplicação no Desktop (Chromium)**: arquivos abertos pelo seletor moderno, arrastar/soltar ou `launchQueue` guardam apenas o `FileSystemFileHandle` no IndexedDB (**No computador**), lendo direto do disco sem copiar os bytes.
-  - **Espaço reservado dinâmico estilo streaming** no **IndexedDB**: orçamento configurável (`250 MB`, `500 MB`, `1 GB` ou `2 GB`) e limite individual para PDFs (`Só quando eu pedir`, `5–250 MB`) com rotação LRU dos itens não fixados (**Disponível aqui** vs **Sempre disponível**), preservando sempre anotações, favoritos e progresso.
-  - **Backup & Sincronização**: exportação/restauração portátil em `.json` (com mesclagem por `id` e `updatedAt`), sincronização em pasta local (`showDirectoryPicker` → `releaf-sync.json`) e conectores opcionais para **Google Drive** (`drive.file` + Google Picker) e **Microsoft OneDrive** (OAuth 2.0 PKCE + Microsoft Graph `Files.Read` / `Files.ReadWrite.AppFolder`), com atualização automática em segundo plano enquanto conectado.
+  - Tela inicial dedicada (`Estante`) com capa automática (1ª página do PDF ou capa do EPUB), busca, filtro por formato, barra de progresso, menu de contexto flutuante por livro (`⋮` / botão direito) e gaveta lateral de Configurações da Estante.
+  - **Leitura de PDFs muito grandes (> 1 GB – 4+ GB) sem travar**: motor **PDF.js 4.10.38** com cache esparso LRU de trechos (`SparseChunkedStream`), virtualização de DOM em janela, orçamento dinâmico de pixels de canvas adaptado ao dispositivo (desktop vs. smartphone), detecção de PDF escaneado e busca (`⌘F`) com progresso e botão de parada.
+  - **Paridade desktop & mobile**: links clicáveis no PDF com botão **Voltar**, exibição de notas nativas do PDF, preenchimento de formulários **AcroForm**, rotação visual (`R`), impressão direta (`⌘P`), abertura em **múltiplas janelas** no desktop (`Abrir em nova janela` / associação de arquivos) e alternância rápida entre recentes no menu `⋮`.
+  - **Proteção proativa de espaço e nuvem**: confirmação explícita antes de copiar arquivos grandes ou despejar itens antigos do cache local/nuvem, mostrando exatamente quantos arquivos e MB/GB serão liberados.
+  - **Backup & Sincronização**: exportação/restauração portátil em `.json` (com mesclagem por `id` e `updatedAt`), sincronização em pasta local (`showDirectoryPicker` → `releaf-sync.json`), conectores opcionais para **Google Drive** (`drive.file` + Google Picker) e **Microsoft OneDrive** (OAuth 2.0 PKCE + Microsoft Graph `Files.Read` / `Files.ReadWrite.AppFolder`), além de **Biblioteca Compartilhada na Nuvem** (*Shared Cloud Library* com tombstones e upload retomável), com atualização automática em segundo plano enquanto conectado.
 - **Leitor de Ebooks & Texto Refluxível (`EPUB`, `MD`, `TXT`)**:
   - Leitura nativa em DOM integrado com suporte a **EPUB** (descompactado localmente via **JSZip**, com imagens em Blob URLs, sumário EPUB3 `nav`/EPUB2 `toc.ncx` e links internos entre capítulos), **Markdown (`.md`/`.markdown`)** e **Texto Puro (`.txt`)**.
-  - Tipografia editorial limpa com seleção de fonte (**Literata**, **Inter**, **Atkinson Hyperlegible**, **IBM Plex Mono**), tamanho (`14–28px`, inclusive no Modo Foco), entrelinha (`1.3–2.2`), largura de coluna, alinhamento e temas **Original**, **Sépia** e **Noturno**.
+  - Tipografia editorial limpa com seleção de fonte (**Literata**, **Inter**, **Atkinson Hyperlegible**, **IBM Plex Mono**), tamanho (`14–28px`), entrelinha (`1.3–2.2`), largura de coluna, alinhamento, rotação de página e temas de papel **Original**, **Sépia**, **Escuro** e **Noturno** (com ajuste fino de **Intensidade da letra**).
   - Dois modos de leitura: **Rolagem vertical por capítulo** (com quebras virtuais de página configuráveis) e **Paginação horizontal em colunas** com folha de abertura centralizada, clique nas laterais, swipe no toque e scroll do mouse virando páginas.
   - **Fluidez de estudo**: barra de progresso global (`% do livro`) + tempo estimado restante no capítulo, notas de rodapé em popover flutuante, aba dedicada de **Favoritos (`B`)** persistidos no IndexedDB, destaques/comentários em thread com data/hora ancorados por offsets, notas na margem (`>= 1280px`), busca (`⌘F`) e exportação em **Markdown (`.md`)**.
 - **Leitor de PDF adaptativo (`Ler`)**:
   - Layouts **Contínuo**, **Páginas conectadas (sem margens)**, **Página única** e **2 Páginas lado a lado** (ícones monocromáticos; recolhe para coluna única em telas estreitas), com corte vertical configurável de margens superior/inferior.
   - **Busca de texto (`⌘F` / `Ctrl+F`)**: pesquisa progressiva sem diferenciação de acentos em todo o PDF, com contagem e destaque direto na página.
-  - Controles de paginação em **overlay flutuante** (`Automático`, `Sempre visível` ou `Oculto`), ajuste rápido por **Largura** ou **Página inteira**, zoom até **400%** (incluindo `Ctrl + Scroll` e pinça no toque) com adaptação por página para PDFs de tamanhos mistos e troca rápida de cor do papel (**Original**, **Sépia**, **Noturno**).
+  - Controles de paginação em **overlay flutuante** (`Automático`, `Sempre visível` ou `Oculto`) com seletor de página editável, ajuste rápido por **Largura** ou **Página inteira**, zoom até **400%** (incluindo `Ctrl + Scroll` e pinça no toque) com adaptação por página para PDFs de tamanhos mistos e troca rápida de cor do papel (**Original**, **Sépia**, **Escuro** e **Noturno** com controle de intensidade da letra).
   - **Retomada automática**: lembra a última página lida de cada PDF no **IndexedDB**.
-  - Barra lateral de navegação inicia recolhida (em desktop fora do Modo Foco, acionada por uma alça singela próxima ao topo; no smartphone e no Modo Foco, direto pela pill inferior), dedicada a **Sumário**, **Páginas** (miniaturas com contador de anotações) e **Favoritos**.
+  - Barra lateral de navegação inicia recolhida (em desktop, acionada pelo botão da barra superior ou `[`; no smartphone, pela pill inferior), dedicada a **Sumário**, **Páginas** (miniaturas com contador de anotações) e **Favoritos**.
   - Em telas largas (`>= 1280px`), comentários aparecem também na margem lateral da página.
-  - Interface unificada em 2 níveis (desktop e smartphone): barra superior limpa com auto-recolhimento na leitura e acesso rápido à busca, **Visualização** (ícone de olho com **Aparência da página** Original/Sépia/Noturno em primeiro plano, seguida por disposição/zoom no PDF ou paginação/fonte em livros), **Anotar** e menu `⋮` **Opções** (Modo foco, Favoritar posição e Configurações); no mobile e no Modo Foco, os controles se concentram na **pill única inferior**, que ao ser ocultada exibe uma barra translúcida discreta de 3px.
+  - Interface unificada e minimalista (desktop e smartphone): barra superior com auto-recolhimento suave na leitura e botão **Fixar (`Pin`)** direto na barra, busca (`⌘F`), menu **`Aa` (Aparência e leitura)** com **Aparência da página** e **Interface** em primeiro plano seguidos por disposição/zoom (PDF) ou paginação/fonte (livros), **Anotar** (`A`) e menu `⋮` **Opções** (Favoritar posição, fixar barra, imprimir `⌘P`, **Exportar PDF com anotações**, **Exportar notas `.md`**, recentes, utilitários PDF e preferências avançadas); em telas estreitas, os controles se concentram na **pill única inferior**.
   - Painel de opções enxuto sem duplicatas, organizado por contexto (*Tipografia* para livros, *Caneta & Cores*, *Ajustes avançados* com tema da interface/corte/reconhecimento e *Atalhos*).
 - **Anotações e Comentários de estudo**:
   - Seleção direta de texto com **cópia rápida**, marca-texto e `+ Comentar`, além de botão na barra para ligar/desligar o menu automático de seleção durante a leitura.
@@ -30,22 +31,23 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
   - **Personalização com persistência**: escolha livre das 5 cores da paleta, opacidade (alfa) do destaque, espessura e suavização de curvas Bézier da caneta.
   - **Reconhecimento automático experimental (desativado por padrão; ligável por categoria nas opções)**: converte traços desenhados em formas geométricas, números (`0–9`) e letras (`A–Z`).
   - Salvamento automático por documento no **IndexedDB** (com migração automática do `localStorage`), lista filtrável no inspetor e exportação para **PDF anotado** ou **Markdown (`.md`)**.
-  - Acesso rápido à barra de anotações mesmo dentro do **Modo Foco** pelo botão flutuante `Anotar` (`A`).
+  - Acesso rápido à barra de anotações pelo botão `Anotar` (`A`) na barra superior ou na pill inferior.
 - **Extrair páginas**: grade responsiva de miniaturas (ou faixa horizontal opcional), seleção por clique/arraste, intervalos numéricos, seleção por capítulos ou salto direto para o leitor.
 - **Dividir PDF**: cortes manuais na grade ou faixa, divisão automática a cada *N* páginas ou por nível de marcadores, com nomes editáveis por parte.
 - **Juntar PDFs**: ordenação por arraste no desktop e botões ↑/↓ no mobile.
-- **Modo Foco (`F`)** e **Paleta de Comandos (`⌘K` / `Ctrl+K`)**: atalhos `[` (barra lateral), `]` (inspetor), `←` / `→` (páginas no leitor) e `Esc`.
+- **Paleta de Comandos (`⌘K` / `Ctrl+K`)** e atalhos de produtividade: `[` (barra lateral), `]` (inspetor), `←` / `→` (páginas no leitor), `R` / `Shift+R` (rotação), `⌘P` (imprimir) e `Esc`.
 
 ## Arquitetura (`web/`)
 
 - `web/index.html`, `web/style.css`, `web/manifest.webmanifest`, `web/sw.js`, `web/privacy.html`, `web/terms.html` e `web/onedrive-callback.html` — shell responsivo (`100dvh`), PWA instalável com cache offline (*Service Worker*), páginas legais e callback OAuth PKCE.
-- `web/vendor/` — bibliotecas locais embutidas (`pdf.min.js`, `pdf.worker.min.js`, `pdf-lib.min.js` e `jszip.min.js`) para leitura e edição 100% offline.
+- `web/vendor/` — bibliotecas locais essenciais embutidas (`pdf.min.mjs`, `pdf.worker.min.mjs`, `pdf-lib.min.js` e `jszip.min.js`) pré-cacheadas pelo `sw.js`, além de `web/vendor/optional/` (`@embedpdf/pdfium` WASM) carregada sob demanda apenas para edição de PDFs `>= 250 MB`.
 - `web/icons/` — ícones SVG, PNG e `maskable` do Releaf Reader.
 - `web/app.js` e `web/js/` — ES Modules puros:
-  - `js/state.js` e `js/utils.js`
-  - `js/adapters/pdf-adapter.js` e `js/adapters/ebook-adapter.js` — abstrações de leitura para PDF (PDF.js e pdf-lib) e livros refluxíveis (`EPUB` via JSZip, `MD` e `TXT`).
-  - `js/sources.js`, `js/gdrive-source.js`, `js/onedrive-source.js` — ponteiros locais (`FileSystemFileHandle`), pasta sincronizada, Google Drive (`drive.file` + Picker) e Microsoft OneDrive (PKCE + Graph).
-  - `js/reader.js`, `js/reflow-reader.js`, `js/library.js`, `js/search.js`, `js/annotations.js`, `js/bookmarks.js`, `js/exporters.js`, `js/ink-recognizer.js`, `js/storage.js`, `js/tooltip.js`, `js/organizer.js`, `js/joiner.js`, `js/command-palette.js`, `js/main.js`.
+  - `js/state.js`, `js/utils.js` e `js/vendor-loader.js`
+  - `js/adapters/pdf-adapter.js` e `js/adapters/ebook-adapter.js` — abstrações de leitura para PDF (PDF.js 4.x, pdf-lib e escalonamento PDFium) e livros refluxíveis (`EPUB` via JSZip, `MD` e `TXT`).
+  - `js/pdfium-editor.js` e `js/pdfium-worker.js` — extração, divisão e exportação leve de páginas anotadas em PDFs grandes (`>= 250 MB` até `4 GB`) via PDFium WASM.
+  - `js/sources.js`, `js/gdrive-source.js`, `js/onedrive-source.js`, `js/cloud-sync.js` — ponteiros locais (`FileSystemFileHandle`), pasta sincronizada, Google Drive (`drive.file` + Picker), Microsoft OneDrive (PKCE + Graph) e sincronização da biblioteca na nuvem.
+  - `js/reader.js`, `js/reflow-reader.js`, `js/pdf-touch-select.js`, `js/library.js`, `js/search.js`, `js/annotations.js`, `js/bookmarks.js`, `js/exporters.js`, `js/ink-recognizer.js`, `js/storage.js`, `js/tooltip.js`, `js/organizer.js`, `js/joiner.js`, `js/command-palette.js`, `js/main.js`.
 
 ## Executar localmente
 
@@ -88,6 +90,6 @@ Incrementa-se `SHELL_CACHE` uma única vez por entrega que altere arquivos em `w
 
 ## Limitações
 
-- PDFs maiores que `8 MB` são lidos sob demanda por faixas de bytes (`FileRangeTransport`), e EPUBs descompactam capítulos e imagens sob demanda em cache LRU; operações de edição (`pdf-lib`) ainda processam o arquivo inteiro em memória e arquivos com `700 MiB` ou mais exibem um aviso preventivo antes de abrir.
-- Os níveis hierárquicos dos marcadores são achatados nos PDFs exportados devido à API de escrita do `pdf-lib`.
+- PDFs `> 8 MB` são lidos sob demanda por faixas de bytes com cache LRU esparso (suportando leitura fluida de múltiplos gigabytes com RAM estável). Operações estruturais (`Extrair`, `Dividir`, `Exportar apenas páginas anotadas`) escalam automaticamente para o motor **PDFium WASM** em arquivos `>= 250 MB` (até `4 GB` devido ao endereçamento 32-bit do WASM); já **Juntar PDFs** e a regravação completa de PDFs anotados permanecem limitados a arquivos menores (`<= 450 MB` na junção / `< 250 MB` na regravação completa).
+- EPUBs descompactam capítulos e imagens sob demanda em cache LRU.
 - PDFs protegidos por senha podem falhar ao abrir ou salvar.

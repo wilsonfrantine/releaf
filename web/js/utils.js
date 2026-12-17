@@ -58,8 +58,8 @@ export function fillTemplate(template, seg, index, total, bookName) {
   );
 }
 
-export function downloadBytes(bytes, name) {
-  const blob = new Blob([bytes], { type: "application/pdf" });
+export function downloadBytes(bytesOrBlob, name) {
+  const blob = bytesOrBlob instanceof Blob ? bytesOrBlob : new Blob([bytesOrBlob], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;

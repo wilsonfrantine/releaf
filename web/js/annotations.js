@@ -189,6 +189,7 @@ export class AnnotationsController {
     onOpenAnnotPrefs,
     onPrefsChanged,
     onAnnotationsChanged,
+    onConfirmAnnotatedPagesOnly,
   }) {
     this.reader = reader;
     this.reflowReader = reflowReader;
@@ -198,6 +199,7 @@ export class AnnotationsController {
     this.onOpenAnnotPrefs = onOpenAnnotPrefs;
     this.onPrefsChanged = onPrefsChanged;
     this.onAnnotationsChanged = onAnnotationsChanged;
+    this.onConfirmAnnotatedPagesOnly = onConfirmAnnotatedPagesOnly;
 
     this.activePopoverId = null;
     this.selectedAnnotId = null;
@@ -3695,7 +3697,11 @@ export class AnnotationsController {
   async exportAnnotatedPdf() {
     showAppLoader("Exportando PDF anotado…", 100);
     try {
-      return await exportAnnotatedPdf(S.doc, S.annotations.filter((a) => !a._isDraft));
+      return await exportAnnotatedPdf(
+        S.doc,
+        S.annotations.filter((a) => !a._isDraft),
+        { confirmAnnotatedPagesOnly: this.onConfirmAnnotatedPagesOnly }
+      );
     } finally {
       hideAppLoader();
     }

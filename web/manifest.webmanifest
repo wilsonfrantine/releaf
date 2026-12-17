@@ -11,7 +11,7 @@
   "background_color": "#101216",
   "theme_color": "#15171c",
   "launch_handler": {
-    "client_mode": ["focus-existing", "auto"]
+    "client_mode": ["navigate-new", "auto"]
   },
   "icons": [
     {
@@ -72,7 +72,7 @@
     {
       "name": "Documento PDF",
       "action": "./",
-      "launch_type": "single-client",
+      "launch_type": "multiple-clients",
       "icons": [
         {
           "src": "./icons/icon-192.png",
@@ -92,7 +92,7 @@
     {
       "name": "Livro EPUB",
       "action": "./",
-      "launch_type": "single-client",
+      "launch_type": "multiple-clients",
       "icons": [
         {
           "src": "./icons/icon-192.png",
@@ -112,7 +112,7 @@
     {
       "name": "Documento Markdown",
       "action": "./",
-      "launch_type": "single-client",
+      "launch_type": "multiple-clients",
       "icons": [
         {
           "src": "./icons/icon-192.png",
@@ -132,7 +132,7 @@
     {
       "name": "Texto simples",
       "action": "./",
-      "launch_type": "single-client",
+      "launch_type": "multiple-clients",
       "icons": [
         {
           "src": "./icons/icon-192.png",

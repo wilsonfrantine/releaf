@@ -1,6 +1,8 @@
 /** Document & annotation exporters (Markdown, Annotated PDF). */
 
-import { downloadBytes, downloadText, fileStem, toast } from "./utils.js";
+import { exportAnnotatedPagesOnly } from "./pdfium-editor.js";
+import { getDeviceMemoryProfile } from "./state.js";
+import { downloadBytes, downloadText, fileStem, fmtSize, toast } from "./utils.js";
 
 export const SHAPE_NAMES = {
   rect: "Retângulo",
@@ -78,8 +80,39 @@ export function exportAnnotationsMarkdown(doc, annotations) {
   toast("Notas exportadas em Markdown (.md).");
 }
 
-export async function exportAnnotatedPdf(doc, annotations) {
+export async function exportAnnotatedPdf(doc, annotations, { confirmAnnotatedPagesOnly = null } = {}) {
   if (!doc || !annotations?.length) return;
+  const maxBytes = getDeviceMemoryProfile().pdfLibEditMaxBytes;
+  if ((doc.size || 0) >= maxBytes) {
+    const pageCountAnnotated = new Set(
+      annotations.filter((a) => !a?._isDraft && Number.isInteger(a?.page)).map((a) => a.page)
+    ).size;
+    if (!doc.file || !confirmAnnotatedPagesOnly) {
+      toast(
+        `Este PDF (${fmtSize(doc.size)}) excede o limite de regravação completa (${fmtSize(maxBytes)}). Use "Exportar notas (.md)".`,
+        4200
+      );
+      return;
+    }
+    const ok = await confirmAnnotatedPagesOnly({
+      doc,
+      annotatedPageCount: pageCountAnnotated,
+    });
+    if (!ok) return;
+    try {
+      toast("Extraindo apenas páginas anotadas…", 0);
+      const result = await exportAnnotatedPagesOnly(
+        doc,
+        annotations,
+        `${fileStem(doc.name)}_paginas_anotadas.pdf`
+      );
+      downloadBytes(result.bytes, result.name);
+      toast(`PDF leve com páginas anotadas salvo (${result.pages} págs.).`);
+    } catch (err) {
+      toast(`Erro ao exportar páginas anotadas: ${err.message}`);
+    }
+    return;
+  }
   try {
     toast("Gerando PDF com anotações…", 0);
     const result = await doc.exportWithAnnotations(

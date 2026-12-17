@@ -4,7 +4,7 @@ import { getDeviceInfo, loadCloudPrefs } from "./cloud-sync.js";
 import { downloadDriveFile } from "./gdrive-source.js";
 import { downloadOneDriveFile } from "./onedrive-source.js";
 import { getFileSource, resolveHandleFile } from "./sources.js";
-import { S, saveLibraryPrefs } from "./state.js";
+import { S, getDeviceMemoryProfile, saveLibraryPrefs } from "./state.js";
 import {
   docKey,
   estimateStorageUsage,
@@ -30,6 +30,82 @@ import {
 import { $, clamp, debounce, el, fmtSize, hideAppLoader, showAppLoader, toast } from "./utils.js";
 
 const DEFAULT_CACHE_MAX_BYTES = 500 * 1024 * 1024;
+const MANUAL_CACHE_CONFIRM_BYTES = 100 * 1024 * 1024;
+
+export function simulateLocalCacheImpact({
+  items = [],
+  neededBytes = 0,
+  excludeKey = null,
+  configuredCapBytes = DEFAULT_CACHE_MAX_BYTES,
+  quotaBytes = 0,
+  singleFileAutoCapBytes = 0,
+} = {}) {
+  const capBytes =
+    quotaBytes > 0
+      ? Math.min(configuredCapBytes, Math.floor(quotaBytes * 0.65))
+      : configuredCapBytes;
+  const need = Math.max(0, Number(neededBytes || 0));
+  const fitsWithinBudget = need <= capBytes;
+  const exceedsSingleAutoCap = Boolean(singleFileAutoCapBytes > 0 && need > singleFileAutoCapBytes);
+
+  const list = Array.isArray(items) ? items : [];
+  const usedBytes = list.reduce(
+    (acc, it) => acc + (it?.hasFile && it.key !== excludeKey ? Number(it.size || 0) : 0),
+    0
+  );
+
+  if (!fitsWithinBudget) {
+    return {
+      fitsInCap: false,
+      fitsWithinBudget: false,
+      exceedsSingleAutoCap,
+      wouldEvict: false,
+      evictedItems: [],
+      evictedBytes: 0,
+      neededBytes: need,
+      capBytes,
+    };
+  }
+
+  if (usedBytes + need <= capBytes) {
+    return {
+      fitsInCap: true,
+      fitsWithinBudget: true,
+      exceedsSingleAutoCap,
+      wouldEvict: false,
+      evictedItems: [],
+      evictedBytes: 0,
+      neededBytes: need,
+      capBytes,
+    };
+  }
+
+  const candidates = list
+    .filter((it) => it?.hasFile && !it.pinned && it.key !== excludeKey)
+    .sort((a, b) => (a.lastOpenedAt || 0) - (b.lastOpenedAt || 0));
+
+  const evictedItems = [];
+  let evictedBytes = 0;
+  let remaining = usedBytes;
+  for (const cand of candidates) {
+    if (remaining + need <= capBytes) break;
+    const sz = Number(cand.size || 0);
+    evictedItems.push(cand);
+    evictedBytes += sz;
+    remaining -= sz;
+  }
+
+  return {
+    fitsInCap: remaining + need <= capBytes,
+    fitsWithinBudget: true,
+    exceedsSingleAutoCap,
+    wouldEvict: evictedItems.length > 0,
+    evictedItems,
+    evictedBytes,
+    neededBytes: need,
+    capBytes,
+  };
+}
 
 function imageUrlToThumb(src, maxW = 200, maxH = 290) {
   return new Promise((resolve) => {
@@ -85,6 +161,8 @@ export class LibraryController {
     onRemoveFromCloud,
     onOpenStorageGuide,
     onExportMarkdown,
+    onConfirmCacheSave,
+    onRequestHandlePermission,
   } = {}) {
     this.onOpenFile = onOpenFile;
     this.onRequestReopen = onRequestReopen;
@@ -96,6 +174,8 @@ export class LibraryController {
     this.onRemoveFromCloud = onRemoveFromCloud;
     this.onOpenStorageGuide = onOpenStorageGuide;
     this.onExportMarkdown = onExportMarkdown;
+    this.onConfirmCacheSave = onConfirmCacheSave;
+    this.onRequestHandlePermission = onRequestHandlePermission;
 
     this.filter = "all";
     this.query = "";
@@ -103,6 +183,7 @@ export class LibraryController {
     this._currentHasFile = false;
     this._currentPinned = false;
     this._currentHasHandle = false;
+    this._handleCache = new Map();
     this._clearArmTimer = null;
     this._pendingRemoveItem = null;
     this._contextMenuItem = null;
@@ -156,6 +237,14 @@ export class LibraryController {
       const item = this._contextMenuItem;
       this.closeContextMenu();
       if (item) await this.openLibraryEntry(item.key);
+    });
+    $("bookCtxOpenWindowBtn")?.addEventListener("click", () => {
+      const item = this._contextMenuItem;
+      this.closeContextMenu();
+      if (!item?.key) return;
+      const url = new URL("./", globalThis.location?.href || "http://localhost/");
+      url.searchParams.set("openKey", item.key);
+      globalThis.window?.open?.(url.toString(), "_blank", "noopener");
     });
     $("bookCtxPinBtn")?.addEventListener("click", async () => {
       const item = this._contextMenuItem;
@@ -356,6 +445,25 @@ export class LibraryController {
     this.renderShelf();
     this.syncCurrentDocPinUI();
     await this.updateStorageBanner();
+    this.#preloadHandles();
+  }
+
+  #preloadHandles() {
+    const validKeys = new Set();
+    for (const item of S.libraryItems) {
+      if (!item?.key || !item.hasHandle) continue;
+      validKeys.add(item.key);
+      if (!this._handleCache.has(item.key)) {
+        idbLoadFileHandle(item.key)
+          .then((rec) => {
+            if (rec?.handle) this._handleCache.set(item.key, rec);
+          })
+          .catch(() => {});
+      }
+    }
+    for (const k of [...this._handleCache.keys()]) {
+      if (!validKeys.has(k)) this._handleCache.delete(k);
+    }
   }
 
   getEntryCover(doc) {
@@ -431,41 +539,64 @@ export class LibraryController {
     }
   }
 
-  async #ensureAutoCacheSpace(neededBytes, excludeKey) {
+  async simulateEntryCacheImpact(neededBytes, excludeKey, { useAutoCap = false } = {}) {
     const est = await estimateStorageUsage();
-    const configuredCap = (Number(S.libraryPrefs.cacheMaxMb) || 0) * 1024 * 1024 || DEFAULT_CACHE_MAX_BYTES;
-    const cap =
-      est.quota > 0
-        ? Math.min(configuredCap, Math.floor(est.quota * 0.65))
-        : configuredCap;
+    const configuredCapBytes =
+      (Number(S.libraryPrefs.cacheMaxMb) || 0) * 1024 * 1024 || DEFAULT_CACHE_MAX_BYTES;
+    const capForSingle = est.quota > 0
+      ? Math.min(configuredCapBytes, Math.floor(est.quota * 0.65))
+      : configuredCapBytes;
+    const profileCap = getDeviceMemoryProfile().autoCacheSingleMaxBytes;
+    const singleFileAutoCapBytes = useAutoCap
+      ? Math.min(profileCap, Math.floor(capForSingle * 0.35))
+      : 0;
+    return simulateLocalCacheImpact({
+      items: S.libraryItems,
+      neededBytes,
+      excludeKey,
+      configuredCapBytes,
+      quotaBytes: est.quota,
+      singleFileAutoCapBytes,
+    });
+  }
 
-    if (neededBytes > cap) {
+  async #ensureAutoCacheSpace(neededBytes, excludeKey) {
+    const impact = await this.simulateEntryCacheImpact(neededBytes, excludeKey, { useAutoCap: false });
+    if (!impact.fitsInCap) {
       return { ok: false, evicted: 0 };
     }
-
-    let cachedBytes = S.libraryItems.reduce(
-      (acc, it) => acc + (it.hasFile && it.key !== excludeKey ? it.size || 0 : 0),
-      0
-    );
-    if (cachedBytes + neededBytes <= cap) {
-      return { ok: true, evicted: 0 };
-    }
-
-    const candidates = S.libraryItems
-      .filter((it) => it.hasFile && !it.pinned && it.key !== excludeKey)
-      .sort((a, b) => (a.lastOpenedAt || 0) - (b.lastOpenedAt || 0));
-
     let evicted = 0;
-    for (const cand of candidates) {
-      if (cachedBytes + neededBytes <= cap) break;
+    for (const cand of impact.evictedItems) {
       await idbDeleteLibraryFile(cand.key);
       await idbSaveLibraryMeta({ ...cand, hasFile: false });
       cand.hasFile = false;
-      cachedBytes -= cand.size || 0;
       evicted++;
     }
+    return { ok: true, evicted };
+  }
 
-    return { ok: cachedBytes + neededBytes <= cap, evicted };
+  async saveEntryFileCache(key, file, { pinned = false } = {}) {
+    if (!key || !file) return { ok: false, reason: "invalid" };
+    const space = await this.#ensureAutoCacheSpace(file.size || 0, key);
+    if (!space.ok) {
+      return { ok: false, reason: "insufficient-space" };
+    }
+    const ok = await idbSaveLibraryFile(key, file);
+    if (!ok) {
+      return { ok: false, reason: "write-failed" };
+    }
+    requestPersistentStorage();
+    const meta = (await idbGetLibraryMeta(key)) || S.libraryItems.find((it) => it.key === key);
+    if (meta) {
+      await idbSaveLibraryMeta({ ...meta, hasFile: true, pinned: Boolean(pinned || meta.pinned) });
+    }
+    if (docKey(S.doc) === key) {
+      this._currentHasFile = true;
+      this._currentPinned = Boolean(pinned || meta?.pinned);
+    }
+    await this.refresh();
+    await this.updateStorageBanner();
+    return { ok: true, evicted: space.evicted };
   }
 
   async recordOpenedDocument(doc, { progressPct = 0, progressLabel = "", annotCount = 0 } = {}) {
@@ -514,13 +645,15 @@ export class LibraryController {
     const fileSource = doc.file ? getFileSource(doc.file) : null;
     let hasHandle = await idbHasFileHandle(key);
     if (fileSource?.kind === "fs-file" && fileSource.handle) {
-      const savedHandle = await idbSaveFileHandle(key, {
+      const handleRec = {
         handle: fileSource.handle,
         kind: "fs-file",
         name: doc.name,
-      });
+      };
+      const savedHandle = await idbSaveFileHandle(key, handleRec);
       if (savedHandle) {
         hasHandle = true;
+        this._handleCache.set(key, handleRec);
         requestPersistentStorage();
       }
     }
@@ -535,18 +668,31 @@ export class LibraryController {
     }
 
     let skippedOversized = false;
+    let needsCacheConfirm = false;
+    let cacheImpact = null;
     const budgetMb = Number(S.libraryPrefs.cacheMaxMb) || 500;
 
     if (!hasHandle && !hasFile && doc.file && S.libraryPrefs.autoSave) {
-      const space = await this.#ensureAutoCacheSpace(doc.size || 0, key);
-      if (space.ok) {
-        const ok = await idbSaveLibraryFile(key, doc.file);
-        if (ok) {
-          hasFile = true;
-          requestPersistentStorage();
+      const impact = await this.simulateEntryCacheImpact(doc.size || 0, key, { useAutoCap: true });
+      const interactiveConfirm = typeof this.onConfirmCacheSave === "function";
+      if (!impact.fitsInCap) {
+        if ((doc.size || 0) > budgetMb * 1024 * 1024 || !impact.fitsWithinBudget) {
+          skippedOversized = true;
         }
-      } else if ((doc.size || 0) > budgetMb * 1024 * 1024) {
-        skippedOversized = true;
+      } else if (interactiveConfirm && (impact.exceedsSingleAutoCap || impact.wouldEvict)) {
+        needsCacheConfirm = true;
+        cacheImpact = impact;
+      } else {
+        const space = await this.#ensureAutoCacheSpace(doc.size || 0, key);
+        if (space.ok) {
+          const ok = await idbSaveLibraryFile(key, doc.file);
+          if (ok) {
+            hasFile = true;
+            requestPersistentStorage();
+          }
+        } else if ((doc.size || 0) > budgetMb * 1024 * 1024) {
+          skippedOversized = true;
+        }
       }
     }
 
@@ -611,7 +757,7 @@ export class LibraryController {
     if (doc.file) {
       this.onDocumentOpened?.(entry, doc.file);
     }
-    return { skippedOversized, budgetMb, hasFile, hasHandle };
+    return { skippedOversized, needsCacheConfirm, cacheImpact, entryKey: key, budgetMb, hasFile, hasHandle };
   }
 
   updateDocumentProgress(doc, stats) {
@@ -686,18 +832,29 @@ export class LibraryController {
     }
 
     if (!S.doc.file) return;
-    const ok = await idbSaveLibraryFile(key, S.doc.file);
-    if (!ok) {
+    const file = S.doc.file;
+    const impact = await this.simulateEntryCacheImpact(file.size || 0, key, { useAutoCap: false });
+    if (!impact.fitsInCap) {
+      toast(`Arquivo excede o limite de cache local disponível (${fmtSize(impact.capBytes)}). Ajuste o orçamento nas configurações da estante.`);
+      return;
+    }
+    if (
+      typeof this.onConfirmCacheSave === "function" &&
+      ((file.size || 0) > MANUAL_CACHE_CONFIRM_BYTES || impact.wouldEvict)
+    ) {
+      const okConfirm = await this.onConfirmCacheSave({
+        meta: existing || { key, name: S.doc.name, title: S.doc.title, size: file.size },
+        file,
+        impact,
+        mode: "pin",
+      });
+      if (!okConfirm) return;
+    }
+    const saved = await this.saveEntryFileCache(key, file, { pinned: true });
+    if (!saved.ok) {
       toast("Não foi possível salvar no armazenamento local (espaço insuficiente).");
       return;
     }
-    requestPersistentStorage();
-    if (existing) {
-      await idbSaveLibraryMeta({ ...existing, hasFile: true, pinned: true });
-    }
-    this._currentHasFile = true;
-    this._currentPinned = true;
-    await this.refresh();
     toast("Salvo como sempre disponível ✓", 2400);
   }
 
@@ -757,13 +914,15 @@ export class LibraryController {
 
   async openLibraryEntry(key, { action = "read" } = {}) {
     const cachedMeta = S.libraryItems.find((it) => it.key === key);
+    const cachedHandle = this._handleCache.get(key) || null;
     let meta = cachedMeta || (await idbGetLibraryMeta(key));
     if (!meta) return;
 
     // 1. Try persistent local handle first if file isn't explicitly cached offline
-    if (meta.hasHandle && !meta.hasFile) {
-      const handleRec = await idbLoadFileHandle(key);
+    if ((meta.hasHandle || cachedHandle) && !meta.hasFile) {
+      const handleRec = cachedHandle || (await idbLoadFileHandle(key));
       if (handleRec) {
+        this._handleCache.set(key, handleRec);
         const resolved = await resolveHandleFile(handleRec, { prompt: true });
         if (resolved.ok && resolved.file) {
           this.closeModal({ openingFile: true });
@@ -771,6 +930,7 @@ export class LibraryController {
           return;
         }
         if (resolved.reason === "not-found") {
+          this._handleCache.delete(key);
           await idbDeleteFileHandle(key);
           const nextMeta = { ...meta, hasHandle: false };
           nextMeta.sourceKind = inferSourceKind(nextMeta);
@@ -788,14 +948,21 @@ export class LibraryController {
           }
         } else {
           this.closeModal();
+          if (typeof this.onRequestHandlePermission === "function") {
+            const retryFile = await this.onRequestHandlePermission(meta, handleRec);
+            if (retryFile) {
+              await this.onOpenFile?.(retryFile, { expectedMeta: meta, action });
+            }
+            return;
+          }
           toast(
-            `O navegador precisa da sua autorização para abrir "${meta.name}". Toque no livro de novo ou escolha o arquivo.`,
+            `O navegador precisa da sua autorização para abrir "${meta.name}". Toque no livro novamente para permitir o acesso.`,
             3600,
           );
-          this.onRequestReopen?.(meta);
           return;
         }
       } else {
+        this._handleCache.delete(key);
         const nextMeta = { ...meta, hasHandle: false };
         nextMeta.sourceKind = inferSourceKind(nextMeta);
         await idbSaveLibraryMeta(nextMeta);
@@ -885,12 +1052,27 @@ export class LibraryController {
       if (handleRec) {
         const resolved = await resolveHandleFile(handleRec, { prompt: true });
         if (resolved.ok && resolved.file) {
-          const ok = await idbSaveLibraryFile(meta.key, resolved.file);
-          if (ok) {
-            requestPersistentStorage();
-            await idbSaveLibraryMeta({ ...meta, hasFile: true, pinned: true });
-            await this.refresh();
-            await this.updateStorageBanner();
+          const impact = await this.simulateEntryCacheImpact(resolved.file.size || 0, meta.key, {
+            useAutoCap: false,
+          });
+          if (!impact.fitsInCap) {
+            toast(`Arquivo excede o limite de cache local disponível (${fmtSize(impact.capBytes)}). Ajuste o orçamento nas configurações da estante.`);
+            return;
+          }
+          if (
+            typeof this.onConfirmCacheSave === "function" &&
+            ((resolved.file.size || 0) > MANUAL_CACHE_CONFIRM_BYTES || impact.wouldEvict)
+          ) {
+            const okConfirm = await this.onConfirmCacheSave({
+              meta,
+              file: resolved.file,
+              impact,
+              mode: "pin",
+            });
+            if (!okConfirm) return;
+          }
+          const saved = await this.saveEntryFileCache(meta.key, resolved.file, { pinned: true });
+          if (saved.ok) {
             toast("Salvo como sempre disponível ✓", 2400);
             return;
           }
@@ -902,12 +1084,27 @@ export class LibraryController {
     if (cloudAttempt.attempted) {
       const { res, providerLabel } = cloudAttempt;
       if (res?.ok && res.file) {
-        const ok = await idbSaveLibraryFile(meta.key, res.file);
-        if (ok) {
-          requestPersistentStorage();
-          await idbSaveLibraryMeta({ ...meta, hasFile: true, pinned: true });
-          await this.refresh();
-          await this.updateStorageBanner();
+        const impact = await this.simulateEntryCacheImpact(res.file.size || 0, meta.key, {
+          useAutoCap: false,
+        });
+        if (!impact.fitsInCap) {
+          toast(`Arquivo excede o limite de cache local disponível (${fmtSize(impact.capBytes)}).`);
+          return;
+        }
+        if (
+          typeof this.onConfirmCacheSave === "function" &&
+          ((res.file.size || 0) > MANUAL_CACHE_CONFIRM_BYTES || impact.wouldEvict)
+        ) {
+          const okConfirm = await this.onConfirmCacheSave({
+            meta,
+            file: res.file,
+            impact,
+            mode: "pin",
+          });
+          if (!okConfirm) return;
+        }
+        const saved = await this.saveEntryFileCache(meta.key, res.file, { pinned: true });
+        if (saved.ok) {
           toast("Salvo como sempre disponível ✓", 2400);
           return;
         }
@@ -929,6 +1126,7 @@ export class LibraryController {
   }
 
   async deleteLibraryEntry(key) {
+    this._handleCache.delete(key);
     await idbRecordTombstone("doc", key);
     await Promise.all([
       idbDeleteLibraryMeta(key),

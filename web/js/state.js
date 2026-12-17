@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.10.3";
+export const APP_VERSION = "0.11.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_PAPERS = ["original", "sepia", "dark", "night"];
@@ -39,6 +39,36 @@ export function savePref(key, value) {
 
 export const isDesktopWide = () => window.matchMedia("(min-width: 1025px)").matches;
 export const isMobileViewport = () => window.matchMedia("(max-width: 768px)").matches;
+
+export function getDeviceMemoryProfile() {
+  const isTouchOrNarrow = Boolean(
+    globalThis.window?.matchMedia?.("(max-width: 768px), (pointer: coarse)")?.matches
+  );
+  const deviceMemory = Number(globalThis.navigator?.deviceMemory || 0);
+  const isLowMem = isTouchOrNarrow || (deviceMemory > 0 && deviceMemory <= 4);
+  if (isLowMem) {
+    return {
+      tier: "mobile",
+      sparseChunkSize: 131072, // 128 KB
+      sparseMaxBytes: 24 * 1024 * 1024, // 24 MB
+      canvasPixelBudget: 14_000_000, // ~56 MB RGBA
+      domWindowRadius: 6,
+      searchCachePages: 80,
+      autoCacheSingleMaxBytes: 60 * 1024 * 1024, // 60 MB
+      pdfLibEditMaxBytes: 180 * 1024 * 1024, // 180 MB
+    };
+  }
+  return {
+    tier: "desktop",
+    sparseChunkSize: 262144, // 256 KB
+    sparseMaxBytes: 64 * 1024 * 1024, // 64 MB
+    canvasPixelBudget: 40_000_000, // ~160 MB RGBA
+    domWindowRadius: 12,
+    searchCachePages: 250,
+    autoCacheSingleMaxBytes: 100 * 1024 * 1024, // 100 MB
+    pdfLibEditMaxBytes: 250 * 1024 * 1024, // 250 MB
+  };
+}
 
 export const ANNOT_SLOT_KEYS = ["yellow", "green", "blue", "rose", "sepia"];
 
@@ -286,6 +316,7 @@ export const S = {
   readFit: "width", // "width" | "page" | "custom"
   readZoom: 1.0,
   readPage: 1,
+  pdfRotation: 0, // 0 | 90 | 180 | 270
   chapterIndex: 0,
   ebookRotation: 0, // 0 | 90 | 180 | 270
   ebookPrefs: loadEbookPrefs(),

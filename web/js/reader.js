@@ -1,10 +1,12 @@
 /** Adaptive PDF Reader with continuous, single, and two-page spread layouts. */
 
-import { S, applyPaper, isDesktopWide } from "./state.js";
+import { S, applyPaper, getDeviceMemoryProfile, isDesktopWide } from "./state.js";
 import { $, clamp, debounce, el } from "./utils.js";
 
 const EVICT_DISTANCE = 10;
 const SPREAD_MIN_WIDTH = 900;
+const VIRTUALIZE_THRESHOLD_PAGES = 40;
+const CONTINUOUS_GAP_PX = 18;
 
 export class ReaderController {
   constructor({
@@ -16,6 +18,8 @@ export class ReaderController {
     onZoomActivity,
     onBeforeScrollJump,
     onDoubleClickZoom,
+    onJumpHistoryChange,
+    onShowNativeNote,
   }) {
     this.onPageChange = onPageChange;
     this.onPaperChange = onPaperChange;
@@ -25,11 +29,20 @@ export class ReaderController {
     this.onZoomActivity = onZoomActivity;
     this.onBeforeScrollJump = onBeforeScrollJump;
     this.onDoubleClickZoom = onDoubleClickZoom;
+    this.onJumpHistoryChange = onJumpHistoryChange;
+    this.onShowNativeNote = onShowNativeNote;
+    this.jumpHistory = [];
     this.observer = null;
     this.slots = new Map();
     this.activeTasks = new Map();
     this.renderedPages = new Set();
     this.renderedWidths = new Map();
+    this.canvasPixels = new Map();
+    this.prefixY = [0, 0];
+    this.totalVirtualHeight = 0;
+    this.mountedWindow = { start: 1, end: 0 };
+    this._topSpacer = null;
+    this._bottomSpacer = null;
     this.basePageWidth = 595;
     this.basePageHeight = 842;
     this.resizeObserver = null;
@@ -398,8 +411,26 @@ export class ReaderController {
 
   async mountDocument(doc) {
     this.teardown();
+    this.jumpHistory = [];
+    this.onJumpHistoryChange?.(this.jumpHistory);
     if (!doc) return;
 
+    await this.#measureSamplePages(doc);
+
+    S.readPage = clamp(S.readPage || 1, 1, doc.pageCount);
+    const scroll = $("readerScroll");
+    if (scroll && scroll.clientWidth > 0) {
+      this._pendingInitialFit = false;
+      this.applyInitialFit();
+    } else {
+      this._pendingInitialFit = true;
+    }
+    this.buildSlots();
+    this.syncPaper();
+    this.goToPage(S.readPage, { smooth: false });
+  }
+
+  async #measureSamplePages(doc) {
     try {
       const sampleCount = Math.min(5, doc.pageCount);
       const widths = [];
@@ -418,17 +449,42 @@ export class ReaderController {
       this.basePageWidth = 595;
       this.basePageHeight = 842;
     }
+  }
 
-    S.readPage = clamp(S.readPage || 1, 1, doc.pageCount);
-    const scroll = $("readerScroll");
-    if (scroll && scroll.clientWidth > 0) {
-      this._pendingInitialFit = false;
-      this.applyInitialFit();
-    } else {
-      this._pendingInitialFit = true;
+  recordJumpFrom(fromPage = S.readPage, targetPage = null) {
+    const p = clamp(Math.round(fromPage || 1), 1, S.doc?.pageCount || 1);
+    if (targetPage !== null && Math.round(targetPage) === p) return;
+    if (this.jumpHistory.at(-1) === p) return;
+    this.jumpHistory.push(p);
+    if (this.jumpHistory.length > 20) {
+      this.jumpHistory.shift();
     }
+    this.onJumpHistoryChange?.(this.jumpHistory);
+  }
+
+  navigateFromLink(targetPage, fromPage = S.readPage) {
+    if (!S.doc) return;
+    const dest = clamp(Math.round(targetPage), 1, S.doc.pageCount);
+    this.recordJumpFrom(fromPage, dest);
+    this.goToPage(dest);
+  }
+
+  jumpBack() {
+    if (!S.doc || !this.jumpHistory.length) return false;
+    const prevPage = this.jumpHistory.pop();
+    this.onJumpHistoryChange?.(this.jumpHistory);
+    this.goToPage(prevPage);
+    return true;
+  }
+
+  async setRotation(deg) {
+    if (!S.doc || S.doc.isReflow) return;
+    const norm = ((Math.round(Number(deg) || 0) % 360) + 360) % 360;
+    const valid = [0, 90, 180, 270].includes(norm) ? norm : 0;
+    S.pdfRotation = valid;
+    S.doc.setExtraRotation?.(valid);
+    await this.#measureSamplePages(S.doc);
     this.buildSlots();
-    this.syncPaper();
     this.goToPage(S.readPage, { smooth: false });
   }
 
@@ -466,7 +522,13 @@ export class ReaderController {
     this.activeTasks.clear();
     this.renderedPages.clear();
     this.renderedWidths.clear();
+    this.canvasPixels.clear();
     this.slots.clear();
+    this.prefixY = [0, 0];
+    this.totalVirtualHeight = 0;
+    this.mountedWindow = { start: 1, end: 0 };
+    this._topSpacer = null;
+    this._bottomSpacer = null;
     this._preDblZoom = null;
     this._lastTap = null;
     const container = $("readerPages");
@@ -535,6 +597,192 @@ export class ReaderController {
     return clamp(refW * S.readZoom, 240, 3600);
   }
 
+  isVirtualized() {
+    return Boolean(
+      S.doc &&
+      !S.doc.isReflow &&
+      this.effectiveLayout() === "continuous" &&
+      S.doc.pageCount > VIRTUALIZE_THRESHOLD_PAGES
+    );
+  }
+
+  #continuousGap() {
+    return S.annotPrefs?.seamlessPages && this.effectiveLayout() === "continuous" ? 0 : CONTINUOUS_GAP_PX;
+  }
+
+  #slotVisibleHeight(pageNo, targetW) {
+    const defaultRatio = this.basePageHeight / this.basePageWidth;
+    const ratio = S.doc?.ratioCache.get(pageNo) || defaultRatio;
+    const innerH = Math.round(targetW * ratio);
+    const seamless = Boolean(S.annotPrefs?.seamlessPages && this.effectiveLayout() === "continuous");
+    const trimFrac = seamless ? clamp(Number(S.annotPrefs?.trimVerticalPct) || 0, 0, 20) / 100 : 0;
+    const trimPx = Math.round(innerH * trimFrac);
+    return Math.max(40, innerH - trimPx * 2);
+  }
+
+  #rebuildPrefixY() {
+    if (!S.doc) return;
+    const total = S.doc.pageCount;
+    const gap = this.#continuousGap();
+    const prefix = new Float64Array(total + 2);
+    prefix[1] = 0;
+    const targetW = this.computeTargetWidth(S.readPage);
+    for (let p = 1; p <= total; p++) {
+      prefix[p + 1] = prefix[p] + this.#slotVisibleHeight(p, targetW) + gap;
+    }
+    this.prefixY = prefix;
+    this.totalVirtualHeight = Math.max(0, prefix[total + 1] - gap);
+  }
+
+  #updateVirtualSpacers() {
+    if (!this.isVirtualized() || !S.doc || !this._topSpacer || !this._bottomSpacer) return;
+    const total = S.doc.pageCount;
+    const gap = this.#continuousGap();
+    const { start, end } = this.mountedWindow;
+    if (start > 1) {
+      this._topSpacer.hidden = false;
+      this._topSpacer.style.height = `${Math.max(0, Math.round(this.prefixY[start] - gap))}px`;
+    } else {
+      this._topSpacer.hidden = true;
+      this._topSpacer.style.height = "0px";
+    }
+    if (end < total && end >= 1) {
+      this._bottomSpacer.hidden = false;
+      this._bottomSpacer.style.height = `${Math.max(0, Math.round(this.totalVirtualHeight - this.prefixY[end + 1]))}px`;
+    } else {
+      this._bottomSpacer.hidden = true;
+      this._bottomSpacer.style.height = "0px";
+    }
+  }
+
+  #pageAtScrollY(scrollY) {
+    if (!S.doc) return 1;
+    const total = S.doc.pageCount;
+    let lo = 1;
+    let hi = total;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (this.prefixY[mid] <= scrollY) {
+        lo = mid;
+      } else {
+        hi = mid - 1;
+      }
+    }
+    return clamp(lo, 1, total);
+  }
+
+  #isPageProtected(pageNo) {
+    const wrap = this.slots.get(pageNo);
+    if (!wrap) return false;
+    if (wrap.querySelector(".pdf-sel-layer")) return true;
+    const activeEl = document.activeElement;
+    if (activeEl && wrap.contains(activeEl) && activeEl.closest(".annotationLayer")) return true;
+    return false;
+  }
+
+  #disposeSlotRender(pageNo) {
+    const ref = this.activeTasks.get(pageNo);
+    if (ref?.task) {
+      try {
+        ref.task.cancel();
+      } catch {
+        // Ignore cancellation error.
+      }
+      this.activeTasks.delete(pageNo);
+    }
+    const slot = this.slots.get(pageNo);
+    if (slot) {
+      const canvas = slot.querySelector("canvas");
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+        canvas.remove();
+      }
+      slot.querySelector(".textLayer")?.replaceChildren();
+      slot.querySelector(".annotationLayer")?.replaceChildren();
+      slot.classList.remove("is-ready", "is-rendering");
+    }
+    S.doc?.cleanupPage?.(pageNo);
+    this.renderedPages.delete(pageNo);
+    this.renderedWidths.delete(pageNo);
+    this.canvasPixels.delete(pageNo);
+  }
+
+  #createSlot(pageNo) {
+    const wrap = el("div", "reader-page-wrap");
+    wrap.dataset.page = String(pageNo);
+
+    const slot = el("div", "reader-page-slot");
+    const inner = el("div", "reader-page-inner");
+
+    const textLayer = el("div", "textLayer");
+    const annotationLayer = el("div", "annotationLayer");
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "annot-svg");
+    const initRatio = S.doc?.ratioCache.get(pageNo) || this.basePageHeight / this.basePageWidth;
+    const initVh = Math.max(100, Math.round(1000 * initRatio));
+    svg.setAttribute("viewBox", `0 0 1000 ${initVh}`);
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+    svg.dataset.vh = String(initVh);
+    const pinsLayer = el("div", "annot-pins-layer");
+    const drawLayer = el("div", "annot-draw-layer");
+
+    inner.append(textLayer, annotationLayer, svg, pinsLayer, drawLayer);
+    slot.appendChild(inner);
+
+    const marginLayer = el("div", "margin-comments");
+    const badge = el("span", "reader-page-num", String(pageNo));
+    wrap.append(slot, marginLayer, badge);
+
+    this.applyPageGeometry(wrap, pageNo, this.computeTargetWidth(pageNo));
+    this.slots.set(pageNo, wrap);
+    this.onSlotMounted?.(pageNo, wrap);
+    return wrap;
+  }
+
+  ensureVirtualWindow(anchorPage) {
+    if (!this.isVirtualized() || !S.doc || !this._bottomSpacer) return;
+    const container = $("readerPages");
+    if (!container) return;
+    const total = S.doc.pageCount;
+    const radius = getDeviceMemoryProfile().domWindowRadius;
+    const nextStart = clamp(anchorPage - radius, 1, total);
+    const nextEnd = clamp(anchorPage + radius, 1, total);
+    if (nextStart === this.mountedWindow.start && nextEnd === this.mountedWindow.end) {
+      return;
+    }
+
+    // Unmount slots outside [nextStart, nextEnd]
+    for (const pageNo of [...this.slots.keys()]) {
+      if (pageNo < nextStart || pageNo > nextEnd) {
+        const wrap = this.slots.get(pageNo);
+        this.#disposeSlotRender(pageNo);
+        if (wrap) {
+          this.observer?.unobserve(wrap);
+          wrap.remove();
+        }
+        this.slots.delete(pageNo);
+      }
+    }
+
+    // Mount missing pages in descending order so nextSibling references are already in place
+    let nextRef = this._bottomSpacer;
+    for (let p = nextEnd; p >= nextStart; p--) {
+      let wrap = this.slots.get(p);
+      if (!wrap) {
+        wrap = this.#createSlot(p);
+        this.observer?.observe(wrap);
+      }
+      if (wrap.nextSibling !== nextRef) {
+        container.insertBefore(wrap, nextRef);
+      }
+      nextRef = wrap;
+    }
+
+    this.mountedWindow = { start: nextStart, end: nextEnd };
+    this.#updateVirtualSpacers();
+  }
+
   buildSlots() {
     const container = $("readerPages");
     const scroll = $("readerScroll");
@@ -550,37 +798,7 @@ export class ReaderController {
     container.classList.toggle("is-seamless", seamless);
 
     const frag = document.createDocumentFragment();
-
-    const makeSlot = (pageNo) => {
-      const wrap = el("div", "reader-page-wrap");
-      wrap.dataset.page = String(pageNo);
-
-      const slot = el("div", "reader-page-slot");
-      const inner = el("div", "reader-page-inner");
-
-      const textLayer = el("div", "textLayer");
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("class", "annot-svg");
-      const initRatio = S.doc?.ratioCache.get(pageNo) || this.basePageHeight / this.basePageWidth;
-      const initVh = Math.max(100, Math.round(1000 * initRatio));
-      svg.setAttribute("viewBox", `0 0 1000 ${initVh}`);
-      svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
-      svg.dataset.vh = String(initVh);
-      const pinsLayer = el("div", "annot-pins-layer");
-      const drawLayer = el("div", "annot-draw-layer");
-
-      inner.append(textLayer, svg, pinsLayer, drawLayer);
-      slot.appendChild(inner);
-
-      const marginLayer = el("div", "margin-comments");
-      const badge = el("span", "reader-page-num", String(pageNo));
-      wrap.append(slot, marginLayer, badge);
-
-      this.applyPageGeometry(wrap, pageNo, this.computeTargetWidth(pageNo));
-      this.slots.set(pageNo, wrap);
-      this.onSlotMounted?.(pageNo, wrap);
-      return wrap;
-    };
+    const makeSlot = (pageNo) => this.#createSlot(pageNo);
 
     if (layout === "single") {
       frag.appendChild(makeSlot(S.readPage));
@@ -596,6 +814,26 @@ export class ReaderController {
         }
         frag.appendChild(row);
       }
+    } else if (this.isVirtualized()) {
+      this.#rebuildPrefixY();
+      const topSpacer = el("div", "reader-virtual-spacer");
+      topSpacer.id = "readerTopSpacer";
+      topSpacer.setAttribute("aria-hidden", "true");
+      const bottomSpacer = el("div", "reader-virtual-spacer");
+      bottomSpacer.id = "readerBottomSpacer";
+      bottomSpacer.setAttribute("aria-hidden", "true");
+      this._topSpacer = topSpacer;
+      this._bottomSpacer = bottomSpacer;
+
+      const radius = getDeviceMemoryProfile().domWindowRadius;
+      const start = clamp(S.readPage - radius, 1, S.doc.pageCount);
+      const end = clamp(S.readPage + radius, 1, S.doc.pageCount);
+      frag.appendChild(topSpacer);
+      for (let p = start; p <= end; p++) {
+        frag.appendChild(makeSlot(p));
+      }
+      frag.appendChild(bottomSpacer);
+      this.mountedWindow = { start, end };
     } else {
       for (let p = 1; p <= S.doc.pageCount; p++) {
         frag.appendChild(makeSlot(p));
@@ -603,6 +841,7 @@ export class ReaderController {
     }
 
     container.appendChild(frag);
+    this.#updateVirtualSpacers();
 
     this.observer = new IntersectionObserver(
       (entries) => {
@@ -675,16 +914,20 @@ export class ReaderController {
     if (!container || !S.doc) return;
     const seamless = Boolean(S.annotPrefs?.seamlessPages && this.effectiveLayout() === "continuous");
     container.classList.toggle("is-seamless", seamless);
+    if (this.isVirtualized()) this.#rebuildPrefixY();
     for (const [pageNo, wrap] of this.slots.entries()) {
       this.applyPageGeometry(wrap, pageNo, this.computeTargetWidth(pageNo));
     }
+    this.#updateVirtualSpacers();
   }
 
   applyGeometryOnly() {
     if (!S.doc) return;
+    if (this.isVirtualized()) this.#rebuildPrefixY();
     for (const [pageNo, wrap] of this.slots.entries()) {
       this.applyPageGeometry(wrap, pageNo, this.computeTargetWidth(pageNo));
     }
+    this.#updateVirtualSpacers();
     this.updateZoomUI(this.computeTargetWidth(S.readPage));
   }
 
@@ -707,6 +950,7 @@ export class ReaderController {
 
     const seamless = Boolean(S.annotPrefs?.seamlessPages && layout === "continuous");
     container?.classList.toggle("is-seamless", seamless);
+    if (this.isVirtualized()) this.#rebuildPrefixY();
 
     for (const [pageNo, wrap] of this.slots.entries()) {
       const targetW = this.computeTargetWidth(pageNo);
@@ -718,6 +962,7 @@ export class ReaderController {
         }
       }
     }
+    this.#updateVirtualSpacers();
     this.updateZoomUI(this.computeTargetWidth(S.readPage));
   }
 
@@ -794,7 +1039,16 @@ export class ReaderController {
 
       this.renderedWidths.set(pageNo, targetW);
       this.renderedPages.add(pageNo);
+      this.canvasPixels.set(pageNo, buffer.width * buffer.height);
+      const prevVisH = wrap.querySelector(".reader-page-slot")?.offsetHeight || 0;
       this.applyPageGeometry(wrap, pageNo, targetW);
+      if (this.isVirtualized()) {
+        const newVisH = wrap.querySelector(".reader-page-slot")?.offsetHeight || 0;
+        if (Math.abs(newVisH - prevVisH) > 1) {
+          this.#rebuildPrefixY();
+          this.#updateVirtualSpacers();
+        }
+      }
       wrap.classList.remove("is-rendering");
       wrap.classList.add("is-ready");
 
@@ -802,6 +1056,13 @@ export class ReaderController {
       if (textLayer) {
         await S.doc.renderTextLayer(pageNo, textLayer, targetW);
         this.onTextLayerReady?.(pageNo, textLayer);
+      }
+      const annotLayer = inner.querySelector(".annotationLayer");
+      if (annotLayer && typeof S.doc.renderAnnotationLayer === "function") {
+        await S.doc.renderAnnotationLayer(pageNo, annotLayer, targetW, {
+          onNavigatePage: (target, from) => this.navigateFromLink(target, from),
+          onShowNativeNote: (info) => this.onShowNativeNote?.(info),
+        });
       }
       this.evictDistantPages(S.readPage, pageNo);
     } catch {
@@ -818,23 +1079,30 @@ export class ReaderController {
   evictDistantPages(anchorPage, keepPage = anchorPage) {
     if (this.effectiveLayout() === "single") return;
     for (const pageNo of [...this.renderedPages]) {
-      if (pageNo === keepPage || this.activeTasks.has(pageNo)) continue;
+      if (pageNo === keepPage || this.activeTasks.has(pageNo) || this.#isPageProtected(pageNo)) continue;
       if (Math.abs(pageNo - anchorPage) > EVICT_DISTANCE) {
-        const slot = this.slots.get(pageNo);
-        if (slot) {
-          const canvas = slot.querySelector("canvas");
-          if (canvas) {
-            canvas.width = 0;
-            canvas.height = 0;
-            canvas.remove();
-          }
-          slot.querySelector(".textLayer")?.replaceChildren();
-          slot.classList.remove("is-ready");
-        }
-        S.doc?.cleanupPage?.(pageNo);
-        this.renderedPages.delete(pageNo);
-        this.renderedWidths.delete(pageNo);
+        this.#disposeSlotRender(pageNo);
       }
+    }
+
+    const budget = getDeviceMemoryProfile().canvasPixelBudget;
+    let totalPixels = 0;
+    for (const px of this.canvasPixels.values()) totalPixels += px;
+
+    while (totalPixels > budget && this.renderedPages.size > 2) {
+      let victim = null;
+      let victimDist = -1;
+      for (const pageNo of this.renderedPages) {
+        if (pageNo === keepPage || this.activeTasks.has(pageNo) || this.#isPageProtected(pageNo)) continue;
+        const dist = Math.abs(pageNo - anchorPage);
+        if (dist > victimDist) {
+          victimDist = dist;
+          victim = pageNo;
+        }
+      }
+      if (victim === null) break;
+      totalPixels -= this.canvasPixels.get(victim) || 0;
+      this.#disposeSlotRender(victim);
     }
   }
 
@@ -844,6 +1112,30 @@ export class ReaderController {
     if (!scroll) return;
     const total = S.doc.pageCount;
     if (total <= 0) return;
+
+    if (this.isVirtualized()) {
+      const approxY = Math.max(0, scroll.scrollTop + scroll.clientHeight * 0.28 - 24);
+      const anchor = this.#pageAtScrollY(approxY);
+      this.ensureVirtualWindow(anchor);
+      const viewTop = scroll.getBoundingClientRect().top + scroll.clientHeight * 0.28;
+      let closestPage = anchor;
+      let bestDist = Infinity;
+      for (const [pageNo, slot] of this.slots.entries()) {
+        const rect = slot.getBoundingClientRect();
+        const midY = (rect.top + rect.bottom) / 2;
+        const dist = Math.abs(midY - viewTop);
+        if (dist < bestDist) {
+          bestDist = dist;
+          closestPage = pageNo;
+        }
+      }
+      if (closestPage !== S.readPage) {
+        S.readPage = closestPage;
+        this.onPageChange?.(S.readPage, S.doc.pageCount);
+      }
+      return;
+    }
+
     const viewTop = scroll.getBoundingClientRect().top + scroll.clientHeight * 0.28;
 
     let lo = 1;
@@ -891,6 +1183,16 @@ export class ReaderController {
     if (this.effectiveLayout() === "single") {
       this.buildSlots();
       $("readerScroll")?.scrollTo({ top: 0, behavior: "auto" });
+    } else if (this.isVirtualized()) {
+      const scroll = $("readerScroll");
+      this.ensureVirtualWindow(target);
+      const slot = this.slots.get(target);
+      if (slot && scroll) {
+        const topOffset = 62;
+        const top = target === 1 ? 0 : Math.max(0, slot.offsetTop - topOffset);
+        scroll.scrollTo({ top, behavior: smooth ? "smooth" : "auto" });
+      }
+      this.renderSlot(target);
     } else {
       const slot = this.slots.get(target);
       const scroll = $("readerScroll");
@@ -924,6 +1226,7 @@ export class ReaderController {
         scroll.scrollTo({ top, behavior: "auto" });
       }
     } else {
+      if (this.isVirtualized()) this.ensureVirtualWindow(target);
       const slot = this.slots.get(target);
       if (slot && scroll) {
         const inner = slot.querySelector(".reader-page-inner");

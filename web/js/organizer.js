@@ -20,6 +20,7 @@ export class OrganizerController {
     this._lastSelFirst = null;
     this._lastSelLast = null;
     this._lastPaintedMode = null;
+    this._renderedThumbCards = new Map();
   }
 
   init() {
@@ -29,9 +30,10 @@ export class OrganizerController {
     this.observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
           const card = entry.target;
-          this.observer.unobserve(card);
+          card.dataset.thumbVisible = entry.isIntersecting ? "1" : "0";
+          if (!entry.isIntersecting) continue;
+          if (card.querySelector(".page-thumb-frame img") || card.dataset.loadingThumb === "1") continue;
           this.renderCardThumb(Number(card.dataset.page), card);
         }
       },
@@ -158,17 +160,33 @@ export class OrganizerController {
 
   async renderCardThumb(pageNo, card) {
     if (!S.doc) return;
+    card.dataset.loadingThumb = "1";
     try {
       const url = await S.doc.renderThumbnail(pageNo, 240);
       const ph = card.querySelector(".page-ph");
-      if (!ph) return;
+      if (!ph || !card.isConnected) return;
       const img = new Image();
       img.alt = `Página ${pageNo}`;
       img.draggable = false;
       img.src = url;
-      img.onload = () => ph.replaceWith(img);
+      img.onload = () => {
+        if (ph.isConnected) {
+          ph.replaceWith(img);
+          this._renderedThumbCards.delete(pageNo);
+          this._renderedThumbCards.set(pageNo, card);
+          for (const [oldPage, oldCard] of [...this._renderedThumbCards.entries()]) {
+            if (this._renderedThumbCards.size <= 60) break;
+            if (oldPage === pageNo || oldCard.dataset.thumbVisible === "1") continue;
+            const oldImg = oldCard.querySelector(".page-thumb-frame img");
+            if (oldImg) oldImg.replaceWith(el("div", "page-ph"));
+            this._renderedThumbCards.delete(oldPage);
+          }
+        }
+      };
     } catch {
       // Keep placeholder if rendering fails.
+    } finally {
+      delete card.dataset.loadingThumb;
     }
   }
 
@@ -177,6 +195,7 @@ export class OrganizerController {
     $("pageGrid")?.replaceChildren();
     this.builtForDoc = null;
     this._cardByPage.clear();
+    this._renderedThumbCards.clear();
     this._lastSelSet.clear();
     this._lastSelFirst = null;
     this._lastSelLast = null;
@@ -196,6 +215,7 @@ export class OrganizerController {
     this.observer?.disconnect();
     grid.replaceChildren();
     this._cardByPage.clear();
+    this._renderedThumbCards.clear();
     this._lastSelSet.clear();
     this._lastSelFirst = null;
     this._lastSelLast = null;

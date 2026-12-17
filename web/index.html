@@ -350,6 +350,9 @@ try {
               <button type="button" class="btn btn-ghost sm" id="libClearRecentBtn">Liberar recentes</button>
               <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar estante</button>
             </div>
+            <div class="lib-drawer-stack">
+              <button type="button" class="btn btn-ghost sm" id="libPrecacheHeavyEditorBtn">Baixar motor p/ editar PDFs grandes (~4,8 MB)</button>
+            </div>
           </div>
         </details>
       </section>
@@ -587,6 +590,10 @@ try {
         <span class="count-pill" id="readAnnotCount" hidden>0</span>
       </button>
 
+      <button type="button" class="icon-btn read-only-btn topbar-pin-btn" id="topbarPinBtn" aria-pressed="false" title="Fixar barra superior (desativar auto-ocultar)" aria-label="Fixar barra superior">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+      </button>
+
       <button type="button" class="icon-btn tool-only-btn" id="themeCycleBtn" aria-label="Alternar tema" title="Alternar tema"></button>
 
       <button type="button" class="icon-btn read-only-btn" id="desktopMoreBtn" aria-label="Opções" aria-expanded="false" aria-haspopup="menu" title="Opções">
@@ -713,11 +720,24 @@ try {
         <div class="scrubber-tooltip is-top" id="scrubberTooltip" hidden></div>
       </div>
 
+      <button type="button" class="jump-back-pill" id="jumpBackBtn" title="Voltar à página anterior (Alt+←)" hidden>
+        ← Voltar pág. <span id="jumpBackPageNum">1</span>
+      </button>
+
+      <div class="annot-popover pdf-native-note-pop" id="pdfNativeNotePopover" role="dialog" aria-label="Anotação do PDF" hidden>
+        <div class="pdf-native-note-head">
+          <strong id="pdfNativeNoteAuthor">Nota do PDF</strong>
+          <button type="button" class="icon-btn sm" id="pdfNativeNoteClose" aria-label="Fechar">✕</button>
+        </div>
+        <p class="pdf-native-note-body" id="pdfNativeNoteBody"></p>
+      </div>
+
       <!-- Full-Text PDF Search Bar (⌘F) -->
       <div class="read-search-bar" id="readSearchBar" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <input type="search" id="searchInput" placeholder="Buscar no PDF…" autocomplete="off" spellcheck="false" aria-label="Buscar no PDF">
         <span class="search-count" id="searchMatchCount"></span>
+        <button type="button" class="btn btn-ghost sm search-cancel-btn" id="searchCancelBtn" hidden>Parar</button>
         <button type="button" class="icon-btn sm" id="searchPrevBtn" aria-label="Ocorrência anterior" title="Anterior (Shift+Enter)">↑</button>
         <button type="button" class="icon-btn sm" id="searchNextBtn" aria-label="Próxima ocorrência" title="Próxima (Enter)">↓</button>
         <button type="button" class="icon-btn sm" id="searchCloseBtn" aria-label="Fechar busca" title="Fechar (Esc)">✕</button>
@@ -1344,6 +1364,18 @@ try {
           </button>
         </div>
       </div>
+      <div class="pill-pop-row">
+        <span class="pill-pop-label">Rotação</span>
+        <div class="seg-group" role="group" aria-label="Rotacionar páginas do PDF">
+          <button type="button" class="icon-btn sm" id="pdfRotateLeftBtn" title="Girar 90° à esquerda (Shift+R)" aria-label="Girar 90° à esquerda">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button type="button" class="zoom-readout" id="pdfRotateResetBtn" title="Restaurar rotação (0°)">0°</button>
+          <button type="button" class="icon-btn sm" id="pdfRotateRightBtn" title="Girar 90° à direita (R)" aria-label="Girar 90° à direita">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          </button>
+        </div>
+      </div>
     </div>
 
     <div class="pill-pop-section" id="pillViewEbook" hidden>
@@ -1445,6 +1477,23 @@ try {
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
       <span>Abrir outro arquivo…</span>
     </button>
+    <button type="button" class="pill-menu-item" id="pillPrintBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      <span>Imprimir</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="pillExportPdfBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>Exportar PDF com anotações</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="pillExportMdBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+      <span>Exportar notas (.md)</span>
+    </button>
+    <div id="pillRecentDocsGroup" hidden>
+      <div class="pill-menu-divider"></div>
+      <p class="pill-menu-heading">RECENTES</p>
+      <div class="pill-recent-list" id="pillRecentDocsList"></div>
+    </div>
     <div id="pillPdfModesGroup">
       <div class="pill-menu-divider"></div>
       <p class="pill-menu-heading">UTILITÁRIOS PDF</p>
@@ -1492,8 +1541,8 @@ try {
 <div class="large-warning-backdrop" id="largeWarning" role="dialog" aria-modal="true" aria-labelledby="largeWarningTitle" hidden>
   <div class="large-warning-dialog">
     <div class="large-warning-copy">
-      <strong id="largeWarningTitle">Arquivo grande: <span id="largeFileName"></span> (<span id="largeFileSize"></span>)</strong>
-      <p>Arquivos muito grandes consomem mais memória RAM do dispositivo. Deseja continuar?</p>
+      <strong id="largeWarningTitle"><span id="largeWarningHeading">Confirmar armazenamento:</span> <span id="largeFileName"></span> <span id="largeFileSize"></span></strong>
+      <p id="largeWarningBody">Deseja continuar?</p>
     </div>
     <div class="large-warning-actions">
       <button type="button" class="btn btn-ghost" id="cancelLarge">Cancelar</button>
@@ -1512,6 +1561,10 @@ try {
   <button type="button" class="pill-menu-item" id="bookCtxOpenBtn" role="menuitem">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
     <span id="bookCtxOpenLabel">Abrir livro</span>
+  </button>
+  <button type="button" class="pill-menu-item" id="bookCtxOpenWindowBtn" role="menuitem">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v5h5M9 14l6-6"/></svg>
+    <span>Abrir em nova janela</span>
   </button>
   <button type="button" class="pill-menu-item" id="bookCtxPinBtn" role="menuitem" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>

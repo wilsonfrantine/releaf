@@ -1,25 +1,31 @@
 /** Format-agnostic PDF adapter wrapping PDF.js (reading/rendering) and pdf-lib (editing). */
 
 import { sampleSmoothCurve } from "../ink-recognizer.js";
-import { resolveAnnotStyle } from "../state.js";
+import { extractPagesHeavy, splitSegmentsHeavy } from "../pdfium-editor.js";
+import { getDeviceMemoryProfile, resolveAnnotStyle } from "../state.js";
 import { computeFileFingerprint } from "../storage.js";
 import { fileStem, fillTemplate, pdfFilename, toWinAnsi } from "../utils.js";
 import { ensurePdfJs, ensurePdfLib } from "../vendor-loader.js";
 
 export const LARGE_FILE_BYTES = 700 * 1024 * 1024;
+export const PDF_LIB_EDIT_MAX_BYTES = 250 * 1024 * 1024;
 const RANGE_THRESHOLD_BYTES = 8 * 1024 * 1024;
+const ARRAY_BUFFER_FALLBACK_MAX_BYTES = 32 * 1024 * 1024;
 const MAX_THUMB_CACHE = 160;
 
 async function openPdfJsDocument(file, pdfjsLib) {
+  const profile = getDeviceMemoryProfile();
   if (file.size > RANGE_THRESHOLD_BYTES && pdfjsLib.PDFDataRangeTransport) {
     class FileRangeTransport extends pdfjsLib.PDFDataRangeTransport {
       constructor(targetFile) {
         super(targetFile.size, null, false);
         this.file = targetFile;
         this._aborted = false;
+        this._onReadError = null;
       }
 
       requestDataRange(begin, end) {
+        if (this._aborted) return;
         this.file
           .slice(begin, end)
           .arrayBuffer()
@@ -28,8 +34,11 @@ async function openPdfJsDocument(file, pdfjsLib) {
               this.onDataRange(begin, new Uint8Array(buf));
             }
           })
-          .catch(() => {
-            // Range read failure triggers fallback below if initial open fails.
+          .catch((err) => {
+            if (!this._aborted) {
+              this._aborted = true;
+              this._onReadError?.(err);
+            }
           });
       }
 
@@ -39,23 +48,32 @@ async function openPdfJsDocument(file, pdfjsLib) {
     }
 
     const transport = new FileRangeTransport(file);
+    const ioErrorPromise = new Promise((_, reject) => {
+      transport._onReadError = (err) => {
+        reject(new Error(`Falha ao ler trecho do arquivo (${err?.message || "arquivo inacessível"}).`));
+      };
+    });
     const task = pdfjsLib.getDocument({
       range: transport,
       length: file.size,
-      rangeChunkSize: 65536,
+      rangeChunkSize: profile.sparseChunkSize,
       disableAutoFetch: true,
       disableStream: true,
     });
     try {
-      const pdf = await task.promise;
+      const pdf = await Promise.race([task.promise, ioErrorPromise]);
       return { task, pdf };
     } catch (err) {
-      if (err?.name === "PasswordException") {
-        await task.destroy().catch(() => {});
+      transport.abort();
+      await task.destroy().catch(() => {});
+      if (err?.name === "PasswordException" || file.size > ARRAY_BUFFER_FALLBACK_MAX_BYTES) {
         throw err;
       }
-      await task.destroy().catch(() => {});
     }
+  }
+
+  if (file.size > ARRAY_BUFFER_FALLBACK_MAX_BYTES && !pdfjsLib.PDFDataRangeTransport) {
+    throw new Error("Leitura por trechos indisponível para arquivo grande.");
   }
 
   const data = new Uint8Array(await file.arrayBuffer());
@@ -258,7 +276,22 @@ export class PdfDocumentAdapter {
     this.sizeCache = new Map();
     this.textCache = new Map();
     this._pageRefs = new Map();
+    this.formValues = new Map();
+    this.extraRotation = 0;
+    this.isLikelyScanned = null;
     this._disposed = false;
+  }
+
+  #effectivePageRotation(page) {
+    return ((page?.rotate || 0) + (this.extraRotation || 0)) % 360;
+  }
+
+  setExtraRotation(deg) {
+    const norm = ((Math.round(Number(deg) || 0) % 360) + 360) % 360;
+    const valid = [0, 90, 180, 270].includes(norm) ? norm : 0;
+    this.extraRotation = valid;
+    this.ratioCache.clear();
+    this.sizeCache.clear();
   }
 
   async readBytes() {
@@ -321,17 +354,19 @@ export class PdfDocumentAdapter {
   async getPageViewport(pageNo, scale = 1) {
     const page = await this.pdf.getPage(pageNo);
     this._pageRefs.set(pageNo, page);
-    const base = page.getViewport({ scale: 1 });
+    const rot = this.#effectivePageRotation(page);
+    const base = page.getViewport({ scale: 1, rotation: rot });
     this.ratioCache.set(pageNo, base.height / base.width);
     this.sizeCache.set(pageNo, { width: base.width, height: base.height });
-    const viewport = scale === 1 ? base : page.getViewport({ scale });
+    const viewport = scale === 1 ? base : page.getViewport({ scale, rotation: rot });
     return { page, viewport };
   }
 
   async renderPageToCanvas(pageNo, canvas, targetCssWidth, dpr = 1, activeTaskRef = null) {
     const page = await this.pdf.getPage(pageNo);
     this._pageRefs.set(pageNo, page);
-    const base = page.getViewport({ scale: 1 });
+    const rot = this.#effectivePageRotation(page);
+    const base = page.getViewport({ scale: 1, rotation: rot });
     const ratio = base.height / base.width;
     this.ratioCache.set(pageNo, ratio);
     this.sizeCache.set(pageNo, { width: base.width, height: base.height });
@@ -345,7 +380,7 @@ export class PdfDocumentAdapter {
 
     const cssScale = targetCssWidth / base.width;
     const renderScale = cssScale * safeDpr;
-    const viewport = page.getViewport({ scale: renderScale });
+    const viewport = page.getViewport({ scale: renderScale, rotation: rot });
 
     canvas.width = Math.max(1, Math.floor(viewport.width));
     canvas.height = Math.max(1, Math.floor(viewport.height));
@@ -430,6 +465,13 @@ export class PdfDocumentAdapter {
     const url = canvas.toDataURL("image/jpeg", 0.78);
     canvas.width = 0;
     canvas.height = 0;
+    if (!this._pageRefs.has(pageNo)) {
+      try {
+        page.cleanup?.();
+      } catch {
+        // Ignore cleanup errors.
+      }
+    }
     if (this.thumbCache.size >= MAX_THUMB_CACHE) {
       const oldestKey = this.thumbCache.keys().next().value;
       if (oldestKey !== undefined) this.thumbCache.delete(oldestKey);
@@ -438,49 +480,110 @@ export class PdfDocumentAdapter {
     return url;
   }
 
+  #setBoundedTextCache(pageNo, text) {
+    const cap = Math.max(20, getDeviceMemoryProfile().searchCachePages);
+    if (this.textCache.has(pageNo)) {
+      this.textCache.delete(pageNo);
+    } else if (this.textCache.size >= cap) {
+      const oldest = this.textCache.keys().next().value;
+      if (oldest !== undefined) this.textCache.delete(oldest);
+    }
+    this.textCache.set(pageNo, text);
+  }
+
   async getPageText(pageNo) {
     if (this.textCache.has(pageNo)) {
-      return this.textCache.get(pageNo);
+      const hit = this.textCache.get(pageNo);
+      this.textCache.delete(pageNo);
+      this.textCache.set(pageNo, hit);
+      return hit;
     }
+    let page = null;
     try {
-      const page = await this.pdf.getPage(pageNo);
+      page = await this.pdf.getPage(pageNo);
       const tc = await page.getTextContent();
       const text = (tc.items || []).map((it) => it.str || "").join(" ");
-      this.textCache.set(pageNo, text);
+      this.#setBoundedTextCache(pageNo, text);
       return text;
     } catch {
-      this.textCache.set(pageNo, "");
+      this.#setBoundedTextCache(pageNo, "");
       return "";
+    } finally {
+      if (page && !this._pageRefs.has(pageNo)) {
+        try {
+          page.cleanup?.();
+        } catch {
+          // Ignore cleanup errors.
+        }
+      }
     }
+  }
+
+  async detectScannedPdf() {
+    if (this.isLikelyScanned !== null) return this.isLikelyScanned;
+    if (!this.pdf || this.pageCount <= 0) {
+      this.isLikelyScanned = false;
+      return false;
+    }
+    const samplePages = [...new Set([
+      1,
+      Math.min(2, this.pageCount),
+      Math.max(1, Math.ceil(this.pageCount / 2)),
+    ])];
+    let totalChars = 0;
+    for (const p of samplePages) {
+      const txt = await this.getPageText(p);
+      totalChars += txt.replace(/\s+/g, "").length;
+      if (totalChars >= 20) {
+        this.isLikelyScanned = false;
+        return false;
+      }
+    }
+    this.isLikelyScanned = totalChars < 20;
+    return this.isLikelyScanned;
   }
 
   async renderTextLayer(pageNo, container, targetCssWidth) {
     if (!container) return;
     try {
       const page = await this.pdf.getPage(pageNo);
-      const base = page.getViewport({ scale: 1 });
+      const rotAngle = this.#effectivePageRotation(page);
+      const base = page.getViewport({ scale: 1, rotation: rotAngle });
       const cssScale = targetCssWidth / base.width;
-      const viewport = page.getViewport({ scale: cssScale });
+      const viewport = page.getViewport({ scale: cssScale, rotation: rotAngle });
       const textContent = await page.getTextContent();
       const staging = document.createElement("div");
       staging.style.setProperty("--scale-factor", String(cssScale));
-      const renderTask = globalThis.pdfjsLib.renderTextLayer({
-        textContentSource: textContent,
-        container: staging,
-        viewport,
-        textDivs: [],
-      });
-      await (renderTask?.promise || renderTask);
+      staging.style.setProperty("--total-scale-factor", String(cssScale));
+      const pdfjs = globalThis.pdfjsLib;
+      if (pdfjs?.TextLayer) {
+        const textLayer = new pdfjs.TextLayer({
+          textContentSource: textContent,
+          container: staging,
+          viewport,
+        });
+        await textLayer.render();
+      } else if (pdfjs?.renderTextLayer) {
+        const renderTask = pdfjs.renderTextLayer({
+          textContentSource: textContent,
+          container: staging,
+          viewport,
+          textDivs: [],
+        });
+        await (renderTask?.promise || renderTask);
+      }
       const startOfContent = document.createElement("div");
       startOfContent.className = "startOfContent";
       staging.prepend(startOfContent);
-      const endOfContent = document.createElement("div");
-      endOfContent.className = "endOfContent";
-      staging.append(endOfContent);
+      if (!staging.querySelector(".endOfContent")) {
+        const endOfContent = document.createElement("div");
+        endOfContent.className = "endOfContent";
+        staging.append(endOfContent);
+      }
 
       container.dataset.baseWidth = String(base.width);
       const rot = staging.getAttribute("data-main-rotation");
-      if (rot !== null) {
+      if (rot !== null && rot !== "0") {
         container.setAttribute("data-main-rotation", rot);
       } else {
         container.removeAttribute("data-main-rotation");
@@ -497,6 +600,7 @@ export class PdfDocumentAdapter {
         container.style.bottom = "";
       }
       container.style.setProperty("--scale-factor", String(cssScale));
+      container.style.setProperty("--total-scale-factor", String(cssScale));
       container.replaceChildren(...staging.childNodes);
       container.dataset.tlGen = String((Number(container.dataset.tlGen) || 0) + 1);
     } catch {
@@ -504,9 +608,255 @@ export class PdfDocumentAdapter {
     }
   }
 
+  async renderAnnotationLayer(
+    pageNo,
+    container,
+    targetCssWidth,
+    { onNavigatePage = null, onExternalLink = null, onShowNativeNote = null } = {}
+  ) {
+    if (!container || !this.pdf) return;
+    try {
+      const page = await this.pdf.getPage(pageNo);
+      const annots = await page.getAnnotations({ intent: "display" });
+      if (!container.isConnected) return;
+      if (!annots?.length) {
+        container.replaceChildren();
+        return;
+      }
+
+      const rotAngle = this.#effectivePageRotation(page);
+      const base = page.getViewport({ scale: 1, rotation: rotAngle });
+      const vw = Math.max(1, base.width);
+      const vh = Math.max(1, base.height);
+      const frag = document.createDocumentFragment();
+
+      const applyNormBox = (node, rect) => {
+        const vpRect = base.convertToViewportRectangle(rect);
+        const x1 = Math.min(vpRect[0], vpRect[2]);
+        const y1 = Math.min(vpRect[1], vpRect[3]);
+        const x2 = Math.max(vpRect[0], vpRect[2]);
+        const y2 = Math.max(vpRect[1], vpRect[3]);
+        const left = clampCoord(x1 / vw, 0, 1);
+        const top = clampCoord(y1 / vh, 0, 1);
+        const right = clampCoord(x2 / vw, 0, 1);
+        const bottom = clampCoord(y2 / vh, 0, 1);
+        node.style.left = `${(left * 100).toFixed(3)}%`;
+        node.style.top = `${(top * 100).toFixed(3)}%`;
+        node.style.width = `${(Math.max(0.008, right - left) * 100).toFixed(3)}%`;
+        node.style.height = `${(Math.max(0.008, bottom - top) * 100).toFixed(3)}%`;
+      };
+
+      for (const annot of annots) {
+        if (!Array.isArray(annot?.rect) || annot.rect.length < 4) continue;
+
+        if (annot.subtype === "Link") {
+          const rawUrl = annot.url || annot.unsafeUrl || "";
+          if (rawUrl) {
+            let safeUrl = null;
+            try {
+              const parsed = new URL(rawUrl);
+              if (["http:", "https:", "mailto:"].includes(parsed.protocol)) {
+                safeUrl = parsed.href;
+              }
+            } catch {
+              safeUrl = null;
+            }
+            if (!safeUrl) continue;
+            const link = document.createElement("a");
+            link.className = "pdf-link-annot is-external";
+            link.href = safeUrl;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.title = `Abrir link externo: ${safeUrl}`;
+            link.setAttribute("aria-label", `Abrir link externo: ${safeUrl}`);
+            applyNormBox(link, annot.rect);
+            link.addEventListener("click", (e) => {
+              e.stopPropagation();
+              onExternalLink?.(safeUrl, e);
+            });
+            frag.appendChild(link);
+            continue;
+          }
+
+          if (annot.dest || annot.action === "GoTo") {
+            const link = document.createElement("a");
+            link.className = "pdf-link-annot is-internal";
+            link.href = "#";
+            link.title = "Ir para o destino no documento";
+            link.setAttribute("aria-label", "Ir para o destino no documento");
+            applyNormBox(link, annot.rect);
+            link.addEventListener("click", async (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              try {
+                const dest = typeof annot.dest === "string"
+                  ? await this.pdf.getDestination(annot.dest)
+                  : annot.dest;
+                if (Array.isArray(dest) && dest[0]) {
+                  const idx = await this.pdf.getPageIndex(dest[0]);
+                  if (Number.isInteger(idx) && idx >= 0 && idx < this.pageCount) {
+                    onNavigatePage?.(idx + 1, pageNo);
+                  }
+                }
+              } catch {
+                // Ignore broken internal link targets.
+              }
+            });
+            frag.appendChild(link);
+            continue;
+          }
+        }
+
+        if (annot.subtype === "Widget" && annot.fieldName && !annot.pushButton) {
+          const fieldKey = annot.fieldName;
+          const stored = this.formValues.has(fieldKey)
+            ? this.formValues.get(fieldKey)
+            : annot.fieldValue;
+
+          if (annot.fieldType === "Tx") {
+            const elField = document.createElement(annot.multiLine ? "textarea" : "input");
+            if (!annot.multiLine) {
+              elField.type = annot.password ? "password" : "text";
+            }
+            elField.className = "pdf-form-field is-text";
+            elField.value = String(stored ?? "");
+            if (annot.readOnly) elField.readOnly = true;
+            if (annot.maxLen > 0) elField.maxLength = annot.maxLen;
+            elField.setAttribute("aria-label", annot.alternativeText || fieldKey);
+            const approxFontPx = clampCoord(
+              (Math.abs(annot.rect[3] - annot.rect[1]) * (targetCssWidth / vw)) * 0.68,
+              9,
+              22
+            );
+            elField.style.fontSize = `${approxFontPx.toFixed(1)}px`;
+            applyNormBox(elField, annot.rect);
+            elField.addEventListener("input", () => {
+              this.formValues.set(fieldKey, elField.value);
+            });
+            elField.addEventListener("click", (e) => e.stopPropagation());
+            frag.appendChild(elField);
+            continue;
+          }
+
+          if (annot.fieldType === "Btn") {
+            const input = document.createElement("input");
+            input.className = annot.radioButton ? "pdf-form-field is-radio" : "pdf-form-field is-check";
+            input.type = annot.radioButton ? "radio" : "checkbox";
+            if (annot.radioButton) {
+              input.name = `pdf-radio-${fieldKey}`;
+              input.checked = stored === annot.buttonValue;
+            } else {
+              const exp = annot.exportValue || "Yes";
+              input.checked = stored === true || stored === exp || stored === "Yes";
+            }
+            if (annot.readOnly) input.disabled = true;
+            input.setAttribute("aria-label", annot.alternativeText || fieldKey);
+            applyNormBox(input, annot.rect);
+            input.addEventListener("change", () => {
+              if (annot.radioButton) {
+                if (input.checked) this.formValues.set(fieldKey, annot.buttonValue || "Yes");
+              } else {
+                this.formValues.set(fieldKey, input.checked ? (annot.exportValue || "Yes") : "Off");
+              }
+            });
+            input.addEventListener("click", (e) => e.stopPropagation());
+            frag.appendChild(input);
+            continue;
+          }
+
+          if (annot.fieldType === "Ch" && Array.isArray(annot.options)) {
+            const sel = document.createElement("select");
+            sel.className = "pdf-form-field is-select";
+            if (annot.readOnly) sel.disabled = true;
+            sel.setAttribute("aria-label", annot.alternativeText || fieldKey);
+            for (const opt of annot.options) {
+              const option = document.createElement("option");
+              option.value = opt.exportValue ?? opt.displayValue ?? "";
+              option.textContent = opt.displayValue ?? opt.exportValue ?? "";
+              sel.appendChild(option);
+            }
+            if (stored !== undefined && stored !== null) {
+              sel.value = Array.isArray(stored) ? String(stored[0] ?? "") : String(stored);
+            }
+            applyNormBox(sel, annot.rect);
+            sel.addEventListener("change", () => {
+              this.formValues.set(fieldKey, sel.value);
+            });
+            sel.addEventListener("click", (e) => e.stopPropagation());
+            frag.appendChild(sel);
+            continue;
+          }
+        }
+
+        const noteText = (annot.contentsObj?.str || annot.contents || "").trim();
+        if (noteText && annot.subtype !== "Link" && annot.subtype !== "Widget") {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "pdf-native-note";
+          btn.title = "Ver anotação do PDF";
+          btn.setAttribute("aria-label", "Ver anotação nativa do PDF");
+          btn.textContent = "💬";
+          const vpRect = base.convertToViewportRectangle(annot.rect);
+          const left = clampCoord(Math.min(vpRect[0], vpRect[2]) / vw, 0, 0.96);
+          const top = clampCoord(Math.min(vpRect[1], vpRect[3]) / vh, 0, 0.96);
+          btn.style.left = `${(left * 100).toFixed(3)}%`;
+          btn.style.top = `${(top * 100).toFixed(3)}%`;
+          btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            onShowNativeNote?.({
+              pageNo,
+              author: (annot.titleObj?.str || annot.title || "").trim(),
+              text: noteText,
+              anchorEl: btn,
+            });
+          });
+          frag.appendChild(btn);
+        }
+      }
+
+      container.replaceChildren(frag);
+    } catch {
+      // Ignore malformed annotation entries without blocking page interaction.
+    }
+  }
+
+  #applyFormValuesToPdfLibDoc(doc) {
+    if (!this.formValues.size) return;
+    let form = null;
+    try {
+      form = doc.getForm();
+    } catch {
+      return;
+    }
+    for (const [name, value] of this.formValues.entries()) {
+      try {
+        const field = form.getField(name);
+        if (!field) continue;
+        if (typeof field.setText === "function") {
+          field.setText(String(value ?? ""));
+        } else if (typeof field.check === "function" && typeof field.uncheck === "function") {
+          if (value && value !== "Off") field.check();
+          else field.uncheck();
+        } else if (typeof field.select === "function") {
+          field.select(String(value ?? ""));
+        }
+      } catch {
+        // Ignore individual unsupported AcroForm fields.
+      }
+    }
+  }
+
+  async exportWithFormValues() {
+    const { PDFDocument } = await ensurePdfLib();
+    const doc = await PDFDocument.load(await this.readBytes());
+    this.#applyFormValuesToPdfLibDoc(doc);
+    return await doc.save();
+  }
+
   async exportWithAnnotations(annotations, filename, onProgress) {
     const { PDFDocument, StandardFonts, rgb, degrees } = await ensurePdfLib();
     const doc = await PDFDocument.load(await this.readBytes());
+    this.#applyFormValuesToPdfLibDoc(doc);
     const pages = doc.getPages();
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const bold = await doc.embedFont(StandardFonts.HelveticaBold);
@@ -578,7 +928,7 @@ export class PdfDocumentAdapter {
             }
             notesSummary.push({
               num: noteSeq,
-              page: p,
+              page: item.sourcePage || p,
               kind: "Destaque",
               quote: item.quote || "",
               comment: threadText,
@@ -600,7 +950,7 @@ export class PdfDocumentAdapter {
             noteSeq++;
             notesSummary.push({
               num: noteSeq,
-              page: p,
+              page: item.sourcePage || p,
               kind: "Traço",
               quote: "",
               comment: threadText,
@@ -680,7 +1030,7 @@ export class PdfDocumentAdapter {
             noteSeq++;
             notesSummary.push({
               num: noteSeq,
-              page: p,
+              page: item.sourcePage || p,
               kind: "Forma",
               quote: "",
               comment: threadText,
@@ -701,7 +1051,7 @@ export class PdfDocumentAdapter {
             noteSeq++;
             notesSummary.push({
               num: noteSeq,
-              page: p,
+              page: item.sourcePage || p,
               kind: `Texto (${item.text})`,
               quote: "",
               comment: threadText,
@@ -733,7 +1083,7 @@ export class PdfDocumentAdapter {
           });
           notesSummary.push({
             num: noteSeq,
-            page: p,
+            page: item.sourcePage || p,
             kind: "Comentário",
             quote: "",
             comment: threadText || "(Sem texto)",
@@ -756,6 +1106,13 @@ export class PdfDocumentAdapter {
   }
 
   async extractPages(pages, filename, onProgress) {
+    if ((this.size || 0) >= getDeviceMemoryProfile().pdfLibEditMaxBytes && this.file) {
+      return extractPagesHeavy(this.file, pages, {
+        outline: this.outline,
+        filename,
+        onProgress,
+      });
+    }
     const { PDFDocument } = await ensurePdfLib();
     const source = await PDFDocument.load(await this.readBytes());
     const out = await PDFDocument.create();
@@ -783,6 +1140,13 @@ export class PdfDocumentAdapter {
   }
 
   async splitSegments(segs, template, onProgress) {
+    if ((this.size || 0) >= getDeviceMemoryProfile().pdfLibEditMaxBytes && this.file) {
+      return splitSegmentsHeavy(this.file, segs, template, {
+        sourceName: this.name,
+        outline: this.outline,
+        onProgress,
+      });
+    }
     const { PDFDocument } = await ensurePdfLib();
     const source = await PDFDocument.load(await this.readBytes());
     const outputs = [];
@@ -820,6 +1184,12 @@ export class PdfDocumentAdapter {
   }
 
   static async mergeDocuments(adapters, filename, onProgress) {
+    const totalBytes = (adapters || []).reduce((acc, it) => acc + Number(it?.size || it?.file?.size || 0), 0);
+    if (totalBytes > 450 * 1024 * 1024) {
+      throw new Error(
+        "Os PDFs somam mais de 450 MB, acima do limite seguro de junção no navegador. Divida ou extraia os trechos necessários antes de juntar."
+      );
+    }
     const { PDFDocument } = await ensurePdfLib();
     const out = await PDFDocument.create();
     const toc = [];
