@@ -945,15 +945,24 @@
         </div>
         <blockquote class="lookup-quote" id="lookupQuote"></blockquote>
         <div class="lookup-lang-row" id="lookupLangRow">
-          <label for="lookupTargetLang">Traduzir para</label>
-          <select id="lookupTargetLang" class="select-input compact-select" aria-label="Idioma de destino">
-            <option value="pt">Português</option>
-            <option value="en">Inglês</option>
-            <option value="es">Espanhol</option>
-            <option value="fr">Francês</option>
-            <option value="de">Alemão</option>
-            <option value="it">Italiano</option>
-          </select>
+          <span class="lookup-lang-label">Idiomas</span>
+          <div class="lookup-lang-pills">
+            <div class="lang-chip-wrap">
+              <button type="button" class="lang-chip" id="lookupSourceBtn" aria-haspopup="listbox" aria-expanded="false" title="Idioma de origem">
+                <span id="lookupSourceCode">en</span>
+              </button>
+              <div class="lang-chip-menu" id="lookupSourceMenu" role="listbox" aria-label="Idioma de origem" hidden></div>
+            </div>
+            <button type="button" class="icon-mini-btn lookup-swap-btn" id="lookupSwapLangBtn" title="Inverter idiomas" aria-label="Inverter idiomas">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 16V4m0 0L3 8m4-4 4 4M17 8v12m0 0 4-4m-4 4-4-4"/></svg>
+            </button>
+            <div class="lang-chip-wrap">
+              <button type="button" class="lang-chip" id="lookupTargetBtn" aria-haspopup="listbox" aria-expanded="false" title="Idioma de destino">
+                <span id="lookupTargetCode">pt</span>
+              </button>
+              <div class="lang-chip-menu is-right" id="lookupTargetMenu" role="listbox" aria-label="Idioma de destino" hidden></div>
+            </div>
+          </div>
         </div>
         <div class="lookup-body" id="lookupBody"></div>
         <div class="lookup-footer" id="lookupFooter">
@@ -1231,6 +1240,11 @@
                   <span>Traduzir e definir online</span>
                   <input type="checkbox" id="prefOnlineLookup">
                 </label>
+                <div class="opt-subgroup" id="lookupLangsPrefs">
+                  <div class="pill-menu-divider"></div>
+                  <p class="pill-menu-heading">IDIOMAS FREQUENTES</p>
+                  <div class="lang-pref-grid" id="lookupLangsGrid" role="group" aria-label="Idiomas frequentes na tradução"></div>
+                </div>
 
                 <div class="opt-subgroup" id="pdfAdvancedOpts">
                   <label class="pref-toggle">
@@ -1809,6 +1823,99 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
     <span>Tirar da estante</span>
   </button>
+</div>
+
+<!-- ── Read Context Menu (right-click in reading mode) ──────────────── -->
+<div class="book-context-menu read-context-menu" id="readContextMenu" role="menu" aria-label="Menu de leitura" hidden>
+  <div class="read-ctx-group" id="readCtxGroupSelection" hidden>
+    <button type="button" class="pill-menu-item" id="readCtxCopyBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <span>Copiar</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="readCtxHighlightBtn" role="menuitem">
+      <span class="sel-comment-dot" id="readCtxHighlightDot" aria-hidden="true"></span>
+      <span>Destacar</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="readCtxCommentBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <span>Comentar</span>
+    </button>
+    <div class="pill-menu-divider"></div>
+    <button type="button" class="pill-menu-item" id="readCtxTranslateBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
+      <span>Traduzir</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="readCtxDefineBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>Definir e pesquisar</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="readCtxSearchSelBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 15h6"/></svg>
+      <span>Buscar no documento</span>
+    </button>
+  </div>
+
+  <div class="read-ctx-group" id="readCtxGroupAnnot" hidden>
+    <button type="button" class="pill-menu-item" id="readCtxEditAnnotBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      <span>Editar comentário</span>
+    </button>
+    <div class="read-ctx-colors" role="group" aria-label="Alterar cor">
+      <button type="button" class="color-dot sm" data-read-ctx-color="yellow" style="--swatch:#eab308" aria-label="Cor 1"></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="green" style="--swatch:#22c55e" aria-label="Cor 2"></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="blue" style="--swatch:#3b82f6" aria-label="Cor 3"></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="rose" style="--swatch:#f43f5e" aria-label="Cor 4"></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="sepia" style="--swatch:#b47b44" aria-label="Cor 5"></button>
+    </div>
+    <button type="button" class="pill-menu-item" id="readCtxCopyQuoteBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+      <span>Copiar trecho citado</span>
+    </button>
+    <div class="pill-menu-divider"></div>
+    <button type="button" class="pill-menu-item danger-text" id="readCtxDeleteAnnotBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+      <span>Excluir anotação</span>
+    </button>
+  </div>
+
+  <div class="read-ctx-group" id="readCtxGroupPage" hidden>
+    <button type="button" class="pill-menu-item" id="readCtxAddNoteBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M12 8v5M9.5 10.5h5"/></svg>
+      <span>Adicionar nota aqui</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="readCtxBookmarkBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+      <span id="readCtxBookmarkLabel">Marcar página</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="readCtxJumpBackBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
+      <span>Voltar ao ponto anterior</span>
+    </button>
+    <div class="pill-menu-divider"></div>
+    <button type="button" class="pill-menu-item" id="readCtxRotateBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+      <span>Girar página (90°)</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="readCtxFitBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5v14M21 5v14M7 12h10M10 9l-3 3 3 3M14 9l3 3-3 3"/></svg>
+      <span id="readCtxFitLabel">Ajustar à tela</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="readCtxPaperBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>
+      <span id="readCtxPaperLabel">Aparência da página</span>
+    </button>
+    <div class="pill-menu-divider"></div>
+    <button type="button" class="pill-menu-item" id="readCtxSearchDocBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <span>Buscar no documento</span>
+      <kbd class="opt-kbd">⌘F</kbd>
+    </button>
+    <button type="button" class="pill-menu-item" id="readCtxAnnotDockBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      <span>Barra de anotação</span>
+      <kbd class="opt-kbd">A</kbd>
+    </button>
+  </div>
 </div>
 
 <!-- ── Strict Confirmation Modal (Delete / Picker-required Free Space) ─ -->

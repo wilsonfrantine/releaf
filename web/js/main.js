@@ -12,6 +12,7 @@ import { LibraryController } from "./library.js";
 import { OrganizerController } from "./organizer.js";
 import { precacheHeavyEditorAssets, saveOutputFile } from "./pdfium-editor.js";
 import { createPwaLifecycle, isPdfFile } from "./pwa-lifecycle.js";
+import { ReadContextMenuController } from "./read-context-menu.js";
 import { createSidebarNav } from "./sidebar-nav.js";
 import { ReaderController } from "./reader.js";
 import { ReflowReaderController } from "./reflow-reader.js";
@@ -25,6 +26,7 @@ import {
 } from "./sources.js";
 import {
   APP_VERSION,
+  LOOKUP_LANGUAGES,
   S,
   applyPaper,
   applyPaperInk,
@@ -41,6 +43,7 @@ import {
   saveTopbarTools,
   segments,
   selectedPages,
+  toggleEnabledLookupLang,
 } from "./state.js";
 import {
   docKey,
@@ -659,6 +662,28 @@ const annotations = new AnnotationsController({
 function syncLookupPrefsUI() {
   const onlineInput = $("prefOnlineLookup");
   if (onlineInput) onlineInput.checked = Boolean(S.lookupPrefs?.onlineAllowed);
+  const grid = $("lookupLangsGrid");
+  if (grid) {
+    const enabled = new Set(S.lookupPrefs?.enabledLangs || []);
+    const chips = LOOKUP_LANGUAGES.map(({ code, label }) => {
+      const active = enabled.has(code);
+      const btn = el("button", `lang-pref-chip${active ? " is-active" : ""}`);
+      btn.type = "button";
+      btn.setAttribute("aria-pressed", String(active));
+      btn.append(el("span", "", label), el("small", "", code));
+      btn.addEventListener("click", () => {
+        const res = toggleEnabledLookupLang(code);
+        if (!res.ok && res.reason === "min") {
+          toast("Mantenha ao menos 2 idiomas ativos.", 1800);
+          return;
+        }
+        syncLookupPrefsUI();
+        selectionLookup.renderLangMenus();
+      });
+      return btn;
+    });
+    grid.replaceChildren(...chips);
+  }
 }
 
 const selectionLookup = new SelectionLookupController({
@@ -690,6 +715,28 @@ const bookmarks = new BookmarksController({
     if (isMobileViewport()) setSidebarOpen(false);
   },
   onBookmarksChanged: () => scheduleCloudAutoSync?.(),
+});
+
+const readContextMenu = new ReadContextMenuController({
+  annotations,
+  bookmarks,
+  reader,
+  reflowReader,
+  search,
+  selectionLookup,
+  onToggleAnnotDock: () => toggleAnnotDock(),
+  onCycleFit: () => {
+    const next = reader.cycleFit();
+    setReadFitUI(next);
+  },
+  onRotateRight: () => {
+    if (S.doc?.isReflow) setEbookRotation((S.ebookRotation + 90) % 360);
+    else setPdfRotation((S.pdfRotation + 90) % 360);
+  },
+  onCyclePaper: () => {
+    const idx = PAPER_ORDER.indexOf(S.paper);
+    setPaper(PAPER_ORDER[(idx + 1) % PAPER_ORDER.length]);
+  },
 });
 
 const palette = new CommandPalette({
@@ -1535,6 +1582,7 @@ function setMode(mode) {
     annotations.closeNotePopover();
     annotations.hideSelectionPopover();
     selectionLookup.close();
+    readContextMenu.close();
     bookmarks.closeEditor();
   }
 
@@ -1730,6 +1778,7 @@ function showHome({ fromHistory = false } = {}) {
   annotations.closeNotePopover();
   annotations.hideSelectionPopover();
   selectionLookup.close();
+  readContextMenu.close();
   annotations.setDockOpen(false);
   bookmarks.closeEditor();
   reflowReader.closeFootnotePopover();
@@ -1853,6 +1902,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
       await bookmarks.loadForDoc(adapter);
       search.clearForDoc();
       selectionLookup.close();
+      readContextMenu.close();
       lastHasMarginComments = S.annotations.some((a) => a.type === "note" || !!a.comment);
       const savedReading = await idbLoadReadingState(adapter);
 
@@ -1906,6 +1956,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
     await bookmarks.loadForDoc(adapter);
     search.clearForDoc();
     selectionLookup.close();
+    readContextMenu.close();
     lastHasMarginComments = S.annotations.some((a) => a.type === "note" || !!a.comment);
     const savedReading = await idbLoadReadingState(adapter);
     const resumePage =
@@ -2800,6 +2851,7 @@ function bindEvents() {
   });
   document.addEventListener("contextmenu", (e) => {
     if (e.defaultPrevented) return;
+    if (readContextMenu.openFromEvent(e)) return;
     if (isEditableContextTarget(e.target)) return;
     if (window.matchMedia("(pointer: coarse)").matches && e.target?.closest?.("#reflowArticle")) {
       return;
@@ -3114,6 +3166,10 @@ function bindEvents() {
         annotations.setAnnotActionsMenuOpen(false);
         return;
       }
+      if (readContextMenu.isOpen()) {
+        readContextMenu.close();
+        return;
+      }
       if (selectionLookup.isOpen()) {
         selectionLookup.close();
         return;
@@ -3253,6 +3309,7 @@ function bindEvents() {
       annotations.closeNotePopover();
       annotations.hideSelectionPopover();
       selectionLookup.close();
+      readContextMenu.close();
       annotations.setDockOpen(false);
       reflowReader.closeFootnotePopover();
       setModeMenuOpen(false);
@@ -3315,6 +3372,7 @@ function bootstrap() {
   search.init();
   annotations.init();
   selectionLookup.init();
+  readContextMenu.init();
   bookmarks.init();
   organizer.init();
   joiner.init();

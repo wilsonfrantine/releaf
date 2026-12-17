@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.15.0";
+export const APP_VERSION = "0.15.1";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_PAPERS = ["original", "sepia", "dark", "night"];
@@ -130,29 +130,82 @@ export function resetTopbarTools() {
   return fresh;
 }
 
+export const LOOKUP_LANGUAGES = [
+  { code: "en", label: "Inglês" },
+  { code: "pt", label: "Português" },
+  { code: "es", label: "Espanhol" },
+  { code: "fr", label: "Francês" },
+  { code: "de", label: "Alemão" },
+  { code: "it", label: "Italiano" },
+  { code: "la", label: "Latim" },
+  { code: "el", label: "Grego" },
+  { code: "ru", label: "Russo" },
+  { code: "ja", label: "Japonês" },
+  { code: "zh", label: "Chinês" },
+  { code: "ar", label: "Árabe" },
+  { code: "nl", label: "Holandês" },
+  { code: "he", label: "Hebraico" },
+];
+
+export const DEFAULT_ENABLED_LANGS = ["en", "pt", "es", "fr", "de", "it", "la"];
+
 export const DEFAULT_LOOKUP_PREFS = {
   onlineAllowed: false,
+  sourceLang: "en",
   targetLang: "pt",
+  enabledLangs: [...DEFAULT_ENABLED_LANGS],
+  docSourceLangs: {},
 };
 
-const VALID_LOOKUP_LANGS = ["pt", "en", "es", "fr", "de", "it"];
+const VALID_LOOKUP_LANGS = LOOKUP_LANGUAGES.map((l) => l.code);
+const VALID_SOURCE_LANGS = ["auto", ...VALID_LOOKUP_LANGS];
+const MAX_DOC_SOURCE_LANGS = 60;
 
 export function loadLookupPrefs() {
   try {
     const raw = localStorage.getItem("releaf-lookup-prefs");
-    if (!raw) return { ...DEFAULT_LOOKUP_PREFS };
+    if (!raw) {
+      return {
+        ...DEFAULT_LOOKUP_PREFS,
+        enabledLangs: [...DEFAULT_ENABLED_LANGS],
+        docSourceLangs: {},
+      };
+    }
     const parsed = JSON.parse(raw);
+    const docSourceLangs = {};
+    if (parsed?.docSourceLangs && typeof parsed.docSourceLangs === "object") {
+      for (const [k, v] of Object.entries(parsed.docSourceLangs)) {
+        if (k && VALID_SOURCE_LANGS.includes(v)) {
+          docSourceLangs[k] = v;
+        }
+      }
+    }
+    const rawEnabled = Array.isArray(parsed?.enabledLangs)
+      ? [...new Set(parsed.enabledLangs.filter((c) => VALID_LOOKUP_LANGS.includes(c)))]
+      : [];
+    const enabledLangs = rawEnabled.length >= 2 ? rawEnabled : [...DEFAULT_ENABLED_LANGS];
+    const targetLang = VALID_LOOKUP_LANGS.includes(parsed?.targetLang)
+      ? parsed.targetLang
+      : DEFAULT_LOOKUP_PREFS.targetLang;
+    const sourceLang = VALID_SOURCE_LANGS.includes(parsed?.sourceLang)
+      ? parsed.sourceLang
+      : DEFAULT_LOOKUP_PREFS.sourceLang;
     return {
       onlineAllowed:
         typeof parsed?.onlineAllowed === "boolean"
           ? parsed.onlineAllowed
           : DEFAULT_LOOKUP_PREFS.onlineAllowed,
-      targetLang: VALID_LOOKUP_LANGS.includes(parsed?.targetLang)
-        ? parsed.targetLang
-        : DEFAULT_LOOKUP_PREFS.targetLang,
+      sourceLang,
+      targetLang,
+      enabledLangs,
+      docSourceLangs,
     };
   } catch {
-    return { ...DEFAULT_LOOKUP_PREFS };
+    return {
+      ...DEFAULT_LOOKUP_PREFS,
+      enabledLangs: [...DEFAULT_ENABLED_LANGS],
+      docSourceLangs: {},
+    };
   }
 }
 
@@ -162,6 +215,53 @@ export function saveLookupPrefs(prefs) {
   } catch {
     // ignore storage errors
   }
+}
+
+export function toggleEnabledLookupLang(code) {
+  if (!VALID_LOOKUP_LANGS.includes(code)) return { ok: false, reason: "invalid" };
+  const list = Array.isArray(S.lookupPrefs.enabledLangs)
+    ? [...S.lookupPrefs.enabledLangs]
+    : [...DEFAULT_ENABLED_LANGS];
+  const idx = list.indexOf(code);
+  if (idx !== -1) {
+    if (list.length <= 2) return { ok: false, reason: "min" };
+    list.splice(idx, 1);
+  } else {
+    list.push(code);
+  }
+  // Keep catalog ordering for predictable UI
+  S.lookupPrefs.enabledLangs = VALID_LOOKUP_LANGS.filter((c) => list.includes(c));
+  if (!S.lookupPrefs.enabledLangs.includes(S.lookupPrefs.targetLang)) {
+    S.lookupPrefs.targetLang = S.lookupPrefs.enabledLangs[0];
+  }
+  saveLookupPrefs(S.lookupPrefs);
+  return { ok: true, enabled: idx === -1 };
+}
+
+export function getDocSourceLang(key) {
+  if (key && S.lookupPrefs?.docSourceLangs?.[key]) {
+    return S.lookupPrefs.docSourceLangs[key];
+  }
+  return S.lookupPrefs?.sourceLang || DEFAULT_LOOKUP_PREFS.sourceLang;
+}
+
+export function setDocSourceLang(key, lang) {
+  const valid = VALID_SOURCE_LANGS.includes(lang) ? lang : DEFAULT_LOOKUP_PREFS.sourceLang;
+  if (!S.lookupPrefs.docSourceLangs || typeof S.lookupPrefs.docSourceLangs !== "object") {
+    S.lookupPrefs.docSourceLangs = {};
+  }
+  if (key) {
+    delete S.lookupPrefs.docSourceLangs[key];
+    S.lookupPrefs.docSourceLangs[key] = valid;
+    const keys = Object.keys(S.lookupPrefs.docSourceLangs);
+    while (keys.length > MAX_DOC_SOURCE_LANGS) {
+      delete S.lookupPrefs.docSourceLangs[keys.shift()];
+    }
+  } else {
+    S.lookupPrefs.sourceLang = valid;
+  }
+  saveLookupPrefs(S.lookupPrefs);
+  return valid;
 }
 
 export const DEFAULT_EBOOK_PREFS = {

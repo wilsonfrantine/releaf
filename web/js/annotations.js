@@ -398,7 +398,7 @@ export class AnnotationsController {
       const hex = getSlotColor(slotKey);
       document
         .querySelectorAll(
-          `[data-annot-color="${slotKey}"], [data-sel-color="${slotKey}"], [data-pop-color="${slotKey}"], [data-annot-color-filter="${slotKey}"]`
+          `[data-annot-color="${slotKey}"], [data-sel-color="${slotKey}"], [data-pop-color="${slotKey}"], [data-read-ctx-color="${slotKey}"], [data-annot-color-filter="${slotKey}"]`
         )
         .forEach((btn) => {
           btn.style.setProperty("--swatch", hex);
@@ -1170,22 +1170,8 @@ export class AnnotationsController {
 
     document.querySelectorAll("[data-pop-color]").forEach((btn) => {
       btn.onclick = () => {
-        const item = this.findById(this.activePopoverId);
-        if (!item) return;
-        const nextColor = btn.dataset.popColor;
-        if (item.color === nextColor) return;
-        const prev = item._isDraft ? null : cloneAnnot(item);
-        item.color = nextColor;
-        item.hex = getSlotColor(item.color);
-        if (!item._isDraft) {
-          item.updatedAt = Date.now();
-        }
-        if (prev) {
-          this.pushUndo({ type: "replace", id: item.id, prev, next: cloneAnnot(item) });
-        }
-        this.syncPopoverColors(item.color);
-        this.persist();
-        this.renderPage(item.page);
+        if (!this.activePopoverId) return;
+        this.setAnnotationColor(this.activePopoverId, btn.dataset.popColor);
       };
     });
   }
@@ -1416,6 +1402,67 @@ export class AnnotationsController {
       if (rectHit?.dataset.annotId) return rectHit.dataset.annotId;
     }
     return null;
+  }
+
+  findAnnotAtEvent(e) {
+    const direct = e?.target?.closest?.(
+      ".annot-pin[data-annot-id], mark.rf-highlight[data-annot-id], .margin-comment-card[data-annot-id]"
+    );
+    if (direct?.dataset?.annotId) return direct.dataset.annotId;
+    if (typeof e?.clientX === "number" && typeof e?.clientY === "number") {
+      return this.findAnnotHitAtPoint(e.clientX, e.clientY);
+    }
+    return null;
+  }
+
+  setAnnotationColor(id, colorKey) {
+    const item = this.findById(id);
+    if (!item || !ANNOT_SLOT_KEYS.includes(colorKey) || item.color === colorKey) return false;
+    const prev = item._isDraft ? null : cloneAnnot(item);
+    item.color = colorKey;
+    item.hex = getSlotColor(colorKey);
+    if (!item._isDraft) {
+      item.updatedAt = Date.now();
+    }
+    if (prev) {
+      this.pushUndo({ type: "replace", id: item.id, prev, next: cloneAnnot(item) });
+    }
+    if (this.activePopoverId === item.id) {
+      this.syncPopoverColors(item.color);
+    }
+    this.persist();
+    this.renderPage(item.page);
+    return true;
+  }
+
+  createNoteAtClientPoint(clientX, clientY) {
+    if (S.mode !== "read" || !S.doc || S.doc.isReflow) return null;
+    const hits = document.elementsFromPoint?.(clientX, clientY) || [];
+    const slot = hits.find((n) => n.closest?.(".reader-page-slot[data-page]"))?.closest(".reader-page-slot[data-page]");
+    if (!slot) return null;
+    const pageNo = Number(slot.dataset.page);
+    const inner = slot.querySelector(".reader-page-inner") || slot;
+    const rect = inner.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+
+    const x = clamp((clientX - rect.left) / rect.width, 0, 1);
+    const y = clamp((clientY - rect.top) / rect.height, 0, 1);
+    const item = {
+      id: uid(),
+      page: pageNo,
+      type: "note",
+      color: S.annotColor,
+      hex: getSlotColor(S.annotColor),
+      x,
+      y,
+      comment: "",
+      createdAt: Date.now(),
+      _isDraft: true,
+    };
+    S.annotations.push(item);
+    this.renderPage(pageNo);
+    this.openNotePopover(item.id, clientX, clientY, { startEditing: true });
+    return item;
   }
 
   clearHoveredAnnot() {

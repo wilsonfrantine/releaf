@@ -33,9 +33,14 @@ const {
   isEditableContextTarget,
 } = await import(pathToFileURL(path.join(WEB_JS, "selection-lookup.js")).href);
 
-const { loadLookupPrefs, saveLookupPrefs } = await import(
-  pathToFileURL(path.join(WEB_JS, "state.js")).href
-);
+const {
+  DEFAULT_ENABLED_LANGS,
+  getDocSourceLang,
+  loadLookupPrefs,
+  saveLookupPrefs,
+  setDocSourceLang,
+  toggleEnabledLookupLang,
+} = await import(pathToFileURL(path.join(WEB_JS, "state.js")).href);
 
 // 1. normalizeSelectionQuery
 assert.equal(normalizeSelectionQuery("  olá\n\tmundo   feliz  "), "olá mundo feliz");
@@ -88,6 +93,10 @@ assert.equal(
   "https://translate.google.com/?sl=auto&tl=pt&text=hello%20world&op=translate"
 );
 assert.equal(
+  buildGoogleTranslateUrl("bonjour", "pt", "fr"),
+  "https://translate.google.com/?sl=fr&tl=pt&text=bonjour&op=translate"
+);
+assert.equal(
   buildGoogleSearchUrl("quantum tunneling"),
   "https://www.google.com/search?q=quantum%20tunneling"
 );
@@ -114,11 +123,44 @@ assert.equal(isEditableContextTarget(makeTarget({ closestMatch: "input", inputTy
 assert.equal(isEditableContextTarget(makeTarget({ closestMatch: null })), false);
 assert.equal(isEditableContextTarget(null), false);
 
-// 7. lookupPrefs persistence
-assert.deepEqual(loadLookupPrefs(), { onlineAllowed: false, targetLang: "pt" });
-saveLookupPrefs({ onlineAllowed: true, targetLang: "es" });
-assert.deepEqual(loadLookupPrefs(), { onlineAllowed: true, targetLang: "es" });
-lsMap.set("releaf-lookup-prefs", JSON.stringify({ onlineAllowed: "bad", targetLang: "xx" }));
-assert.deepEqual(loadLookupPrefs(), { onlineAllowed: false, targetLang: "pt" });
+// 7. lookupPrefs persistence, Latin default & per-document source language
+assert.equal(DEFAULT_ENABLED_LANGS.includes("la"), true);
+assert.deepEqual(loadLookupPrefs(), {
+  onlineAllowed: false,
+  sourceLang: "en",
+  targetLang: "pt",
+  enabledLangs: [...DEFAULT_ENABLED_LANGS],
+  docSourceLangs: {},
+});
+saveLookupPrefs({
+  onlineAllowed: true,
+  sourceLang: "en",
+  targetLang: "es",
+  enabledLangs: ["en", "pt", "la"],
+  docSourceLangs: {},
+});
+assert.deepEqual(loadLookupPrefs(), {
+  onlineAllowed: true,
+  sourceLang: "en",
+  targetLang: "es",
+  enabledLangs: ["en", "pt", "la"],
+  docSourceLangs: {},
+});
+assert.equal(getDocSourceLang("doc-a"), "en");
+setDocSourceLang("doc-a", "la");
+assert.equal(getDocSourceLang("doc-a"), "la");
+assert.equal(getDocSourceLang("doc-b"), "en");
+setDocSourceLang("doc-a", "invalid");
+assert.equal(getDocSourceLang("doc-a"), "en");
+assert.equal(toggleEnabledLookupLang("el").ok, true);
+assert.equal(loadLookupPrefs().enabledLangs.includes("el"), true);
+lsMap.set("releaf-lookup-prefs", JSON.stringify({ onlineAllowed: "bad", targetLang: "xx", enabledLangs: ["en"], docSourceLangs: { k1: "de", k2: "bad" } }));
+assert.deepEqual(loadLookupPrefs(), {
+  onlineAllowed: false,
+  sourceLang: "en",
+  targetLang: "pt",
+  enabledLangs: [...DEFAULT_ENABLED_LANGS],
+  docSourceLangs: { k1: "de" },
+});
 
 console.log("selection_lookup.test.mjs: all assertions passed");

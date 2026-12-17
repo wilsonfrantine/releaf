@@ -1,7 +1,16 @@
 /** Inline translation, dictionary/Wikipedia lookup, in-doc search, and context-menu guard. */
 
 import { copyToClipboard } from "./annot-geometry.js";
-import { S, isMobileViewport, saveLookupPrefs } from "./state.js";
+import {
+  DEFAULT_ENABLED_LANGS,
+  LOOKUP_LANGUAGES,
+  S,
+  getDocSourceLang,
+  isMobileViewport,
+  saveLookupPrefs,
+  setDocSourceLang,
+} from "./state.js";
+import { docKey } from "./storage.js";
 import { $, clamp, el, toast } from "./utils.js";
 
 const NON_TEXT_INPUT_TYPES = new Set([
@@ -24,14 +33,7 @@ const STOPWORDS_BY_LANG = {
   de: new Set(["der", "die", "das", "und", "ist", "nicht", "mit", "ein", "eine", "auf", "für", "von", "zu", "den", "des", "dem", "sich", "als", "auch", "noch"]),
 };
 
-const LANG_LABELS = {
-  pt: "Português",
-  en: "Inglês",
-  es: "Espanhol",
-  fr: "Francês",
-  de: "Alemão",
-  it: "Italiano",
-};
+const LANG_LABELS = Object.fromEntries(LOOKUP_LANGUAGES.map((l) => [l.code, l.label]));
 
 /** Collapse whitespace/newlines and cap length cleanly. */
 export function normalizeSelectionQuery(rawText, { maxChars = 600 } = {}) {
@@ -129,8 +131,8 @@ export function parseWiktionaryEntry(payload, term, preferredLang = "pt") {
   return { term: String(term || "").trim(), lang: chosenLang, items };
 }
 
-export function buildGoogleTranslateUrl(text, targetLang = "pt") {
-  return `https://translate.google.com/?sl=auto&tl=${encodeURIComponent(targetLang)}&text=${encodeURIComponent(text)}&op=translate`;
+export function buildGoogleTranslateUrl(text, targetLang = "pt", sourceLang = "auto") {
+  return `https://translate.google.com/?sl=${encodeURIComponent(sourceLang || "auto")}&tl=${encodeURIComponent(targetLang)}&text=${encodeURIComponent(text)}&op=translate`;
 }
 
 export function buildGoogleSearchUrl(text) {
@@ -166,7 +168,12 @@ export class SelectionLookupController {
     const pop = $("lookupPopover");
     if (!pop) return;
 
-    pop.addEventListener("pointerdown", (e) => e.stopPropagation());
+    pop.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      if (!e.target?.closest?.(".lang-chip-wrap")) {
+        this.#closeLangMenus();
+      }
+    });
     pop.addEventListener("mousedown", (e) => e.stopPropagation());
 
     $("lookupPopoverClose")?.addEventListener("click", () => this.close());
@@ -174,17 +181,30 @@ export class SelectionLookupController {
     $("lookupTabDefine")?.addEventListener("click", () => this.switchTab("define"));
     $("lookupTabDoc")?.addEventListener("click", () => this.switchTab("doc"));
 
-    const langSelect = $("lookupTargetLang");
-    if (langSelect) {
-      langSelect.value = S.lookupPrefs.targetLang || "pt";
-      langSelect.addEventListener("change", () => {
-        S.lookupPrefs.targetLang = langSelect.value || "pt";
-        saveLookupPrefs(S.lookupPrefs);
-        if (this.activeTab === "translate" && !pop.hidden) {
-          this.#runActiveTab();
-        }
-      });
-    }
+    $("lookupSourceBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.#toggleLangMenu("source");
+    });
+    $("lookupTargetBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.#toggleLangMenu("target");
+    });
+
+    this.renderLangMenus();
+
+    $("lookupSwapLangBtn")?.addEventListener("click", () => {
+      this.#closeLangMenus();
+      const currentSrc = this.#currentSourceLang();
+      const currentTgt = S.lookupPrefs.targetLang || "pt";
+      if (currentSrc === "auto" || currentSrc === currentTgt) return;
+      setDocSourceLang(docKey(S.doc), currentTgt);
+      S.lookupPrefs.targetLang = currentSrc;
+      saveLookupPrefs(S.lookupPrefs);
+      this.#syncLangChips();
+      if (this.activeTab === "translate" && !pop.hidden) {
+        this.#runActiveTab();
+      }
+    });
 
     $("lookupCopyBtn")?.addEventListener("click", async () => {
       if (!this.resultText) return;
@@ -240,8 +260,7 @@ export class SelectionLookupController {
       quoteEl.textContent = `“${preview}”`;
     }
 
-    const langSelect = $("lookupTargetLang");
-    if (langSelect) langSelect.value = S.lookupPrefs.targetLang || "pt";
+    this.#syncLangChips();
 
     pop.hidden = false;
     this.#positionPopover(selData, stage, pop);
@@ -261,6 +280,7 @@ export class SelectionLookupController {
     this.requestSeq++;
     this.abortCtrl?.abort();
     this.abortCtrl = null;
+    this.#closeLangMenus();
     const pop = $("lookupPopover");
     if (pop) pop.hidden = true;
     this.resultText = "";
@@ -296,6 +316,95 @@ export class SelectionLookupController {
     pop.style.top = `${Math.round(top)}px`;
   }
 
+  renderLangMenus() {
+    const srcMenu = $("lookupSourceMenu");
+    const tgtMenu = $("lookupTargetMenu");
+    const pop = $("lookupPopover");
+    const enabled = Array.isArray(S.lookupPrefs?.enabledLangs) && S.lookupPrefs.enabledLangs.length >= 2
+      ? S.lookupPrefs.enabledLangs
+      : DEFAULT_ENABLED_LANGS;
+
+    const makeOpt = (code, label, kind) => {
+      const btn = el("button", "lang-chip-opt");
+      btn.type = "button";
+      btn.setAttribute("role", "option");
+      if (kind === "src") btn.dataset.langSrc = code;
+      else btn.dataset.langTgt = code;
+      btn.append(el("span", "", label), el("small", "", code));
+      btn.addEventListener("click", () => {
+        if (kind === "src") {
+          setDocSourceLang(docKey(S.doc), code);
+        } else {
+          S.lookupPrefs.targetLang = code;
+          saveLookupPrefs(S.lookupPrefs);
+        }
+        this.#closeLangMenus();
+        this.#syncLangChips();
+        if (this.activeTab === "translate" && pop && !pop.hidden) {
+          this.#runActiveTab();
+        }
+      });
+      return btn;
+    };
+
+    if (srcMenu) {
+      const items = enabled.map((c) => makeOpt(c, LANG_LABELS[c] || c, "src"));
+      items.push(makeOpt("auto", "Automático", "src"));
+      srcMenu.replaceChildren(...items);
+    }
+    if (tgtMenu) {
+      const items = enabled.map((c) => makeOpt(c, LANG_LABELS[c] || c, "tgt"));
+      tgtMenu.replaceChildren(...items);
+    }
+    this.#syncLangChips();
+  }
+
+  #currentSourceLang() {
+    return getDocSourceLang(docKey(S.doc));
+  }
+
+  #closeLangMenus() {
+    const srcMenu = $("lookupSourceMenu");
+    const tgtMenu = $("lookupTargetMenu");
+    if (srcMenu) srcMenu.hidden = true;
+    if (tgtMenu) tgtMenu.hidden = true;
+    $("lookupSourceBtn")?.setAttribute("aria-expanded", "false");
+    $("lookupTargetBtn")?.setAttribute("aria-expanded", "false");
+  }
+
+  #toggleLangMenu(which) {
+    const isSrc = which === "source";
+    const menu = $(isSrc ? "lookupSourceMenu" : "lookupTargetMenu");
+    const otherMenu = $(isSrc ? "lookupTargetMenu" : "lookupSourceMenu");
+    const btn = $(isSrc ? "lookupSourceBtn" : "lookupTargetBtn");
+    const otherBtn = $(isSrc ? "lookupTargetBtn" : "lookupSourceBtn");
+    if (!menu) return;
+    const openNext = menu.hidden;
+    menu.hidden = !openNext;
+    if (otherMenu) otherMenu.hidden = true;
+    btn?.setAttribute("aria-expanded", String(openNext));
+    otherBtn?.setAttribute("aria-expanded", "false");
+  }
+
+  #syncLangChips() {
+    const src = this.#currentSourceLang();
+    const tgt = S.lookupPrefs.targetLang || "pt";
+    const srcCode = $("lookupSourceCode");
+    if (srcCode) srcCode.textContent = src === "auto" ? "auto" : src.toLowerCase();
+    const tgtCode = $("lookupTargetCode");
+    if (tgtCode) tgtCode.textContent = tgt.toLowerCase();
+    document.querySelectorAll("[data-lang-src]").forEach((btn) => {
+      const active = btn.dataset.langSrc === src;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+    document.querySelectorAll("[data-lang-tgt]").forEach((btn) => {
+      const active = btn.dataset.langTgt === tgt;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-selected", String(active));
+    });
+  }
+
   #syncTabUI() {
     const map = [
       ["translate", "lookupTabTranslate"],
@@ -328,7 +437,11 @@ export class SelectionLookupController {
         extLink.textContent = extLabel || "Abrir na web ↗";
         extLink.hidden = false;
       } else if (this.activeTab === "translate") {
-        extLink.href = buildGoogleTranslateUrl(this.queryText, S.lookupPrefs.targetLang || "pt");
+        extLink.href = buildGoogleTranslateUrl(
+          this.queryText,
+          S.lookupPrefs.targetLang || "pt",
+          this.#currentSourceLang()
+        );
         extLink.textContent = "Google Tradutor ↗";
         extLink.hidden = false;
       } else if (this.activeTab === "define") {
@@ -399,11 +512,14 @@ export class SelectionLookupController {
     }
   }
 
-  async #tryNativeTranslate(text, targetLang, seq, signal) {
+  async #tryNativeTranslate(text, targetLang, configuredSource, seq, signal) {
     if (typeof globalThis.Translator?.create !== "function") return null;
     try {
-      let sourceLang = detectLikelySourceLang(text, targetLang);
-      if (typeof globalThis.LanguageDetector?.create === "function") {
+      let sourceLang =
+        configuredSource && configuredSource !== "auto"
+          ? configuredSource
+          : detectLikelySourceLang(text, targetLang);
+      if (configuredSource === "auto" && typeof globalThis.LanguageDetector?.create === "function") {
         try {
           const detector = await globalThis.LanguageDetector.create();
           const detected = await detector.detect(text);
@@ -450,10 +566,11 @@ export class SelectionLookupController {
 
   async #runTranslate(seq, signal, { allowOnce = false } = {}) {
     const targetLang = S.lookupPrefs.targetLang || "pt";
+    const configuredSource = this.#currentSourceLang();
     const text = this.queryText;
     this.#setLoading("Traduzindo…");
 
-    const nativeRes = await this.#tryNativeTranslate(text, targetLang, seq, signal);
+    const nativeRes = await this.#tryNativeTranslate(text, targetLang, configuredSource, seq, signal);
     if (signal.aborted || seq !== this.requestSeq) return;
     if (nativeRes) {
       const body = $("lookupBody");
@@ -479,7 +596,7 @@ export class SelectionLookupController {
     if (navigator.onLine === false) {
       this.#renderFallbackMessage(
         "Você está offline e este navegador não tem tradução local disponível.",
-        buildGoogleTranslateUrl(text, targetLang),
+        buildGoogleTranslateUrl(text, targetLang, configuredSource),
         "Google Tradutor ↗"
       );
       return;
@@ -492,7 +609,22 @@ export class SelectionLookupController {
 
     try {
       const capped = text.length > 480 ? text.slice(0, 480).trimEnd() : text;
-      const srcLang = detectLikelySourceLang(capped, targetLang);
+      const srcLang =
+        configuredSource && configuredSource !== "auto"
+          ? configuredSource
+          : detectLikelySourceLang(capped, targetLang);
+      if (srcLang === targetLang) {
+        this.resultText = text;
+        const body = $("lookupBody");
+        if (!body) return;
+        const wrap = el("div", "lookup-result");
+        const meta = el("div", "lookup-meta");
+        meta.appendChild(el("span", "lookup-badge", `Mesmo idioma (${LANG_LABELS[targetLang] || targetLang})`));
+        wrap.append(meta, el("p", "lookup-main-text", text));
+        body.replaceChildren(wrap);
+        this.#updateFooterActions();
+        return;
+      }
       const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(capped)}&langpair=${encodeURIComponent(`${srcLang}|${targetLang}`)}`;
       const res = await fetch(url, { signal });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -520,7 +652,7 @@ export class SelectionLookupController {
       if (signal.aborted || seq !== this.requestSeq) return;
       this.#renderFallbackMessage(
         `Não foi possível traduzir inline agora (${err.message || "erro de rede"}).`,
-        buildGoogleTranslateUrl(text, targetLang),
+        buildGoogleTranslateUrl(text, targetLang, configuredSource),
         "Abrir no Google Tradutor ↗"
       );
     }
