@@ -113,7 +113,7 @@ async function withCustomSourceDocument(file, fn) {
   }
 }
 
-function importPagesAndSaveBlob(mod, srcDoc, zeroBasedPages) {
+function importPagesAndSaveBlob(mod, srcDoc, zeroBasedPages, extraRotationsByOutIndex = null) {
   const p = mod.pdfium;
   const outDoc = mod.FPDF_CreateNewDocument();
   if (!outDoc) {
@@ -140,6 +140,21 @@ function importPagesAndSaveBlob(mod, srcDoc, zeroBasedPages) {
     if (!imported) {
       throw new Error("Falha ao importar páginas selecionadas.");
     }
+    if (Array.isArray(extraRotationsByOutIndex)) {
+      for (let i = 0; i < count; i++) {
+        const deg = Number(extraRotationsByOutIndex[i] || 0);
+        const steps = ((Math.round(deg / 90) % 4) + 4) % 4;
+        if (!steps) continue;
+        const pg = p._FPDF_LoadPage(outDoc, i);
+        if (!pg) continue;
+        try {
+          const cur = p._FPDFPage_GetRotation(pg) & 3;
+          p._FPDFPage_SetRotation(pg, (cur + steps) & 3);
+        } finally {
+          p._FPDF_ClosePage(pg);
+        }
+      }
+    }
     p.HEAPU32[fwPtr >> 2] = 1;
     p.HEAPU32[(fwPtr + 4) >> 2] = writeCb;
     const saved = p._FPDF_SaveAsCopy(outDoc, fwPtr, 0);
@@ -156,19 +171,28 @@ function importPagesAndSaveBlob(mod, srcDoc, zeroBasedPages) {
 }
 
 self.onmessage = async (event) => {
-  const { id, action, file, pages, segments } = event.data || {};
+  const { id, action, file, pages, rotations, segments } = event.data || {};
   try {
     if (action === "extractPages") {
-      const indices = (pages || []).map((n) => Math.max(0, Math.round(n) - 1));
+      const rotMap = rotations && typeof rotations === "object" ? rotations : {};
+      const pageList = (pages || []).map((n) => Math.round(n));
       const blob = await withCustomSourceDocument(file, (mod, srcDoc) => {
         const pageTotal = mod.pdfium._FPDF_GetPageCount(srcDoc);
-        const valid = indices.filter((idx) => idx >= 0 && idx < pageTotal);
-        if (!valid.length) {
+        const validIndices = [];
+        const validRots = [];
+        for (const pageNo of pageList) {
+          const idx = pageNo - 1;
+          if (idx >= 0 && idx < pageTotal) {
+            validIndices.push(idx);
+            validRots.push(Number(rotMap[pageNo] || 0));
+          }
+        }
+        if (!validIndices.length) {
           throw new Error("Nenhuma página válida selecionada para extração.");
         }
-        return importPagesAndSaveBlob(mod, srcDoc, valid);
+        return importPagesAndSaveBlob(mod, srcDoc, validIndices, validRots);
       });
-      self.postMessage({ id, type: "done", blob, pages: indices.length });
+      self.postMessage({ id, type: "done", blob, pages: pageList.length });
       return;
     }
 

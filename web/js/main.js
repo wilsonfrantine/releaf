@@ -492,17 +492,21 @@ async function exportMarkdownFromLibrary(item) {
     size: item.size,
     pageCount: item.pageCount,
   });
-  if (!annots.length) {
+  const docNote = item.docNote || "";
+  if (!annots.length && !docNote.trim()) {
     toast("Este livro não possui anotações para exportar.");
     return;
   }
   exportAnnotationsMarkdown(
     {
       title: item.title || item.name,
+      author: item.author || "",
       name: item.name,
       isReflow: item.kind !== "pdf",
+      kind: item.kind,
     },
     annots,
+    { docNote },
   );
 }
 
@@ -637,6 +641,10 @@ const annotations = new AnnotationsController({
       }
     }
   },
+  onDocNoteSaved: (doc, text, updatedAt) => {
+    library.updateDocumentNote(doc, text, updatedAt);
+    scheduleCloudAutoSync?.();
+  },
   onConfirmAnnotatedPagesOnly: confirmAnnotatedPagesOnlyExport,
 });
 
@@ -709,6 +717,7 @@ function buildCommandList() {
     { group: "Anotar", label: S.sidebarOpen && S.sidebarTab === "annotations" ? "Fechar anotações do livro" : "Abrir anotações do livro", requiresDoc: true, run: () => { setMode("read"); toggleSidebarTab("annotations"); } },
     ...(!isReflow ? [{ group: "Anotar", label: "Exportar PDF com anotações", requiresDoc: true, run: () => annotations.exportAnnotatedPdf() }] : []),
     { group: "Anotar", label: "Exportar notas em Markdown (.md)", requiresDoc: true, run: () => annotations.exportMarkdown() },
+    { group: "Anotar", label: "Exportar flashcards Anki (.csv)", requiresDoc: true, run: () => annotations.exportAnkiCsv() },
     { group: "Visualização", label: S.topbarPinned ? "Desafixar barra superior" : "Fixar barra superior", requiresDoc: true, run: () => setTopbarPinned(!S.topbarPinned) },
     { group: "Visualização", label: S.sidebarOpen ? "Recolher barra lateral" : "Abrir barra lateral", shortcut: "[", run: () => setSidebarOpen(!S.sidebarOpen) },
     { group: "Visualização", label: S.inspectorOpen ? "Fechar opções / inspetor" : "Abrir opções / inspetor", shortcut: "]", run: () => setInspectorOpen(!S.inspectorOpen) },
@@ -1657,6 +1666,7 @@ function setPillPopover(which) {
     renderPillRecentDocs();
     const isReflow = Boolean(S.doc?.isReflow);
     const hasAnnots = S.annotations.some((a) => !a._isDraft);
+    const hasDocNote = Boolean(String(S.docNote || "").trim());
     const expPdf = $("pillExportPdfBtn");
     if (expPdf) {
       expPdf.hidden = isReflow;
@@ -1664,7 +1674,11 @@ function setPillPopover(which) {
     }
     const expMd = $("pillExportMdBtn");
     if (expMd) {
-      expMd.disabled = !hasAnnots;
+      expMd.disabled = !(hasAnnots || hasDocNote);
+    }
+    const expAnki = $("pillExportAnkiBtn");
+    if (expAnki) {
+      expAnki.disabled = !hasAnnots;
     }
   }
 }
@@ -2287,6 +2301,8 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
       S.cuts.clear();
       S.names.clear();
       S.pages.clear();
+      S.pageOrder = [];
+      S.pageRotations.clear();
       S.outputNameTouched = false;
       S.showingHome = false;
       S.showingResults = false;
@@ -2337,6 +2353,8 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
     S.cuts.clear();
     S.names.clear();
     S.pages.clear();
+    S.pageOrder = [];
+    S.pageRotations.clear();
     S.outputNameTouched = false;
     S.showingHome = false;
     S.showingResults = false;
@@ -2626,7 +2644,9 @@ async function executeJob() {
     if (S.mode === "extract" && S.doc) {
       const pages = selectedPages();
       if (!pages.length) return;
-      const result = await S.doc.extractPages(pages, $("extractFileName").value, setProgress);
+      const result = await S.doc.extractPages(pages, $("extractFileName").value, setProgress, {
+        rotations: S.pageRotations,
+      });
       outputs.push(result);
     } else if (CUTTING(S.mode) && S.doc) {
       const segs = segments();
@@ -4284,6 +4304,10 @@ function bindEvents() {
   $("pillExportMdBtn")?.addEventListener("click", () => {
     setPillPopover(null);
     annotations.exportMarkdown();
+  });
+  $("pillExportAnkiBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    annotations.exportAnkiCsv();
   });
   $("jumpBackBtn")?.addEventListener("click", () => reader.jumpBack());
   $("pdfNativeNoteClose")?.addEventListener("click", () => closeNativePdfNotePopover());

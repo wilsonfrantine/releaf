@@ -1,4 +1,4 @@
-/** Document & annotation exporters (Markdown, Annotated PDF). */
+/** Document & annotation exporters (Markdown with Obsidian/Logseq frontmatter, Anki CSV, Annotated PDF). */
 
 import { exportAnnotatedPagesOnly } from "./pdfium-editor.js";
 import { getDeviceMemoryProfile } from "./state.js";
@@ -34,18 +34,69 @@ function formatExportTimestamp(ts) {
   }
 }
 
-export function exportAnnotationsMarkdown(doc, annotations) {
-  if (!doc || !annotations?.length) return;
-  const sorted = [...annotations].sort((a, b) => a.page - b.page || a.createdAt - b.createdAt);
-  const lines = [`# Anotações — ${doc.title}`, ""];
+function getAnnotationComments(item) {
+  if (Array.isArray(item?.comments) && item.comments.length) {
+    return item.comments.filter((c) => c && String(c.text || "").trim());
+  }
+  if (item?.comment && String(item.comment).trim()) {
+    return [{ text: String(item.comment).trim(), updatedAt: item.updatedAt, createdAt: item.createdAt }];
+  }
+  return [];
+}
 
+function normalizeTagSlug(text) {
+  return (
+    String(text || "documento")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .slice(0, 48) || "documento"
+  );
+}
+
+function csvCell(value) {
+  const str = String(value ?? "");
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function buildAnnotationsMarkdown(doc, annotations, { docNote = "" } = {}) {
+  const list = Array.isArray(annotations) ? annotations : [];
+  const cleanNote = String(docNote || "").trim();
+  const title = doc?.title || doc?.name || "Documento";
+  const format = doc?.isReflow ? doc.kind || "ebook" : "pdf";
+  const lines = [
+    "---",
+    `title: ${JSON.stringify(title)}`,
+    ...(doc?.author ? [`author: ${JSON.stringify(String(doc.author))}`] : []),
+    ...(doc?.name ? [`source: ${JSON.stringify(String(doc.name))}`] : []),
+    `format: ${format}`,
+    `exported_at: ${new Date().toISOString()}`,
+    `annotations: ${list.length}`,
+    "tags:",
+    "  - releaf",
+    "---",
+    "",
+    `# ${title}`,
+    "",
+  ];
+
+  if (cleanNote) {
+    lines.push("## Nota geral / Fichamento", "", cleanNote, "");
+  }
+
+  const sorted = [...list].sort((a, b) => a.page - b.page || a.createdAt - b.createdAt);
   let currentPage = null;
   for (const item of sorted) {
     if (item.page !== currentPage) {
       currentPage = item.page;
-      if (doc.isReflow || typeof item.chapterIndex === "number") {
+      if (doc?.isReflow || typeof item.chapterIndex === "number") {
         const chTitle =
-          item.chapterTitle || doc.chapters?.[currentPage - 1]?.title || `Capítulo ${currentPage}`;
+          item.chapterTitle || doc?.chapters?.[currentPage - 1]?.title || `Capítulo ${currentPage}`;
         lines.push(`## ${chTitle}`, "");
       } else {
         lines.push(`## Página ${currentPage}`, "");
@@ -57,15 +108,13 @@ export function exportAnnotationsMarkdown(doc, annotations) {
       lines.push(`> ${colorTag}${item.quote}`, "");
     }
 
-    const entries = Array.isArray(item.comments) && item.comments.length ? item.comments : null;
-    if (entries) {
+    const entries = getAnnotationComments(item);
+    if (entries.length) {
       for (const c of entries) {
         const stamp = formatExportTimestamp(c.updatedAt || c.createdAt);
         const prefix = stamp ? ` (${stamp})` : "";
         lines.push(`- **Comentário${prefix}:** ${c.text}`, "");
       }
-    } else if (item.comment) {
-      lines.push(`- **Comentário:** ${item.comment}`, "");
     } else if (item.type === "glyph") {
       lines.push(`- **Texto desenhado:** ${colorTag}\`${item.text}\``, "");
     } else if (item.type === "shape") {
@@ -76,8 +125,58 @@ export function exportAnnotationsMarkdown(doc, annotations) {
     }
   }
 
-  downloadText(lines.join("\n"), `${fileStem(doc.name)}_anotacoes.md`);
+  return lines.join("\n");
+}
+
+export function exportAnnotationsMarkdown(doc, annotations, { docNote = "" } = {}) {
+  const hasAnnots = Array.isArray(annotations) && annotations.length > 0;
+  const hasNote = Boolean(String(docNote || "").trim());
+  if (!doc || (!hasAnnots && !hasNote)) return false;
+  const md = buildAnnotationsMarkdown(doc, annotations, { docNote });
+  downloadText(md, `${fileStem(doc.name)}_anotacoes.md`);
   toast("Notas exportadas em Markdown (.md).");
+  return true;
+}
+
+export function buildAnkiCsv(doc, annotations) {
+  const list = Array.isArray(annotations) ? annotations : [];
+  const docTitle = doc?.title || doc?.name || "Documento";
+  const docTag = `releaf ${normalizeTagSlug(fileStem(doc?.name || docTitle))}`;
+  const sorted = [...list].sort((a, b) => a.page - b.page || a.createdAt - b.createdAt);
+
+  const rows = [];
+  for (const item of sorted) {
+    const quote = String(item?.quote || "").trim();
+    const comments = getAnnotationComments(item);
+    if (!quote || !comments.length) continue;
+
+    const loc =
+      doc?.isReflow || typeof item.chapterIndex === "number"
+        ? item.chapterTitle || doc?.chapters?.[item.page - 1]?.title || `Capítulo ${item.page}`
+        : `Pág. ${item.page}`;
+    const front = `${quote}\n\n— ${docTitle} (${loc})`;
+    const back = comments.map((c) => String(c.text).trim()).join("\n\n");
+    rows.push([csvCell(front), csvCell(back), csvCell(docTag)].join(","));
+  }
+
+  if (!rows.length) return { csv: "", count: 0 };
+  const header = "Frente,Verso,Tags";
+  return {
+    csv: `\uFEFF${header}\n${rows.join("\n")}\n`,
+    count: rows.length,
+  };
+}
+
+export function exportAnnotationsAnkiCsv(doc, annotations) {
+  if (!doc) return false;
+  const { csv, count } = buildAnkiCsv(doc, annotations);
+  if (!count) {
+    toast("Nenhum par destaque + comentário encontrado para exportar ao Anki.", 3600);
+    return false;
+  }
+  downloadText(csv, `${fileStem(doc.name)}_anki.csv`, "text/csv;charset=utf-8");
+  toast(`${count} ${count === 1 ? "flashcard exportado" : "flashcards exportados"} para Anki (.csv).`);
+  return true;
 }
 
 export async function exportAnnotatedPdf(doc, annotations, { confirmAnnotatedPagesOnly = null } = {}) {

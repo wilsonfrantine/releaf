@@ -104,9 +104,17 @@ async function attachOutlinesIfSmall(blob, tocEntries) {
   }
 }
 
-export async function extractPagesHeavy(file, pages, { outline = [], filename = "", onProgress = null } = {}) {
+export async function extractPagesHeavy(
+  file,
+  pages,
+  { outline = [], filename = "", rotations = null, onProgress = null } = {}
+) {
   onProgress?.(0, 1, "Carregando motor para PDFs grandes…");
-  const res = await runWorkerTask({ action: "extractPages", file, pages }, onProgress);
+  const rotObj = rotations instanceof Map ? Object.fromEntries(rotations) : (rotations || null);
+  const res = await runWorkerTask(
+    { action: "extractPages", file, pages, rotations: rotObj },
+    onProgress
+  );
   const positions = new Map(pages.map((p, idx) => [p, idx + 1]));
   const toc = (outline || [])
     .filter((entry) => positions.has(entry.page))

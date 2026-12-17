@@ -214,3 +214,20 @@ export function hideAppLoader(force = false) {
   node.classList.remove("is-visible");
   node.hidden = true;
 }
+
+export function cleanPdfText(raw) {
+  if (!raw) return "";
+  return String(raw)
+    .replace(/\r\n?/g, "\n")
+    .replace(/\u00AD/g, "")
+    .replace(/\n[ \t]*\n+/g, "\u0000PARA\u0000")
+    .replace(/([\p{L}])[\u2010-][ \t]*\n[ \t]*([\p{Ll}])/gu, "$1$2")
+    .replace(/\n([ \t]*(?:[-•*]|\d+[.)])[ \t]+)/g, "\u0000LIST\u0000$1")
+    .replace(/[ \t]*\n[ \t]*/g, " ")
+    .replace(/\u0000LIST\u0000/g, "\n")
+    .replace(/\u0000PARA\u0000/g, "\n\n")
+    .split("\n")
+    .map((line) => line.replace(/[ \t]{2,}/g, " ").trim())
+    .join("\n")
+    .trim();
+}

@@ -406,6 +406,45 @@ export async function idbSaveLibraryMeta(entry) {
   return idbSet(STORE_LIB_META, entry.key, entry);
 }
 
+export async function idbLoadDocNote(doc) {
+  const key = docKey(doc);
+  if (!key) return { text: "", updatedAt: 0 };
+  let meta = await idbGetLibraryMeta(key);
+  if (!meta) {
+    const legacy = legacyDocKey(doc);
+    if (legacy && legacy !== key) {
+      meta = await idbGetLibraryMeta(legacy);
+    }
+  }
+  return {
+    text: typeof meta?.docNote === "string" ? meta.docNote : "",
+    updatedAt: Number(meta?.docNoteUpdatedAt || 0),
+  };
+}
+
+export async function idbSaveDocNote(doc, text) {
+  const key = docKey(doc);
+  if (!key) return { text: "", updatedAt: 0 };
+  const cleanText = String(text || "");
+  const updatedAt = Date.now();
+  const existing = await idbGetLibraryMeta(key);
+  const next = existing
+    ? { ...existing, docNote: cleanText, docNoteUpdatedAt: updatedAt }
+    : {
+        key,
+        name: doc?.name || "documento",
+        title: doc?.title || doc?.name || "Documento",
+        kind: doc?.isReflow ? doc.kind || "ebook" : "pdf",
+        pageCount: doc?.pageCount || 1,
+        annotCount: 0,
+        lastOpenedAt: updatedAt,
+        docNote: cleanText,
+        docNoteUpdatedAt: updatedAt,
+      };
+  await idbSaveLibraryMeta(next);
+  return { text: cleanText, updatedAt };
+}
+
 export async function idbListLibraryMeta() {
   const rows = await idbGetAllValues(STORE_LIB_META);
   return rows.sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0));
@@ -1171,6 +1210,16 @@ export async function importReleafBackupPayload(payload, { mode = "merge" } = {}
         : Math.max(Number(cur?.annotCount || 0), Number(inc.annotCount || 0));
     }
 
+    const curNoteTs = Number(cur?.docNoteUpdatedAt || 0);
+    const incNoteTs = Number(inc?.docNoteUpdatedAt || 0);
+    const useIncomingNote = incNoteTs > curNoteTs || (!curNoteTs && !cur?.docNote && Boolean(inc?.docNote));
+    const mergedDocNote = useIncomingNote ? (inc.docNote || "") : (cur?.docNote || "");
+    const mergedDocNoteUpdatedAt = Math.max(curNoteTs, incNoteTs);
+    const noteFields =
+      mergedDocNote || mergedDocNoteUpdatedAt
+        ? { docNote: mergedDocNote, docNoteUpdatedAt: mergedDocNoteUpdatedAt }
+        : {};
+
     const base = cur
       ? {
           ...cur,
@@ -1187,6 +1236,7 @@ export async function importReleafBackupPayload(payload, { mode = "merge" } = {}
           progressLabel: useIncomingProgress ? (inc.progressLabel ?? cur.progressLabel) : cur.progressLabel,
           annotCount: realAnnotCount,
           lastOpenedAt: Math.max(Number(cur.lastOpenedAt || 0), Number(inc.lastOpenedAt || 0)),
+          ...noteFields,
         }
       : {
           ...inc,
@@ -1197,6 +1247,7 @@ export async function importReleafBackupPayload(payload, { mode = "merge" } = {}
           onedriveItemId: mergedOneDriveId,
           cloudAppFile: mergedCloudAppFile,
           annotCount: realAnnotCount,
+          ...noteFields,
         };
     const mergedMeta = {
       ...base,

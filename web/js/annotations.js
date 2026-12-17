@@ -12,15 +12,22 @@ import {
   resolveAnnotStyle,
   saveAnnotPrefs,
 } from "./state.js";
-import { SHAPE_NAMES, exportAnnotatedPdf, exportAnnotationsMarkdown } from "./exporters.js";
+import {
+  SHAPE_NAMES,
+  exportAnnotatedPdf,
+  exportAnnotationsAnkiCsv,
+  exportAnnotationsMarkdown,
+} from "./exporters.js";
 import {
   docKey,
   idbClearTombstone,
   idbLoadAnnotations,
+  idbLoadDocNote,
   idbRecordTombstone,
   idbSaveAnnotations,
+  idbSaveDocNote,
 } from "./storage.js";
-import { $, clamp, debounce, el, hideAppLoader, showAppLoader, toast, uid } from "./utils.js";
+import { $, clamp, cleanPdfText, debounce, el, hideAppLoader, showAppLoader, toast, uid } from "./utils.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const MAX_UNDO_HISTORY = 50;
@@ -170,6 +177,13 @@ function syncPrimaryComment(item) {
   item.comment = list.map((c) => c.text).filter(Boolean).join("\n\n");
 }
 
+function normAnnotText(str) {
+  return String(str || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
 function buildArrowHeadPoints(x1, y1, x2, y2, size = 24) {
   const angle = Math.atan2(y2 - y1, x2 - x1);
   const p1x = x2 + Math.cos(angle + 2.62) * size;
@@ -189,6 +203,7 @@ export class AnnotationsController {
     onOpenAnnotPrefs,
     onPrefsChanged,
     onAnnotationsChanged,
+    onDocNoteSaved,
     onConfirmAnnotatedPagesOnly,
   }) {
     this.reader = reader;
@@ -199,6 +214,7 @@ export class AnnotationsController {
     this.onOpenAnnotPrefs = onOpenAnnotPrefs;
     this.onPrefsChanged = onPrefsChanged;
     this.onAnnotationsChanged = onAnnotationsChanged;
+    this.onDocNoteSaved = onDocNoteSaved;
     this.onConfirmAnnotatedPagesOnly = onConfirmAnnotatedPagesOnly;
 
     this.activePopoverId = null;
@@ -499,6 +515,13 @@ export class AnnotationsController {
       this.syncPrefsUI();
       this.onPrefsChanged?.();
     };
+
+    if ($("prefCleanPdfCopy")) {
+      $("prefCleanPdfCopy").onchange = (e) => {
+        S.annotPrefs.cleanPdfCopy = e.target.checked;
+        saveAnnotPrefs(S.annotPrefs);
+      };
+    }
   }
 
   setSelectionPopoverEnabled(enabled) {
@@ -516,7 +539,7 @@ export class AnnotationsController {
       const hex = getSlotColor(slotKey);
       document
         .querySelectorAll(
-          `[data-annot-color="${slotKey}"], [data-sel-color="${slotKey}"], [data-pop-color="${slotKey}"]`
+          `[data-annot-color="${slotKey}"], [data-sel-color="${slotKey}"], [data-pop-color="${slotKey}"], [data-annot-color-filter="${slotKey}"]`
         )
         .forEach((btn) => {
           btn.style.setProperty("--swatch", hex);
@@ -558,6 +581,7 @@ export class AnnotationsController {
       $("prefTrimVertical").value = String(p.trimVerticalPct);
       $("prefTrimVertical").disabled = !p.seamlessPages;
     }
+    if ($("prefCleanPdfCopy")) $("prefCleanPdfCopy").checked = p.cleanPdfCopy !== false;
     if ($("prefTrimVerticalVal")) {
       $("prefTrimVerticalVal").textContent = `${p.trimVerticalPct}%`;
     }
@@ -758,6 +782,7 @@ export class AnnotationsController {
     if (!pageGroups.length) return null;
     const rangeRect = range.getBoundingClientRect();
     const first = pageGroups[0];
+    const effectiveText = S.annotPrefs.cleanPdfCopy ? cleanPdfText(selText) : selText.trim();
     return {
       isReflow: false,
       page: first.page,
@@ -765,8 +790,8 @@ export class AnnotationsController {
       wrap: first.wrap,
       pageGroups,
       containerEl: first.wrap.querySelector(".textLayer"),
-      quote: selText.replace(/\s+/g, " ").trim().slice(0, 600),
-      fullText: selText.trim(),
+      quote: effectiveText.replace(/\s+/g, " ").trim().slice(0, 600),
+      fullText: effectiveText,
       clientX: rangeRect.left + rangeRect.width / 2,
       clientY: rangeRect.top,
       topY: rangeRect.top,
@@ -998,11 +1023,26 @@ export class AnnotationsController {
       selPop.addEventListener("mousedown", (e) => e.preventDefault());
     }
 
+    pages.addEventListener("copy", (e) => {
+      if (S.mode !== "read" || !S.doc || S.doc.isReflow || !S.annotPrefs.cleanPdfCopy) return;
+      const raw = window.getSelection()?.toString() || "";
+      if (!raw.trim()) return;
+      const cleaned = cleanPdfText(raw);
+      if (cleaned && e.clipboardData) {
+        e.clipboardData.setData("text/plain", cleaned);
+        e.preventDefault();
+      }
+    });
+
     $("selCopyBtn").onclick = async (e) => {
       e.stopPropagation();
-      const text = this.pendingSelection?.fullText || window.getSelection()?.toString() || "";
-      if (!text.trim()) return;
-      await copyToClipboard(text.trim());
+      const rawText = this.pendingSelection?.fullText || window.getSelection()?.toString() || "";
+      const text =
+        !this.pendingSelection?.isReflow && S.annotPrefs.cleanPdfCopy
+          ? cleanPdfText(rawText)
+          : rawText.trim();
+      if (!text) return;
+      await copyToClipboard(text);
       window.getSelection()?.removeAllRanges();
       this.hideSelectionPopover();
       toast("Texto copiado.");
@@ -1262,10 +1302,48 @@ export class AnnotationsController {
     const toggleBtn = $("annotFilterToggleBtn");
     const labelEl = $("annotFilterBtnLabel");
     if (!toggleBtn || !labelEl) return;
-    const isAll = !S.annotFilter || S.annotFilter === "all";
-    const activeChip = document.querySelector(`[data-annot-filter="${S.annotFilter}"]`);
-    labelEl.textContent = isAll ? "Filtros" : activeChip?.textContent || "Filtro";
-    toggleBtn.classList.toggle("has-active-filter", !isAll);
+    const hasType = Boolean(S.annotFilter && S.annotFilter !== "all");
+    const hasColor = Boolean(S.annotColorFilter && S.annotColorFilter !== "all");
+    const activeChip = hasType ? document.querySelector(`[data-annot-filter="${S.annotFilter}"]`) : null;
+    if (hasType && hasColor) {
+      labelEl.textContent = `${activeChip?.textContent || "Filtro"} · Cor`;
+    } else if (hasType) {
+      labelEl.textContent = activeChip?.textContent || "Filtro";
+    } else if (hasColor) {
+      labelEl.textContent = "Filtro · Cor";
+    } else {
+      labelEl.textContent = "Filtros";
+    }
+    toggleBtn.classList.toggle("has-active-filter", hasType || hasColor);
+  }
+
+  syncDocNoteUI(statusText = "") {
+    const input = $("docNoteInput");
+    const indicator = $("docNoteIndicator");
+    const status = $("docNoteStatus");
+    const hasNote = Boolean(String(S.docNote || "").trim());
+    if (input && document.activeElement !== input && input.value !== (S.docNote || "")) {
+      input.value = S.docNote || "";
+    }
+    if (indicator) indicator.hidden = !hasNote;
+    if (status && statusText !== null) {
+      status.textContent = statusText;
+    }
+  }
+
+  async saveDocNoteNow(rawText) {
+    if (!S.doc) return;
+    const next = String(rawText ?? "");
+    if (next === (S.docNote || "") && S.docNoteUpdatedAt > 0) return;
+    S.docNote = next;
+    this.syncDocNoteUI("Salvando…");
+    this.syncCounters();
+    const saved = await idbSaveDocNote(S.doc, next);
+    S.docNote = saved.text;
+    S.docNoteUpdatedAt = saved.updatedAt;
+    this.syncDocNoteUI(saved.text.trim() ? "Salvo" : "");
+    this.syncCounters();
+    this.onDocNoteSaved?.(S.doc, saved.text, saved.updatedAt);
   }
 
   setAnnotFilterPanelOpen(open) {
@@ -1314,10 +1392,43 @@ export class AnnotationsController {
           b.classList.toggle("is-active", b.dataset.annotFilter === S.annotFilter);
         });
         this.syncAnnotFilterLabel();
-        this.setAnnotFilterPanelOpen(false);
         this.renderInspectorList();
       };
     });
+    document.querySelectorAll("[data-annot-color-filter]").forEach((btn) => {
+      btn.onclick = () => {
+        const picked = btn.dataset.annotColorFilter || "all";
+        S.annotColorFilter =
+          picked !== "all" && S.annotColorFilter === picked ? "all" : picked;
+        document.querySelectorAll("[data-annot-color-filter]").forEach((b) => {
+          const active = (b.dataset.annotColorFilter || "all") === S.annotColorFilter;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+        this.syncAnnotFilterLabel();
+        this.renderInspectorList();
+      };
+    });
+    $("annotSearchInput")?.addEventListener("input", (e) => {
+      S.annotQuery = e.target.value || "";
+      this.renderInspectorList();
+    });
+
+    const docNoteInput = $("docNoteInput");
+    if (docNoteInput) {
+      const debouncedNoteSave = debounce(() => {
+        this.saveDocNoteNow(docNoteInput.value);
+      }, 450);
+      docNoteInput.addEventListener("input", () => {
+        S.docNote = docNoteInput.value;
+        this.syncDocNoteUI("Editando…");
+        this.syncCounters();
+        debouncedNoteSave();
+      });
+      docNoteInput.addEventListener("blur", () => {
+        this.saveDocNoteNow(docNoteInput.value);
+      });
+    }
     this.syncAnnotFilterLabel();
 
     $("exportAnnotatedPdfBtn").onclick = () => {
@@ -1328,6 +1439,12 @@ export class AnnotationsController {
       this.setAnnotActionsMenuOpen(false);
       this.exportMarkdown();
     };
+    if ($("exportAnkiBtn")) {
+      $("exportAnkiBtn").onclick = () => {
+        this.setAnnotActionsMenuOpen(false);
+        this.exportAnkiCsv();
+      };
+    }
     const clearBtn = $("clearAllAnnotsBtn");
     if (clearBtn) {
       const setClearLabel = (text) => {
@@ -2349,8 +2466,25 @@ export class AnnotationsController {
     this.undoStack = [];
     this.redoStack = [];
     this._pendingReloadAfterSync = false;
-    const loaded = doc ? await idbLoadAnnotations(doc) : [];
+    S.annotQuery = "";
+    S.annotColorFilter = "all";
+    if ($("annotSearchInput")) $("annotSearchInput").value = "";
+    document.querySelectorAll("[data-annot-color-filter]").forEach((b) => {
+      const active = (b.dataset.annotColorFilter || "all") === "all";
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    this.syncAnnotFilterLabel();
+
+    const [loaded, noteRec] = doc
+      ? await Promise.all([idbLoadAnnotations(doc), idbLoadDocNote(doc)])
+      : [[], { text: "", updatedAt: 0 }];
     S.annotations = loaded.filter((a) => !a._isDraft);
+    S.docNote = noteRec?.text || "";
+    S.docNoteUpdatedAt = Number(noteRec?.updatedAt || 0);
+    if ($("docNoteInput")) $("docNoteInput").value = S.docNote;
+    if ($("docNoteBox")) $("docNoteBox").open = false;
+    this.syncDocNoteUI("");
     this.renderAllMounted();
     this.renderInspectorList();
     this.syncCounters();
@@ -2364,10 +2498,24 @@ export class AnnotationsController {
       return false;
     }
     this._pendingReloadAfterSync = false;
-    const loaded = (await idbLoadAnnotations(doc)).filter((a) => !a._isDraft);
+    const [loadedRaw, noteRec] = await Promise.all([idbLoadAnnotations(doc), idbLoadDocNote(doc)]);
+    let noteChanged = false;
+    const noteInput = $("docNoteInput");
+    if (
+      document.activeElement !== noteInput &&
+      Number(noteRec?.updatedAt || 0) >= Number(S.docNoteUpdatedAt || 0) &&
+      (noteRec?.text || "") !== (S.docNote || "")
+    ) {
+      S.docNote = noteRec?.text || "";
+      S.docNoteUpdatedAt = Number(noteRec?.updatedAt || 0);
+      this.syncDocNoteUI("");
+      noteChanged = true;
+    }
+    const loaded = loadedRaw.filter((a) => !a._isDraft);
     const prevClean = S.annotations.filter((a) => !a._isDraft);
     if (JSON.stringify(prevClean) === JSON.stringify(loaded)) {
-      return false;
+      if (noteChanged) this.syncCounters();
+      return noteChanged;
     }
     const drafts = S.annotations.filter((a) => a._isDraft);
     S.annotations = [...loaded, ...drafts];
@@ -3565,13 +3713,15 @@ export class AnnotationsController {
     }
     if ($("annotDockCount")) $("annotDockCount").textContent = String(count);
     if ($("annotUndoBtn")) $("annotUndoBtn").disabled = this.undoStack.length === 0;
+    const hasDocNote = Boolean(String(S.docNote || "").trim());
+    const hasExportable = Boolean(S.doc) && (count > 0 || hasDocNote);
     if ($("annotActionsToggleBtn")) {
-      const noAnnots = !S.doc || count === 0;
-      $("annotActionsToggleBtn").disabled = noAnnots;
-      if (noAnnots) this.setAnnotActionsMenuOpen(false);
+      $("annotActionsToggleBtn").disabled = !hasExportable;
+      if (!hasExportable) this.setAnnotActionsMenuOpen(false);
     }
     if ($("exportAnnotatedPdfBtn")) $("exportAnnotatedPdfBtn").disabled = !S.doc || S.doc.isReflow || count === 0;
-    if ($("exportMarkdownBtn")) $("exportMarkdownBtn").disabled = !S.doc || count === 0;
+    if ($("exportMarkdownBtn")) $("exportMarkdownBtn").disabled = !hasExportable;
+    if ($("exportAnkiBtn")) $("exportAnkiBtn").disabled = !S.doc || count === 0;
     if ($("clearAllAnnotsBtn")) $("clearAllAnnotsBtn").disabled = count === 0;
     this.syncCommentBalloonsUI();
   }
@@ -3582,11 +3732,33 @@ export class AnnotationsController {
     list.replaceChildren();
 
     const persistedAnnots = S.annotations.filter((a) => !a._isDraft);
+    const queryNorm = normAnnotText(S.annotQuery).trim();
+    const searchWrap = $("annotSearchWrap");
+    if (searchWrap) {
+      searchWrap.hidden = persistedAnnots.length === 0 && !queryNorm;
+    }
+
     const filtered = persistedAnnots
       .filter((item) => {
-        if (S.annotFilter === "all") return true;
-        if (S.annotFilter === "page") return item.page === S.readPage;
-        return item.type === S.annotFilter;
+        if (S.annotFilter === "page" && item.page !== S.readPage) return false;
+        if (S.annotFilter !== "all" && S.annotFilter !== "page" && item.type !== S.annotFilter) {
+          return false;
+        }
+        if (S.annotColorFilter && S.annotColorFilter !== "all" && item.color !== S.annotColorFilter) {
+          return false;
+        }
+        if (queryNorm) {
+          const commentText = getCommentEntries(item).map((c) => c.text).join(" ");
+          const pageHint =
+            S.doc?.isReflow || typeof item.chapterIndex === "number"
+              ? `cap ${item.page} ${item.chapterTitle || ""}`
+              : `pag ${item.page}`;
+          const hay = normAnnotText(
+            `${item.quote || ""} ${commentText} ${item.text || ""} ${pageHint}`
+          );
+          if (!hay.includes(queryNorm)) return false;
+        }
+        return true;
       })
       .sort((a, b) => a.page - b.page || a.createdAt - b.createdAt);
 
@@ -3691,7 +3863,13 @@ export class AnnotationsController {
   }
 
   exportMarkdown() {
-    exportAnnotationsMarkdown(S.doc, S.annotations.filter((a) => !a._isDraft));
+    exportAnnotationsMarkdown(S.doc, S.annotations.filter((a) => !a._isDraft), {
+      docNote: S.docNote || "",
+    });
+  }
+
+  exportAnkiCsv() {
+    return exportAnnotationsAnkiCsv(S.doc, S.annotations.filter((a) => !a._isDraft));
   }
 
   async exportAnnotatedPdf() {

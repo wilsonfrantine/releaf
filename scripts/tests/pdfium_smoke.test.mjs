@@ -50,6 +50,9 @@ p.HEAPU32[(faPtr + 8) >> 2] = 0;
 
 let loaded = 0;
 let outDoc = 0;
+let reopenedOut = 0;
+let outFaPtr = 0;
+let outReadCb = 0;
 try {
   loaded = p._FPDF_LoadCustomDocument(faPtr, 0);
   assert.ok(loaded, "FPDF_LoadCustomDocument must open custom byte stream");
@@ -57,14 +60,25 @@ try {
 
   outDoc = mod.FPDF_CreateNewDocument();
   const idxPtr = p.wasmExports.malloc(8);
-  p.HEAPU32[idxPtr >> 2] = 0;
-  p.HEAPU32[(idxPtr >> 2) + 1] = 2;
+  // Import out-of-order: original page 3 (index 2) then original page 1 (index 0)
+  p.HEAPU32[idxPtr >> 2] = 2;
+  p.HEAPU32[(idxPtr >> 2) + 1] = 0;
   try {
     assert.equal(p._FPDF_ImportPagesByIndex(outDoc, loaded, idxPtr, 2, 0), 1);
   } finally {
     p.wasmExports.free(idxPtr);
   }
   assert.equal(p._FPDF_GetPageCount(outDoc), 2);
+
+  // Rotate output page 0 by +90° (quarter-turn 1)
+  const outPg0 = p._FPDF_LoadPage(outDoc, 0);
+  assert.ok(outPg0, "FPDF_LoadPage(outDoc, 0) must succeed");
+  try {
+    const curRot = p._FPDFPage_GetRotation(outPg0) & 3;
+    p._FPDFPage_SetRotation(outPg0, (curRot + 1) & 3);
+  } finally {
+    p._FPDF_ClosePage(outPg0);
+  }
 
   const outChunks = [];
   const outWriteCb = p.addFunction((_pThis, pData, size) => {
@@ -82,7 +96,37 @@ try {
   }
   const outBytes = Buffer.concat(outChunks);
   assert.ok(outBytes.subarray(0, 5).toString() === "%PDF-");
+
+  // Re-open saved PDF and verify persisted rotation and page count
+  outReadCb = p.addFunction((_param, pos, bufPtr, size) => {
+    const start = pos >>> 0;
+    const len = size >>> 0;
+    if (start + len > outBytes.length) return 0;
+    p.HEAPU8.set(outBytes.subarray(start, start + len), bufPtr >>> 0);
+    return 1;
+  }, "iiiii");
+  outFaPtr = p.wasmExports.malloc(12);
+  p.HEAPU32[outFaPtr >> 2] = outBytes.length >>> 0;
+  p.HEAPU32[(outFaPtr + 4) >> 2] = outReadCb;
+  p.HEAPU32[(outFaPtr + 8) >> 2] = 0;
+
+  reopenedOut = p._FPDF_LoadCustomDocument(outFaPtr, 0);
+  assert.ok(reopenedOut, "Re-opened output PDF must load cleanly");
+  assert.equal(p._FPDF_GetPageCount(reopenedOut), 2);
+
+  const pg0 = p._FPDF_LoadPage(reopenedOut, 0);
+  const pg1 = p._FPDF_LoadPage(reopenedOut, 1);
+  try {
+    assert.equal(p._FPDFPage_GetRotation(pg0), 1, "Page 0 must keep 90° rotation");
+    assert.equal(p._FPDFPage_GetRotation(pg1), 0, "Page 1 must remain unrotated");
+  } finally {
+    if (pg0) p._FPDF_ClosePage(pg0);
+    if (pg1) p._FPDF_ClosePage(pg1);
+  }
 } finally {
+  if (reopenedOut) mod.FPDF_CloseDocument(reopenedOut);
+  if (outFaPtr) p.wasmExports.free(outFaPtr);
+  if (outReadCb) p.removeFunction(outReadCb);
   if (outDoc) mod.FPDF_CloseDocument(outDoc);
   if (loaded) mod.FPDF_CloseDocument(loaded);
   p.wasmExports.free(faPtr);

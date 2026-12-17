@@ -16,6 +16,10 @@ export class OrganizerController {
     this.observer = null;
     this.builtForDoc = null;
     this._cardByPage = new Map();
+    this._gutterByPage = new Map();
+    this._domOrderMode = "cuts";
+    this._dragSrcPage = null;
+    this._dragOverCard = null;
     this._lastSelSet = new Set();
     this._lastSelFirst = null;
     this._lastSelLast = null;
@@ -49,6 +53,30 @@ export class OrganizerController {
         return;
       }
 
+      const rotBtn = e.target.closest(".page-rotate-btn");
+      if (rotBtn && S.mode === "extract") {
+        e.stopPropagation();
+        const page = this.cardPage(rotBtn);
+        if (page) this.rotatePage(page, 90);
+        return;
+      }
+
+      const prevBtn = e.target.closest(".page-move-prev");
+      if (prevBtn && S.mode === "extract") {
+        e.stopPropagation();
+        const page = this.cardPage(prevBtn);
+        if (page) this.nudgePage(page, -1);
+        return;
+      }
+
+      const nextBtn = e.target.closest(".page-move-next");
+      if (nextBtn && S.mode === "extract") {
+        e.stopPropagation();
+        const page = this.cardPage(nextBtn);
+        if (page) this.nudgePage(page, 1);
+        return;
+      }
+
       const cutBtn = e.target.closest(".page-cut-btn");
       if (cutBtn && CUTTING(S.mode)) {
         e.stopPropagation();
@@ -72,16 +100,25 @@ export class OrganizerController {
 
     grid.addEventListener("pointerdown", (e) => {
       if (S.mode !== "extract") return;
-      if (e.target.closest(".page-check, .page-read-btn, .page-cut-btn")) return;
+      const handle = e.target.closest(".page-drag-handle");
+      if (handle) {
+        const card = handle.closest(".page-card");
+        if (card) card.draggable = true;
+        return;
+      }
+      if (
+        e.target.closest(
+          ".page-check, .page-read-btn, .page-cut-btn, .page-rotate-btn, .page-move-prev, .page-move-next, .page-meta"
+        )
+      ) {
+        return;
+      }
       const page = this.cardPage(e.target);
       if (!page) return;
 
       if (this.awaitingEnd || e.shiftKey) {
         const start = this.rangeAnchor ?? page;
-        S.pages.clear();
-        for (let n = Math.min(start, page); n <= Math.max(start, page); n++) {
-          S.pages.add(n);
-        }
+        this.#selectVisualSlice(start, page);
         this.awaitingEnd = false;
       } else {
         this.rangeAnchor = page;
@@ -98,15 +135,56 @@ export class OrganizerController {
       if (!this.dragging || S.mode !== "extract") return;
       const page = this.cardPage(e.target);
       if (!page || page === this.rangeAnchor) return;
-      S.pages.clear();
-      for (let n = Math.min(this.rangeAnchor, page); n <= Math.max(this.rangeAnchor, page); n++) {
-        S.pages.add(n);
-      }
+      this.#selectVisualSlice(this.rangeAnchor, page);
       this.moved = true;
       requestAnimationFrame(() => {
         this.paintSelection();
         this.syncExtractControls();
       });
+    });
+
+    grid.addEventListener("dragstart", (e) => {
+      if (S.mode !== "extract") return;
+      const card = e.target.closest?.(".page-card");
+      if (!card || !card.draggable) {
+        e.preventDefault();
+        return;
+      }
+      this._dragSrcPage = Number(card.dataset.page);
+      card.classList.add("is-dragging");
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", String(this._dragSrcPage));
+      }
+    });
+
+    grid.addEventListener("dragover", (e) => {
+      if (S.mode !== "extract" || !this._dragSrcPage) return;
+      const targetCard = e.target.closest?.(".page-card");
+      if (!targetCard) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      if (this._dragOverCard && this._dragOverCard !== targetCard) {
+        this._dragOverCard.classList.remove("is-drag-over");
+      }
+      this._dragOverCard = targetCard;
+      targetCard.classList.toggle("is-drag-over", Number(targetCard.dataset.page) !== this._dragSrcPage);
+    });
+
+    grid.addEventListener("drop", (e) => {
+      if (S.mode !== "extract" || !this._dragSrcPage) return;
+      e.preventDefault();
+      const targetCard = e.target.closest?.(".page-card");
+      const targetPage = targetCard ? Number(targetCard.dataset.page) : null;
+      const srcPage = this._dragSrcPage;
+      this.#clearDragVisuals();
+      if (targetPage && srcPage && targetPage !== srcPage) {
+        this.movePageBefore(srcPage, targetPage);
+      }
+    });
+
+    grid.addEventListener("dragend", () => {
+      this.#clearDragVisuals();
     });
 
     window.addEventListener("pointerup", () => {
@@ -120,6 +198,17 @@ export class OrganizerController {
 
     $("selFrom").onchange = () => this.readRangeInputs();
     $("selTo").onchange = () => this.readRangeInputs();
+    $("selectAllPages")?.addEventListener("click", () => {
+      if (!S.doc) return;
+      const order = S.pageOrder.length
+        ? S.pageOrder
+        : Array.from({ length: S.doc.pageCount }, (_, i) => i + 1);
+      S.pages = new Set(order);
+      this.rangeAnchor = null;
+      this.awaitingEnd = false;
+      this.paint();
+    });
+    $("resetOrgEdits")?.addEventListener("click", () => this.resetEdits());
     $("clearSel").onclick = () => {
       S.pages.clear();
       this.rangeAnchor = null;
@@ -151,6 +240,143 @@ export class OrganizerController {
       S.thumbWidth = Number($("thumbZoom").value);
       this.syncThumbSize();
     };
+  }
+
+  #selectVisualSlice(a, b) {
+    if (!S.pageOrder.length) {
+      S.pages.clear();
+      for (let n = Math.min(a, b); n <= Math.max(a, b); n++) S.pages.add(n);
+      return;
+    }
+    const idxA = S.pageOrder.indexOf(a);
+    const idxB = S.pageOrder.indexOf(b);
+    if (idxA < 0 || idxB < 0) return;
+    const lo = Math.min(idxA, idxB);
+    const hi = Math.max(idxA, idxB);
+    S.pages.clear();
+    for (let i = lo; i <= hi; i++) S.pages.add(S.pageOrder[i]);
+  }
+
+  #clearDragVisuals() {
+    this._dragSrcPage = null;
+    if (this._dragOverCard) {
+      this._dragOverCard.classList.remove("is-drag-over");
+      this._dragOverCard = null;
+    }
+    $("pageGrid")?.querySelectorAll(".page-card.is-dragging, .page-card[draggable='true']").forEach((c) => {
+      c.classList.remove("is-dragging");
+      c.draggable = false;
+    });
+  }
+
+  hasOrderOrRotationEdits() {
+    if (S.pageRotations.size > 0) return true;
+    for (let i = 0; i < S.pageOrder.length; i++) {
+      if (S.pageOrder[i] !== i + 1) return true;
+    }
+    return false;
+  }
+
+  #syncCardRotation(card, pageNo) {
+    if (!card) return;
+    const deg = Number(S.pageRotations.get(pageNo) || 0);
+    if (deg) {
+      card.dataset.rot = String(deg);
+    } else {
+      delete card.dataset.rot;
+    }
+    const badge = card.querySelector(".page-rot-badge");
+    if (badge) {
+      badge.textContent = deg ? `${deg}°` : "";
+      badge.hidden = !deg;
+    }
+  }
+
+  rotatePage(pageNo, delta = 90) {
+    const cur = Number(S.pageRotations.get(pageNo) || 0);
+    const next = (((cur + delta) % 360) + 360) % 360;
+    if (next === 0) S.pageRotations.delete(pageNo);
+    else S.pageRotations.set(pageNo, next);
+    this.#syncCardRotation(this._cardByPage.get(pageNo), pageNo);
+    this.syncExtractControls();
+    this.onStateChanged?.();
+  }
+
+  nudgePage(pageNo, dir) {
+    const idx = S.pageOrder.indexOf(pageNo);
+    const nextIdx = idx + dir;
+    if (idx < 0 || nextIdx < 0 || nextIdx >= S.pageOrder.length) return;
+    const grid = $("pageGrid");
+    const movedCard = this._cardByPage.get(pageNo);
+    const siblingPage = S.pageOrder[nextIdx];
+    const siblingCard = this._cardByPage.get(siblingPage);
+    S.pageOrder[idx] = siblingPage;
+    S.pageOrder[nextIdx] = pageNo;
+    if (grid && movedCard && siblingCard) {
+      if (dir < 0) grid.insertBefore(movedCard, siblingCard);
+      else grid.insertBefore(siblingCard, movedCard);
+    }
+    this.paint();
+  }
+
+  movePageBefore(srcPage, targetPage) {
+    const srcIdx = S.pageOrder.indexOf(srcPage);
+    const targetIdx = S.pageOrder.indexOf(targetPage);
+    if (srcIdx < 0 || targetIdx < 0 || srcIdx === targetIdx) return;
+    S.pageOrder.splice(srcIdx, 1);
+    const finalTargetIdx = S.pageOrder.indexOf(targetPage);
+    const placeAfter = srcIdx < targetIdx;
+    S.pageOrder.splice(placeAfter ? finalTargetIdx + 1 : finalTargetIdx, 0, srcPage);
+    const grid = $("pageGrid");
+    const srcCard = this._cardByPage.get(srcPage);
+    const targetCard = this._cardByPage.get(targetPage);
+    if (grid && srcCard && targetCard) {
+      grid.insertBefore(srcCard, placeAfter ? targetCard.nextSibling : targetCard);
+    }
+    this.paint();
+  }
+
+  resetEdits() {
+    if (!S.doc) return;
+    S.pageOrder = Array.from({ length: S.doc.pageCount }, (_, i) => i + 1);
+    S.pageRotations.clear();
+    for (const [p, card] of this._cardByPage.entries()) {
+      this.#syncCardRotation(card, p);
+    }
+    this._domOrderMode = "dirty";
+    this.paint();
+  }
+
+  syncGridOrderForMode() {
+    const grid = $("pageGrid");
+    if (!grid || !S.doc || !this._cardByPage.size) return;
+    const targetMode = CUTTING(S.mode) ? "cuts" : "extract";
+    if (this._domOrderMode === targetMode) return;
+    const frag = document.createDocumentFragment();
+    if (targetMode === "cuts") {
+      for (let p = 1; p <= S.doc.pageCount; p++) {
+        if (p > 1) {
+          const gutter = this._gutterByPage.get(p);
+          if (gutter) frag.appendChild(gutter);
+        }
+        const card = this._cardByPage.get(p);
+        if (card) frag.appendChild(card);
+      }
+    } else {
+      const order = S.pageOrder.length
+        ? S.pageOrder
+        : Array.from({ length: S.doc.pageCount }, (_, i) => i + 1);
+      for (const p of order) {
+        if (p > 1) {
+          const gutter = this._gutterByPage.get(p);
+          if (gutter) frag.appendChild(gutter);
+        }
+        const card = this._cardByPage.get(p);
+        if (card) frag.appendChild(card);
+      }
+    }
+    grid.appendChild(frag);
+    this._domOrderMode = targetMode;
   }
 
   cardPage(target) {
@@ -195,11 +421,16 @@ export class OrganizerController {
     $("pageGrid")?.replaceChildren();
     this.builtForDoc = null;
     this._cardByPage.clear();
+    this._gutterByPage.clear();
+    this._domOrderMode = "cuts";
+    this.#clearDragVisuals();
     this._renderedThumbCards.clear();
     this._lastSelSet.clear();
     this._lastSelFirst = null;
     this._lastSelLast = null;
     this._lastPaintedMode = null;
+    S.pageOrder = [];
+    S.pageRotations.clear();
   }
 
   ensureBuilt() {
@@ -215,12 +446,17 @@ export class OrganizerController {
     this.observer?.disconnect();
     grid.replaceChildren();
     this._cardByPage.clear();
+    this._gutterByPage.clear();
+    this._domOrderMode = "cuts";
+    this.#clearDragVisuals();
     this._renderedThumbCards.clear();
     this._lastSelSet.clear();
     this._lastSelFirst = null;
     this._lastSelLast = null;
     this._lastPaintedMode = null;
     this.builtForDoc = S.doc;
+    S.pageOrder = Array.from({ length: S.doc.pageCount }, (_, i) => i + 1);
+    S.pageRotations.clear();
     this.syncThumbSize();
 
     const frag = document.createDocumentFragment();
@@ -232,6 +468,7 @@ export class OrganizerController {
         gutter.title = `Cortar antes da página ${p}`;
         gutter.setAttribute("aria-label", gutter.title);
         gutter.onclick = () => this.toggleCut(p);
+        this._gutterByPage.set(p, gutter);
         frag.appendChild(gutter);
       }
 
@@ -249,6 +486,12 @@ export class OrganizerController {
       check.setAttribute("aria-label", `Selecionar página ${p}`);
       frame.appendChild(check);
 
+      const rotBtn = el("button", "page-rotate-btn", "↻");
+      rotBtn.type = "button";
+      rotBtn.title = `Girar página ${p} em 90°`;
+      rotBtn.setAttribute("aria-label", rotBtn.title);
+      frame.appendChild(rotBtn);
+
       const readBtn = el("button", "page-read-btn");
       readBtn.type = "button";
       readBtn.title = `Ler a partir da página ${p}`;
@@ -265,7 +508,24 @@ export class OrganizerController {
       }
 
       const meta = el("div", "page-meta");
-      meta.appendChild(el("span", "page-num", String(p)));
+      const movePrev = el("button", "page-move-btn page-move-prev", "‹");
+      movePrev.type = "button";
+      movePrev.title = `Mover página ${p} para trás`;
+      movePrev.setAttribute("aria-label", movePrev.title);
+
+      const dragHandle = el("span", "page-drag-handle", "⋮⋮");
+      dragHandle.title = "Arrastar para reordenar";
+      dragHandle.setAttribute("aria-hidden", "true");
+
+      const rotBadge = el("span", "page-rot-badge");
+      rotBadge.hidden = true;
+
+      const moveNext = el("button", "page-move-btn page-move-next", "›");
+      moveNext.type = "button";
+      moveNext.title = `Mover página ${p} para frente`;
+      moveNext.setAttribute("aria-label", moveNext.title);
+
+      meta.append(movePrev, el("span", "page-num", String(p)), rotBadge, dragHandle, moveNext);
 
       card.append(frame, meta);
       frag.appendChild(card);
@@ -388,6 +648,7 @@ export class OrganizerController {
 
     grid.classList.toggle("is-picking", S.mode === "extract");
     grid.classList.toggle("is-cutting", CUTTING(S.mode));
+    this.syncGridOrderForMode();
 
     if (S.mode === "extract") {
       this.paintSelection();
@@ -449,19 +710,29 @@ export class OrganizerController {
   }
 
   syncExtractControls() {
-    const range = selRange();
+    const hasEdits = this.hasOrderOrRotationEdits();
+    const range = hasEdits ? null : selRange();
     const pages = selectedPages();
     $("selFrom").value = range ? String(range.start) : "";
     $("selTo").value = range ? String(range.end) : "";
     $("selCount").textContent = pages.length.toLocaleString();
     $("selLabel").textContent = pages.length === 1 ? "página selecionada" : "páginas selecionadas";
     $("clearSel").disabled = !pages.length;
+    if ($("selectAllPages") && S.doc) {
+      $("selectAllPages").disabled = pages.length >= S.doc.pageCount;
+    }
+    if ($("resetOrgEdits")) {
+      $("resetOrgEdits").hidden = !hasEdits;
+      $("resetOrgEdits").disabled = !hasEdits;
+    }
 
     $("extractHint").textContent = this.awaitingEnd
       ? "Toque na página final ou digite o intervalo."
+      : hasEdits && !pages.length
+      ? "Use «Selecionar todas» para aplicar rotação/ordem ao documento inteiro ou escolha as páginas."
       : pages.length
-      ? "Clique/arraste nas miniaturas ou use ✓ para páginas avulsas."
-      : "Selecione páginas na grade ou escolha um capítulo na barra lateral.";
+      ? "Use ↻ para girar, arraste ⋮⋮ para reordenar ou desmarque ✓ para excluir."
+      : "Selecione páginas na grade, use «Selecionar todas» ou um capítulo na barra lateral.";
 
     if (!S.outputNameTouched && S.doc) {
       $("extractFileName").value = `${fileStem(S.doc.name)}_extraido.pdf`;

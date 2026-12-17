@@ -107,6 +107,46 @@ export function simulateLocalCacheImpact({
   };
 }
 
+export function filterAndSortLibraryItems(
+  items = [],
+  { format = "all", onlyOffline = false, onlyWithNotes = false, query = "", sortBy = "recent" } = {}
+) {
+  const list = Array.isArray(items) ? items : [];
+  const q = String(query || "").trim().toLowerCase();
+  const filtered = list.filter((item) => {
+    if (!item) return false;
+    if (format && format !== "all" && item.kind !== format) return false;
+    if (onlyOffline && !(item.hasFile || item.hasHandle)) return false;
+    if (onlyWithNotes) {
+      const hasNotes = Number(item.annotCount || 0) > 0 || Boolean(String(item.docNote || "").trim());
+      if (!hasNotes) return false;
+    }
+    if (q) {
+      const hay = `${item.title || ""} ${item.author || ""} ${item.name || ""}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+
+  const sorted = [...filtered];
+  if (sortBy === "title") {
+    sorted.sort((a, b) =>
+      String(a.title || a.name || "").localeCompare(String(b.title || b.name || ""), "pt-BR", {
+        sensitivity: "base",
+      })
+    );
+  } else if (sortBy === "progress") {
+    sorted.sort(
+      (a, b) =>
+        Number(b.progressPct || 0) - Number(a.progressPct || 0) ||
+        Number(b.lastOpenedAt || 0) - Number(a.lastOpenedAt || 0)
+    );
+  } else {
+    sorted.sort((a, b) => Number(b.lastOpenedAt || 0) - Number(a.lastOpenedAt || 0));
+  }
+  return sorted;
+}
+
 function imageUrlToThumb(src, maxW = 200, maxH = 290) {
   return new Promise((resolve) => {
     if (!src) {
@@ -178,6 +218,9 @@ export class LibraryController {
     this.onRequestHandlePermission = onRequestHandlePermission;
 
     this.filter = "all";
+    this.onlyOffline = false;
+    this.onlyWithNotes = false;
+    this.sortBy = S.libraryPrefs?.sortBy || "recent";
     this.query = "";
     this.isOpen = false;
     this._currentHasFile = false;
@@ -365,16 +408,41 @@ export class LibraryController {
           b.classList.toggle("is-active", active);
           b.setAttribute("aria-pressed", String(active));
         });
-        const toggleBtn = $("libFilterToggleBtn");
-        const toggleLabel = $("libFilterBtnLabel");
-        if (toggleLabel) {
-          toggleLabel.textContent =
-            this.filter === "all" ? "Filtros" : `Filtro: ${this.filter.toUpperCase()}`;
-        }
-        toggleBtn?.classList.toggle("has-active-filter", this.filter !== "all");
+        this.#syncFilterToggleBadge();
         this.renderShelf();
       });
     });
+
+    $("libFilterOfflineBtn")?.addEventListener("click", () => {
+      this.onlyOffline = !this.onlyOffline;
+      const btn = $("libFilterOfflineBtn");
+      btn?.classList.toggle("is-active", this.onlyOffline);
+      btn?.setAttribute("aria-pressed", String(this.onlyOffline));
+      this.#syncFilterToggleBadge();
+      this.renderShelf();
+    });
+
+    $("libFilterNotesBtn")?.addEventListener("click", () => {
+      this.onlyWithNotes = !this.onlyWithNotes;
+      const btn = $("libFilterNotesBtn");
+      btn?.classList.toggle("is-active", this.onlyWithNotes);
+      btn?.setAttribute("aria-pressed", String(this.onlyWithNotes));
+      this.#syncFilterToggleBadge();
+      this.renderShelf();
+    });
+
+    document.querySelectorAll("[data-lib-sort]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.sortBy = btn.dataset.libSort || "recent";
+        S.libraryPrefs.sortBy = this.sortBy;
+        saveLibraryPrefs(S.libraryPrefs);
+        this.#syncSortUI();
+        this.#syncFilterToggleBadge();
+        this.renderShelf();
+      });
+    });
+    this.#syncSortUI();
+    this.#syncFilterToggleBadge();
 
     $("libAutoSaveCheck")?.addEventListener("change", (e) => {
       S.libraryPrefs.autoSave = Boolean(e.target.checked);
@@ -446,6 +514,31 @@ export class LibraryController {
     this.syncCurrentDocPinUI();
     await this.updateStorageBanner();
     this.#preloadHandles();
+  }
+
+  #syncSortUI() {
+    document.querySelectorAll("[data-lib-sort]").forEach((b) => {
+      const active = (b.dataset.libSort || "recent") === this.sortBy;
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+  }
+
+  #syncFilterToggleBadge() {
+    const toggleBtn = $("libFilterToggleBtn");
+    const toggleLabel = $("libFilterBtnLabel");
+    const activeParts = [];
+    if (this.filter !== "all") activeParts.push(this.filter.toUpperCase());
+    if (this.onlyOffline) activeParts.push("Offline");
+    if (this.onlyWithNotes) activeParts.push("Notas");
+    const hasSort = this.sortBy && this.sortBy !== "recent";
+    if (hasSort) {
+      activeParts.push(this.sortBy === "title" ? "A–Z" : "Progresso");
+    }
+    if (toggleLabel) {
+      toggleLabel.textContent = activeParts.length ? activeParts.join(" · ") : "Filtros";
+    }
+    toggleBtn?.classList.toggle("has-active-filter", activeParts.length > 0);
   }
 
   #preloadHandles() {
@@ -748,6 +841,12 @@ export class LibraryController {
       progressPct: clamp(Math.round(progressPct || 0), 0, 100),
       progressLabel: progressLabel || (doc.isReflow ? `Cap. 1/${doc.pageCount}` : `1/${doc.pageCount}`),
       annotCount: annotCount || 0,
+      ...(existing?.docNote || existing?.docNoteUpdatedAt
+        ? {
+            docNote: existing?.docNote || "",
+            docNoteUpdatedAt: Number(existing?.docNoteUpdatedAt || 0),
+          }
+        : {}),
       lastOpenedAt: Date.now(),
     };
 
@@ -788,6 +887,23 @@ export class LibraryController {
 
     if (S.showingHome) {
       this.renderShelf();
+    }
+    this.onLibraryMutated?.();
+  }
+
+  updateDocumentNote(doc, text, updatedAt) {
+    const key = docKey(doc);
+    if (!key) return;
+    const idx = S.libraryItems.findIndex((x) => x.key === key);
+    if (idx >= 0) {
+      S.libraryItems[idx] = {
+        ...S.libraryItems[idx],
+        docNote: String(text || ""),
+        docNoteUpdatedAt: Number(updatedAt || Date.now()),
+      };
+      if (S.showingHome) {
+        this.renderShelf();
+      }
     }
     this.onLibraryMutated?.();
   }
@@ -1222,8 +1338,9 @@ export class LibraryController {
     }
     const isPdf = (item.kind || "pdf") === "pdf";
     const hasAnnots = Number(item.annotCount || 0) > 0;
+    const hasDocNote = Boolean(String(item.docNote || "").trim());
     const expMdBtn = $("bookCtxExportMdBtn");
-    if (expMdBtn) expMdBtn.hidden = !hasAnnots;
+    if (expMdBtn) expMdBtn.hidden = !(hasAnnots || hasDocNote);
     const expPdfBtn = $("bookCtxExportPdfBtn");
     if (expPdfBtn) expPdfBtn.hidden = !(isPdf && hasAnnots);
     const pdfTools = $("bookCtxPdfTools");
@@ -1450,13 +1567,12 @@ export class LibraryController {
       return;
     }
 
-    const filtered = S.libraryItems.filter((item) => {
-      if (this.filter !== "all" && item.kind !== this.filter) return false;
-      if (this.query) {
-        const hay = `${item.title || ""} ${item.author || ""} ${item.name || ""}`.toLowerCase();
-        if (!hay.includes(this.query)) return false;
-      }
-      return true;
+    const filtered = filterAndSortLibraryItems(S.libraryItems, {
+      format: this.filter,
+      onlyOffline: this.onlyOffline,
+      onlyWithNotes: this.onlyWithNotes,
+      query: this.query,
+      sortBy: this.sortBy,
     });
 
     if (empty) {
@@ -1529,6 +1645,7 @@ export class LibraryController {
       if (item.progressLabel) stats.push(item.progressLabel);
       stats.push(fmtSize(item.size));
       if (item.annotCount > 0) stats.push(`${item.annotCount} notas`);
+      else if (String(item.docNote || "").trim()) stats.push("fichamento");
       body.appendChild(el("div", "lib-card-meta", stats.join(" · ")));
 
       const prog = el("div", "recent-progress");

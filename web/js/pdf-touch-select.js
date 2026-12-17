@@ -1,5 +1,5 @@
 import { S } from "./state.js";
-import { $, el, clamp } from "./utils.js";
+import { $, clamp, cleanPdfText, el } from "./utils.js";
 
 function verticalOverlapRatio(a, b) {
   const top = Math.max(a.y, b.y);
@@ -708,7 +708,8 @@ export class PdfTouchSelector {
     const act = this.active;
     if (!act || !act.words.length) return;
     const rects = mergeSelectionRects(act.words, act.startIdx, act.endIdx);
-    const fullText = joinSelectedText(act.words, act.startIdx, act.endIdx);
+    const rawText = joinSelectedText(act.words, act.startIdx, act.endIdx);
+    const fullText = S.annotPrefs.cleanPdfCopy ? cleanPdfText(rawText) : rawText.trim();
     const quote = fullText.replace(/\s+/g, " ").trim().slice(0, 600);
     const bounds = this.getScreenBounds();
     if (!rects.length || !quote || !bounds) return;
@@ -722,7 +723,7 @@ export class PdfTouchSelector {
       pageGroups: [{ page: act.pageNo, rects, wrap: act.wrap }],
       containerEl: act.wrap.querySelector(".textLayer"),
       quote,
-      fullText: fullText.trim(),
+      fullText,
       clientX: bounds.left + bounds.width / 2,
       clientY: bounds.top,
       topY: bounds.top,

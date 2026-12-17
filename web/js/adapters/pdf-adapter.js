@@ -1105,22 +1105,31 @@ export class PdfDocumentAdapter {
     };
   }
 
-  async extractPages(pages, filename, onProgress) {
+  async extractPages(pages, filename, onProgress, { rotations = null } = {}) {
+    const rotMap = rotations instanceof Map ? Object.fromEntries(rotations) : (rotations || {});
     if ((this.size || 0) >= getDeviceMemoryProfile().pdfLibEditMaxBytes && this.file) {
       return extractPagesHeavy(this.file, pages, {
         outline: this.outline,
         filename,
+        rotations: rotMap,
         onProgress,
       });
     }
-    const { PDFDocument } = await ensurePdfLib();
+    const { PDFDocument, degrees } = await ensurePdfLib();
     const source = await PDFDocument.load(await this.readBytes());
     const out = await PDFDocument.create();
     const copied = await out.copyPages(
       source,
       pages.map((page) => page - 1)
     );
-    copied.forEach((page) => out.addPage(page));
+    copied.forEach((page, index) => {
+      const extra = Number(rotMap[pages[index]] || 0);
+      if (extra) {
+        const cur = (((page.getRotation?.()?.angle || 0) % 360) + 360) % 360;
+        page.setRotation(degrees((cur + extra) % 360));
+      }
+      out.addPage(page);
+    });
 
     const positions = new Map(pages.map((page, index) => [page, index + 1]));
     const toc = this.outline

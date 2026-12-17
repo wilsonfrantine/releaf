@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://docs.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data: https:; connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com https://apis.google.com https://oauth2.googleapis.com https://login.microsoftonline.com https://graph.microsoft.com https://api.onedrive.com https://*.sharepoint.com https://*.1drv.com https://*.files.1drv.com https://*.livefilestore.com https://*.storage.live.com https://*.svc.ms https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://docs.google.com https://content.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://docs.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data: https:; connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com https://apis.google.com https://oauth2.googleapis.com https://login.microsoftonline.com https://graph.microsoft.com https://api.onedrive.com https://*.onedrive.com https://onedrive.live.com https://*.microsoftpersonalcontent.com https://*.sharepoint.com https://*.sharepointonline.com https://*.1drv.com https://*.files.1drv.com https://*.livefilestore.com https://*.storage.live.com https://*.svc.ms https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://docs.google.com https://content.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 <meta name="theme-color" id="themeColorMeta" content="#141517">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -420,6 +420,18 @@
             <button type="button" class="seg-btn" data-lib-filter="md" aria-pressed="false">MD</button>
             <button type="button" class="seg-btn" data-lib-filter="txt" aria-pressed="false">TXT</button>
           </div>
+          <div class="shelf-quick-chips" role="group" aria-label="Filtros rápidos">
+            <button type="button" class="choice-chip" id="libFilterOfflineBtn" aria-pressed="false">Offline</button>
+            <button type="button" class="choice-chip" id="libFilterNotesBtn" aria-pressed="false">Com notas</button>
+          </div>
+          <div class="shelf-sort-group">
+            <span class="shelf-sort-label">Ordenar</span>
+            <div class="seg-group" role="group" aria-label="Ordenar estante">
+              <button type="button" class="seg-btn is-active" data-lib-sort="recent" aria-pressed="true">Recentes</button>
+              <button type="button" class="seg-btn" data-lib-sort="title" aria-pressed="false">Título</button>
+              <button type="button" class="seg-btn" data-lib-sort="progress" aria-pressed="false">Progresso</button>
+            </div>
+          </div>
         </div>
 
         <div class="lib-loading" id="libLoading" role="status" aria-live="polite" hidden>
@@ -635,6 +647,17 @@
           <ul class="sidebar-thumb-list" id="sidebarThumbList"></ul>
         </div>
         <div class="sidebar-tab-pane sidebar-annots-pane" id="sidebarAnnotationsPane" hidden>
+          <details class="doc-note-box" id="docNoteBox">
+            <summary class="doc-note-summary">
+              <span>Nota geral / Fichamento</span>
+              <span class="doc-note-dot" id="docNoteIndicator" hidden aria-hidden="true"></span>
+            </summary>
+            <div class="doc-note-body">
+              <textarea id="docNoteInput" rows="4" placeholder="Resumo, tese principal ou fichamento do documento…"></textarea>
+              <span class="doc-note-status" id="docNoteStatus" aria-live="polite"></span>
+            </div>
+          </details>
+
           <div class="sidebar-annots-bar">
             <button type="button" class="annots-bar-btn" id="annotFilterToggleBtn" aria-expanded="false" aria-controls="annotFilterPanel">
               <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
@@ -653,6 +676,10 @@
                 <button type="button" class="pill-menu-item" id="exportMarkdownBtn" role="menuitem" disabled>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
                   <span>Exportar notas (.md)</span>
+                </button>
+                <button type="button" class="pill-menu-item" id="exportAnkiBtn" role="menuitem" disabled>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/></svg>
+                  <span>Exportar Anki (.csv)</span>
                 </button>
                 <div class="pill-menu-divider"></div>
                 <button type="button" class="pill-menu-item danger-text" id="clearAllAnnotsBtn" role="menuitem" disabled>
@@ -673,6 +700,19 @@
               <button type="button" class="choice-chip" data-annot-filter="glyph">Texto</button>
               <button type="button" class="choice-chip" data-annot-filter="page" id="annotFilterCurrentPage">Pág. atual</button>
             </div>
+            <div class="annot-color-filter-row" role="group" aria-label="Filtrar por cor">
+              <button type="button" class="choice-chip is-active" data-annot-color-filter="all" aria-pressed="true">Todas as cores</button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="yellow" title="Cor 1" aria-label="Filtrar pela cor 1" aria-pressed="false"></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="green" title="Cor 2" aria-label="Filtrar pela cor 2" aria-pressed="false"></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="blue" title="Cor 3" aria-label="Filtrar pela cor 3" aria-pressed="false"></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="rose" title="Cor 4" aria-label="Filtrar pela cor 4" aria-pressed="false"></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="sepia" title="Cor 5" aria-label="Filtrar pela cor 5" aria-pressed="false"></button>
+            </div>
+          </div>
+
+          <div class="annot-search-wrap" id="annotSearchWrap" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="search" id="annotSearchInput" placeholder="Buscar nas anotações…" autocomplete="off" aria-label="Buscar nas anotações">
           </div>
 
           <ul class="annot-list" id="annotList"></ul>
@@ -1130,6 +1170,10 @@
                 </label>
                 <div class="ins-group" id="pdfAdvancedOpts">
                   <label class="pref-toggle">
+                    <span>Limpar quebras ao copiar texto</span>
+                    <input type="checkbox" id="prefCleanPdfCopy" checked>
+                  </label>
+                  <label class="pref-toggle">
                     <span>Conectar páginas (sem margens)</span>
                     <input type="checkbox" id="prefSeamlessPages">
                   </label>
@@ -1209,8 +1253,12 @@
               <strong id="selCount">0</strong>
               <span id="selLabel">páginas selecionadas</span>
             </div>
-            <button type="button" class="btn btn-ghost sm" id="clearSel" disabled>Limpar</button>
+            <div class="stat-banner-actions">
+              <button type="button" class="btn btn-ghost sm" id="selectAllPages">Selecionar todas</button>
+              <button type="button" class="btn btn-ghost sm" id="clearSel" disabled>Limpar</button>
+            </div>
           </div>
+          <button type="button" class="btn btn-ghost sm full" id="resetOrgEdits" hidden>Redefinir ordem e rotação</button>
 
           <div class="ins-footer">
             <label class="field">
@@ -1475,6 +1523,10 @@
     <button type="button" class="pill-menu-item" id="pillExportMdBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
       <span>Exportar notas (.md)</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="pillExportAnkiBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/></svg>
+      <span>Exportar Anki (.csv)</span>
     </button>
     <div id="pillRecentDocsGroup" hidden>
       <div class="pill-menu-divider"></div>

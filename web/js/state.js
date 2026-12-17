@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.12.0";
+export const APP_VERSION = "0.13.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_PAPERS = ["original", "sepia", "dark", "night"];
@@ -88,6 +88,7 @@ export const DEFAULT_ANNOT_PREFS = {
   trimVerticalPct: 8,
   holdToSnap: true,
   showCommentBalloons: true,
+  cleanPdfCopy: true,
 };
 
 export const DEFAULT_EBOOK_PREFS = {
@@ -150,9 +151,11 @@ export const DEFAULT_LIBRARY_PREFS = {
   autoSave: true,
   cacheMaxMb: 500, // 250 | 500 | 1024 | 2048
   recentCollapsed: false,
+  sortBy: "recent", // "recent" | "title" | "progress"
 };
 
 const LIB_CACHE_LIMITS = [250, 500, 1024, 2048];
+const LIB_SORT_MODES = ["recent", "title", "progress"];
 
 export function loadLibraryPrefs() {
   try {
@@ -171,6 +174,9 @@ export function loadLibraryPrefs() {
         typeof parsed?.recentCollapsed === "boolean"
           ? parsed.recentCollapsed
           : DEFAULT_LIBRARY_PREFS.recentCollapsed,
+      sortBy: LIB_SORT_MODES.includes(parsed?.sortBy)
+        ? parsed.sortBy
+        : DEFAULT_LIBRARY_PREFS.sortBy,
     };
   } catch {
     return { ...DEFAULT_LIBRARY_PREFS };
@@ -238,6 +244,10 @@ export function loadAnnotPrefs() {
         typeof parsed?.showCommentBalloons === "boolean"
           ? parsed.showCommentBalloons
           : DEFAULT_ANNOT_PREFS.showCommentBalloons,
+      cleanPdfCopy:
+        typeof parsed?.cleanPdfCopy === "boolean"
+          ? parsed.cleanPdfCopy
+          : DEFAULT_ANNOT_PREFS.cleanPdfCopy,
     };
     if (!isV2 || !localStorage.getItem("releaf-annot-prefs")) {
       saveAnnotPrefs(prefs);
@@ -331,6 +341,10 @@ export const S = {
   shapeKind: "rect", // "rect" | "ellipse" | "line" | "arrow"
   annotColor: "yellow", // "yellow" | "green" | "blue" | "rose" | "sepia"
   annotFilter: "all", // "all" | "highlight" | "note" | "ink" | "shape" | "glyph" | "page"
+  annotColorFilter: "all", // "all" | "yellow" | "green" | "blue" | "rose" | "sepia"
+  annotQuery: "",
+  docNote: "",
+  docNoteUpdatedAt: 0,
   annotPrefs: loadAnnotPrefs(),
   annotations: [],
   bookmarks: [],
@@ -340,6 +354,8 @@ export const S = {
   cuts: new Set(),
   names: new Map(),
   pages: new Set(),
+  pageOrder: [],
+  pageRotations: new Map(),
   join: [],
 
   showingHome: true,
@@ -352,6 +368,9 @@ export const S = {
 };
 
 export function selectedPages() {
+  if (Array.isArray(S.pageOrder) && S.pageOrder.length > 0) {
+    return S.pageOrder.filter((p) => S.pages.has(p));
+  }
   return [...S.pages].sort((a, b) => a - b);
 }
 
