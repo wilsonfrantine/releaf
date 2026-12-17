@@ -16,6 +16,7 @@ import { createSidebarNav } from "./sidebar-nav.js";
 import { ReaderController } from "./reader.js";
 import { ReflowReaderController } from "./reflow-reader.js";
 import { SearchController } from "./search.js";
+import { SelectionLookupController, isEditableContextTarget } from "./selection-lookup.js";
 import {
   extractDroppedEntries,
   pickFilesWithSource,
@@ -32,9 +33,12 @@ import {
   isDesktopWide,
   isEbookPaged,
   isMobileViewport,
+  resetTopbarTools,
   saveAnnotPrefs,
   saveEbookPrefs,
+  saveLookupPrefs,
   savePref,
+  saveTopbarTools,
   segments,
   selectedPages,
 } from "./state.js";
@@ -228,6 +232,23 @@ function setTopbarPinned(pinned, { silent = false } = {}) {
   }
   if (!silent) {
     toast(S.topbarPinned ? "Barra superior fixada." : "Barra superior com recolhimento automático.", 1800);
+  }
+}
+
+const TOPBAR_TOOL_ITEMS = [
+  { key: "search", btnId: "readSearchBtn", prefId: "prefTopbarSearch" },
+  { key: "view", btnId: "desktopViewBtn", prefId: "prefTopbarView" },
+  { key: "annotate", btnId: "readAnnotBtn", prefId: "prefTopbarAnnotate" },
+  { key: "pin", btnId: "topbarPinBtn", prefId: "prefTopbarPin" },
+];
+
+function syncTopbarTools() {
+  for (const { key, btnId, prefId } of TOPBAR_TOOL_ITEMS) {
+    const visible = S.topbarTools[key] !== false;
+    const btn = $(btnId);
+    if (btn) btn.hidden = !visible;
+    const input = $(prefId);
+    if (input) input.checked = visible;
   }
 }
 
@@ -632,6 +653,18 @@ const annotations = new AnnotationsController({
     scheduleCloudAutoSync?.();
   },
   onConfirmAnnotatedPagesOnly: confirmAnnotatedPagesOnlyExport,
+  onLookupSelection: (mode, selData, text) => selectionLookup.open(mode, selData, text),
+});
+
+function syncLookupPrefsUI() {
+  const onlineInput = $("prefOnlineLookup");
+  if (onlineInput) onlineInput.checked = Boolean(S.lookupPrefs?.onlineAllowed);
+}
+
+const selectionLookup = new SelectionLookupController({
+  annotations,
+  search,
+  onSyncPrefs: syncLookupPrefsUI,
 });
 
 const organizer = new OrganizerController({
@@ -699,7 +732,7 @@ function buildCommandList() {
       : []),
     { group: "Anotar", label: "Alternar menu rápido ao selecionar texto", requiresDoc: true, run: () => annotations.setSelectionPopoverEnabled(!S.annotPrefs.selectionPopover) },
     { group: "Anotar", label: "Alternar balões de comentários", requiresDoc: true, run: () => annotations.setShowCommentBalloons(!annotations.areCommentBalloonsVisible()) },
-    { group: "Anotar", label: isReflow ? "Personalizar cores e transparência" : "Personalizar cores, alfa e reconhecimento", requiresDoc: true, run: () => { setMode("read"); setInspectorOpen(true); $("annotPrefsSection")?.scrollIntoView({ behavior: "smooth" }); } },
+    { group: "Anotar", label: isReflow ? "Personalizar cores e transparência" : "Personalizar cores, caneta e transparência", requiresDoc: true, run: () => { setMode("read"); setInspectorOpen(true); $("annotPrefsSection")?.scrollIntoView({ behavior: "smooth" }); } },
     { group: "Anotar", label: S.sidebarOpen && S.sidebarTab === "annotations" ? "Fechar anotações do livro" : "Abrir anotações do livro", requiresDoc: true, run: () => { setMode("read"); toggleSidebarTab("annotations"); } },
     ...(!isReflow ? [{ group: "Anotar", label: "Exportar PDF com anotações", requiresDoc: true, run: () => annotations.exportAnnotatedPdf() }] : []),
     { group: "Anotar", label: "Exportar notas em Markdown (.md)", requiresDoc: true, run: () => annotations.exportMarkdown() },
@@ -1501,6 +1534,7 @@ function setMode(mode) {
     annotations.setDockOpen(false);
     annotations.closeNotePopover();
     annotations.hideSelectionPopover();
+    selectionLookup.close();
     bookmarks.closeEditor();
   }
 
@@ -1543,7 +1577,7 @@ function setMode(mode) {
   $("addCurrentTop").hidden = !S.doc || Boolean(S.doc.isReflow);
 
   const titleMap = {
-    read: "Leitura & Opções",
+    read: "Preferências",
     extract: "Extrair páginas",
     ranges: "Dividir documento",
     chapters: "Dividir por capítulos",
@@ -1695,6 +1729,7 @@ function showHome({ fromHistory = false } = {}) {
   search.close();
   annotations.closeNotePopover();
   annotations.hideSelectionPopover();
+  selectionLookup.close();
   annotations.setDockOpen(false);
   bookmarks.closeEditor();
   reflowReader.closeFootnotePopover();
@@ -1817,6 +1852,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
       await annotations.loadForDoc(adapter);
       await bookmarks.loadForDoc(adapter);
       search.clearForDoc();
+      selectionLookup.close();
       lastHasMarginComments = S.annotations.some((a) => a.type === "note" || !!a.comment);
       const savedReading = await idbLoadReadingState(adapter);
 
@@ -1869,6 +1905,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
     await annotations.loadForDoc(adapter);
     await bookmarks.loadForDoc(adapter);
     search.clearForDoc();
+    selectionLookup.close();
     lastHasMarginComments = S.annotations.some((a) => a.type === "note" || !!a.comment);
     const savedReading = await idbLoadReadingState(adapter);
     const resumePage =
@@ -2743,6 +2780,54 @@ function bindEvents() {
     if (S.mode !== "read") setMode("read");
     search.toggle();
   });
+  $("pillViewBtn")?.addEventListener("click", () => {
+    setPillPopover("view");
+  });
+  for (const { key, prefId } of TOPBAR_TOOL_ITEMS) {
+    $(prefId)?.addEventListener("change", (e) => {
+      S.topbarTools[key] = Boolean(e.target.checked);
+      saveTopbarTools(S.topbarTools);
+      syncTopbarTools();
+    });
+  }
+  $("resetTopbarToolsBtn")?.addEventListener("click", () => {
+    resetTopbarTools();
+    syncTopbarTools();
+  });
+  $("prefOnlineLookup")?.addEventListener("change", (e) => {
+    S.lookupPrefs.onlineAllowed = Boolean(e.target.checked);
+    saveLookupPrefs(S.lookupPrefs);
+  });
+  document.addEventListener("contextmenu", (e) => {
+    if (e.defaultPrevented) return;
+    if (isEditableContextTarget(e.target)) return;
+    if (window.matchMedia("(pointer: coarse)").matches && e.target?.closest?.("#reflowArticle")) {
+      return;
+    }
+    e.preventDefault();
+  });
+  document.addEventListener("dragstart", (e) => {
+    const target = e.target;
+    if (!target || typeof target.closest !== "function") return;
+    if (!target.closest("#viewWorkspace")) return;
+    if (target.closest("[draggable='true']")) return;
+    if (target.matches?.("img, canvas")) {
+      e.preventDefault();
+    }
+  });
+  for (const containerId of ["libSettingsPanel", "paneReadSettings"]) {
+    const container = $(containerId);
+    if (!container) continue;
+    const sections = [...container.querySelectorAll("details.opt-section")];
+    for (const sec of sections) {
+      sec.addEventListener("toggle", () => {
+        if (!sec.open) return;
+        for (const other of sections) {
+          if (other !== sec && other.open) other.open = false;
+        }
+      });
+    }
+  }
   $("pillInspectorBtn")?.addEventListener("click", () => {
     setPillPopover(null);
     setInspectorOpen(!S.inspectorOpen);
@@ -2755,15 +2840,16 @@ function bindEvents() {
     const btn = $("libPrecacheHeavyEditorBtn");
     if (!btn || btn.disabled) return;
     btn.disabled = true;
-    const prevText = btn.textContent;
-    btn.textContent = "Baixando motor pesado…";
+    const labelEl = btn.querySelector("span") || btn;
+    const prevText = labelEl.textContent;
+    labelEl.textContent = "Baixando motor pesado…";
     try {
       await precacheHeavyEditorAssets();
-      btn.textContent = "Motor para PDFs grandes pronto offline ✓";
+      labelEl.textContent = "Motor para PDFs grandes pronto offline ✓";
       toast("Motor PDFium salvo para uso offline ✓", 2600);
     } catch (err) {
       btn.disabled = false;
-      btn.textContent = prevText;
+      labelEl.textContent = prevText;
       toast(`Não foi possível baixar o motor: ${err.message}`, 3400);
     }
   });
@@ -3028,6 +3114,10 @@ function bindEvents() {
         annotations.setAnnotActionsMenuOpen(false);
         return;
       }
+      if (selectionLookup.isOpen()) {
+        selectionLookup.close();
+        return;
+      }
       if (!$("selectionPopover").hidden) {
         annotations.hideSelectionPopover();
         return;
@@ -3162,6 +3252,7 @@ function bindEvents() {
       search.close();
       annotations.closeNotePopover();
       annotations.hideSelectionPopover();
+      selectionLookup.close();
       annotations.setDockOpen(false);
       reflowReader.closeFootnotePopover();
       setModeMenuOpen(false);
@@ -3223,6 +3314,7 @@ function bootstrap() {
   reader.init();
   search.init();
   annotations.init();
+  selectionLookup.init();
   bookmarks.init();
   organizer.init();
   joiner.init();
@@ -3252,6 +3344,8 @@ function bootstrap() {
   setSidebarOpen(false);
   setInspectorOpen(false);
   setTopbarPinned(S.topbarPinned, { silent: true });
+  syncTopbarTools();
+  syncLookupPrefsUI();
   setSidebarTab("outline");
   syncReadLayoutButtons();
   syncDocumentKindUI();

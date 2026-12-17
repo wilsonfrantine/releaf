@@ -489,8 +489,13 @@ export function createSidebarNav({
     S.inspectorOpen = open;
     if (open) {
       onClosePillPopover?.();
-      onShowTopbar?.();
+      if (S.mode !== "read") onShowTopbar?.();
       applyPanelWidths();
+    }
+    if (!open) {
+      for (const d of document.querySelectorAll("#paneReadSettings details.opt-section[open]")) {
+        d.open = false;
+      }
     }
     const ws = $("viewWorkspace");
     if (ws) ws.classList.toggle("inspector-closed", !open);
@@ -501,7 +506,7 @@ export function createSidebarNav({
       btn.setAttribute("aria-expanded", String(open));
     }
     const backdrop = $("inspectorBackdrop");
-    if (backdrop) backdrop.hidden = !(open && !isDesktopWide());
+    if (backdrop) backdrop.hidden = !(open && (S.mode === "read" || !isDesktopWide()));
   }
 
   return {

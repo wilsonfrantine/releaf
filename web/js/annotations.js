@@ -62,6 +62,7 @@ export class AnnotationsController {
     onAnnotationsChanged,
     onDocNoteSaved,
     onConfirmAnnotatedPagesOnly,
+    onLookupSelection,
   }) {
     this.reader = reader;
     this.reflowReader = reflowReader;
@@ -73,6 +74,7 @@ export class AnnotationsController {
     this.onAnnotationsChanged = onAnnotationsChanged;
     this.onDocNoteSaved = onDocNoteSaved;
     this.onConfirmAnnotatedPagesOnly = onConfirmAnnotatedPagesOnly;
+    this.onLookupSelection = onLookupSelection;
 
     this.activePopoverId = null;
     this.selectedAnnotId = null;
@@ -918,15 +920,40 @@ export class AnnotationsController {
       if (!this.pendingSelection) return;
       this.createHighlightFromSelection(S.annotColor, true);
     };
+
+    const extractCleanSelection = () => {
+      const rawText = this.pendingSelection?.fullText || window.getSelection()?.toString() || "";
+      return !this.pendingSelection?.isReflow && S.annotPrefs.cleanPdfCopy
+        ? cleanPdfText(rawText)
+        : rawText.trim();
+    };
+
+    $("selTranslateBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!this.pendingSelection) return;
+      const text = extractCleanSelection();
+      if (!text) return;
+      this.onLookupSelection?.("translate", { ...this.pendingSelection }, text);
+    });
+
+    $("selLookupBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!this.pendingSelection) return;
+      const text = extractCleanSelection();
+      if (!text) return;
+      this.onLookupSelection?.("define", { ...this.pendingSelection }, text);
+    });
   }
 
-  createHighlightFromSelection(colorKey, openComment) {
-    const selData = this.pendingSelection;
+  createHighlightFromSelection(colorKey, openComment, { initialComment = "", selData: overrideSelData = null } = {}) {
+    const selData = overrideSelData || this.pendingSelection;
     if (!selData) return;
 
     const slot = ANNOT_SLOT_KEYS.includes(colorKey) ? colorKey : "yellow";
     const hex = getSlotColor(slot);
     const createdItems = [];
+    const cleanInitialComment = String(initialComment || "").trim();
+    const now = Date.now();
 
     if (!selData.isReflow && selData.pageGroups?.length > 1) {
       selData.pageGroups.forEach((grp, idx) => {
@@ -940,8 +967,12 @@ export class AnnotationsController {
           quote: idx === 0 ? selData.quote : "",
           comment: "",
           rects: grp.rects,
-          createdAt: Date.now(),
+          createdAt: now,
         };
+        if (idx === 0 && cleanInitialComment) {
+          item.comments = [{ id: uid(), text: cleanInitialComment, createdAt: now, updatedAt: now }];
+          syncPrimaryComment(item);
+        }
         S.annotations.push(item);
         createdItems.push(item);
       });
@@ -956,8 +987,12 @@ export class AnnotationsController {
         alpha: S.annotPrefs.alpha,
         quote: selData.quote,
         comment: "",
-        createdAt: Date.now(),
+        createdAt: now,
       };
+      if (cleanInitialComment) {
+        item.comments = [{ id: uid(), text: cleanInitialComment, createdAt: now, updatedAt: now }];
+        syncPrimaryComment(item);
+      }
       if (selData.isReflow) {
         item.chapterIndex = selData.chapterIndex;
         item.chapterTitle = selData.chapterTitle;

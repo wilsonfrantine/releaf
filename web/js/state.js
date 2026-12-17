@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.14.0";
+export const APP_VERSION = "0.15.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_PAPERS = ["original", "sepia", "dark", "night"];
@@ -90,6 +90,79 @@ export const DEFAULT_ANNOT_PREFS = {
   showCommentBalloons: true,
   cleanPdfCopy: true,
 };
+
+export const DEFAULT_TOPBAR_TOOLS = {
+  search: true,
+  view: true,
+  annotate: true,
+  pin: false,
+};
+
+const TOPBAR_TOOL_KEYS = Object.keys(DEFAULT_TOPBAR_TOOLS);
+
+export function loadTopbarTools() {
+  try {
+    const raw = localStorage.getItem("releaf-topbar-tools");
+    if (!raw) return { ...DEFAULT_TOPBAR_TOOLS };
+    const parsed = JSON.parse(raw);
+    const result = { ...DEFAULT_TOPBAR_TOOLS };
+    for (const key of TOPBAR_TOOL_KEYS) {
+      if (typeof parsed?.[key] === "boolean") result[key] = parsed[key];
+    }
+    return result;
+  } catch {
+    return { ...DEFAULT_TOPBAR_TOOLS };
+  }
+}
+
+export function saveTopbarTools(tools) {
+  try {
+    localStorage.setItem("releaf-topbar-tools", JSON.stringify(tools));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function resetTopbarTools() {
+  const fresh = { ...DEFAULT_TOPBAR_TOOLS };
+  S.topbarTools = fresh;
+  saveTopbarTools(fresh);
+  return fresh;
+}
+
+export const DEFAULT_LOOKUP_PREFS = {
+  onlineAllowed: false,
+  targetLang: "pt",
+};
+
+const VALID_LOOKUP_LANGS = ["pt", "en", "es", "fr", "de", "it"];
+
+export function loadLookupPrefs() {
+  try {
+    const raw = localStorage.getItem("releaf-lookup-prefs");
+    if (!raw) return { ...DEFAULT_LOOKUP_PREFS };
+    const parsed = JSON.parse(raw);
+    return {
+      onlineAllowed:
+        typeof parsed?.onlineAllowed === "boolean"
+          ? parsed.onlineAllowed
+          : DEFAULT_LOOKUP_PREFS.onlineAllowed,
+      targetLang: VALID_LOOKUP_LANGS.includes(parsed?.targetLang)
+        ? parsed.targetLang
+        : DEFAULT_LOOKUP_PREFS.targetLang,
+    };
+  } catch {
+    return { ...DEFAULT_LOOKUP_PREFS };
+  }
+}
+
+export function saveLookupPrefs(prefs) {
+  try {
+    localStorage.setItem("releaf-lookup-prefs", JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 export const DEFAULT_EBOOK_PREFS = {
   layout: "scroll", // "scroll" | "paged" | "spread"
@@ -363,6 +436,8 @@ export const S = {
   sidebarOpen: false,
   inspectorOpen: false,
   topbarPinned: readPref("releaf-topbar-pinned", ["true", "false"], "false") === "true",
+  topbarTools: loadTopbarTools(),
+  lookupPrefs: loadLookupPrefs(),
   outputNameTouched: false,
   isRunning: false,
 };

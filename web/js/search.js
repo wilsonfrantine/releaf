@@ -109,6 +109,73 @@ export class SearchController {
     else this.open();
   }
 
+  openWithQuery(rawQuery) {
+    if (!S.doc) return;
+    this.open();
+    const input = $("searchInput");
+    if (input) {
+      input.value = String(rawQuery || "");
+      input.focus();
+      input.select();
+    }
+    this.execute(rawQuery);
+  }
+
+  async findQuickMatches(rawQuery, { maxResults = 6, signal } = {}) {
+    const folded = foldText(rawQuery).trim();
+    const hits = [];
+    if (!folded || !S.doc) return { totalPagesScanned: 0, hits };
+
+    let totalPagesScanned = 0;
+    let lastYield = performance.now();
+    for (let p = 1; p <= S.doc.pageCount; p++) {
+      if (signal?.aborted) break;
+      totalPagesScanned = p;
+      let rawPage = null;
+      let haystack = this.foldedCache.get(p);
+      if (haystack !== undefined) {
+        this.foldedCache.delete(p);
+        this.foldedCache.set(p, haystack);
+      } else {
+        rawPage = await S.doc.getPageText(p);
+        if (signal?.aborted) break;
+        haystack = foldText(rawPage);
+        this.#setBoundedFoldedCache(p, haystack);
+      }
+
+      const firstIdx = haystack.indexOf(folded);
+      if (firstIdx !== -1) {
+        let count = 0;
+        let idx = firstIdx;
+        while (idx !== -1) {
+          count++;
+          idx = haystack.indexOf(folded, idx + Math.max(1, folded.length));
+        }
+        if (rawPage === null) {
+          rawPage = await S.doc.getPageText(p);
+          if (signal?.aborted) break;
+        }
+        const sourceText = String(rawPage || "").replace(/\s+/g, " ").trim();
+        const foldedSource = foldText(sourceText);
+        const sIdx = foldedSource.indexOf(folded);
+        let snippet = "";
+        if (sIdx !== -1) {
+          const start = Math.max(0, sIdx - 32);
+          const end = Math.min(sourceText.length, sIdx + folded.length + 54);
+          snippet = `${start > 0 ? "…" : ""}${sourceText.slice(start, end).trim()}${end < sourceText.length ? "…" : ""}`;
+        }
+        hits.push({ page: p, count, snippet });
+        if (hits.length >= maxResults) break;
+      }
+
+      if (p % 12 === 0 || performance.now() - lastYield > 16) {
+        await new Promise((r) => setTimeout(r, 0));
+        lastYield = performance.now();
+      }
+    }
+    return { totalPagesScanned, hits };
+  }
+
   clearForDoc() {
     this.seq++;
     this.isSearching = false;

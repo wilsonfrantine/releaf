@@ -371,7 +371,12 @@ export class LibraryController {
       const backdrop = $("libSettingsBackdrop");
       const btn = $("libSettingsBtn");
       const next = Boolean(open);
-      if (panel) panel.hidden = !next;
+      if (panel) {
+        if (!next) {
+          for (const d of panel.querySelectorAll("details.opt-section[open]")) d.open = false;
+        }
+        panel.hidden = !next;
+      }
       if (backdrop) backdrop.hidden = !next;
       if (btn) {
         btn.setAttribute("aria-expanded", String(next));
@@ -462,19 +467,20 @@ export class LibraryController {
     const clearBtn = $("libClearAllBtn");
     clearBtn?.addEventListener("click", async () => {
       if (!S.libraryItems.length) return;
+      const clearLabel = clearBtn.querySelector("span") || clearBtn;
       if (!clearBtn.classList.contains("is-armed")) {
         clearBtn.classList.add("is-armed");
-        clearBtn.textContent = "Confirmar limpeza?";
+        clearLabel.textContent = "Confirmar limpeza?";
         clearTimeout(this._clearArmTimer);
         this._clearArmTimer = setTimeout(() => {
           clearBtn.classList.remove("is-armed");
-          clearBtn.textContent = "Limpar estante";
+          clearLabel.textContent = "Limpar estante";
         }, 4000);
         return;
       }
       clearTimeout(this._clearArmTimer);
       clearBtn.classList.remove("is-armed");
-      clearBtn.textContent = "Limpar estante";
+      clearLabel.textContent = "Limpar estante";
       const existingKeys = S.libraryItems.map((it) => it.key).filter(Boolean);
       const now = Date.now();
       for (const k of existingKeys) {

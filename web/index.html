@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://docs.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data: https:; connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com https://apis.google.com https://oauth2.googleapis.com https://login.microsoftonline.com https://graph.microsoft.com https://api.onedrive.com https://*.onedrive.com https://onedrive.live.com https://*.microsoftpersonalcontent.com https://*.sharepoint.com https://*.sharepointonline.com https://*.1drv.com https://*.files.1drv.com https://*.livefilestore.com https://*.storage.live.com https://*.svc.ms https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://docs.google.com https://content.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com https://apis.google.com https://www.gstatic.com https://docs.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' blob: data: https:; connect-src 'self' blob: data: https://www.googleapis.com https://accounts.google.com https://apis.google.com https://oauth2.googleapis.com https://login.microsoftonline.com https://graph.microsoft.com https://api.onedrive.com https://*.onedrive.com https://onedrive.live.com https://*.microsoftpersonalcontent.com https://*.sharepoint.com https://*.sharepointonline.com https://*.1drv.com https://*.files.1drv.com https://*.livefilestore.com https://*.storage.live.com https://*.svc.ms https://fonts.googleapis.com https://fonts.gstatic.com https://*.wikipedia.org https://*.wiktionary.org https://api.mymemory.translated.net; worker-src 'self' blob:; frame-src 'self' https://accounts.google.com https://docs.google.com https://content.googleapis.com; object-src 'none'; base-uri 'none'; form-action 'self';">
 <meta name="theme-color" id="themeColorMeta" content="#141517">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -249,71 +249,83 @@
   </header>
 
   <div class="drawer-backdrop" id="libSettingsBackdrop" hidden></div>
-  <aside class="lib-settings-drawer" id="libSettingsPanel" role="dialog" aria-modal="true" aria-label="Configurações da estante" hidden>
+  <aside class="lib-settings-drawer" id="libSettingsPanel" role="dialog" aria-modal="true" aria-label="Configurações" hidden>
     <div class="inspector-head">
-      <h2>Configurações da estante</h2>
-      <button type="button" class="icon-btn sm" id="libSettingsCloseBtn" aria-label="Fechar configurações da estante" title="Fechar">✕</button>
+      <h2>Configurações</h2>
+      <button type="button" class="icon-btn sm" id="libSettingsCloseBtn" aria-label="Fechar configurações" title="Fechar">✕</button>
     </div>
 
     <div class="lib-drawer-body">
-      <section class="lib-drawer-section">
-        <p class="pill-menu-heading">OPÇÕES GERAIS</p>
-        <label class="pref-toggle lib-autosave-toggle">
-          <span>Guardar últimas leituras offline</span>
-          <input type="checkbox" id="libAutoSaveCheck" checked>
-        </label>
-        <label class="pref-toggle lib-autosave-toggle">
-          <span>Enviar livros locais para a nuvem</span>
-          <input type="checkbox" id="cloudBooksAutoCheck">
-        </label>
-        <p class="lib-drawer-hint" id="cloudLibraryUsageInfo">Conecte o OneDrive ou Google Drive para sincronizar entre dispositivos.</p>
-        <button type="button" class="cloud-pop-footer-btn is-muted" id="settingsStorageGuideBtn">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v4.5M10 6.2h.01" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-          <span>Onde ficam seus arquivos?</span>
-        </button>
-        <button type="button" class="cloud-pop-footer-btn hide-touch" id="settingsCmdkBtn" title="Paleta de comandos (⌘K)">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4.5" width="14" height="11" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6.5 9h7M6.5 12h4.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
-          <span>Paleta de comandos (⌘K)</span>
-        </button>
-      </section>
+      <details class="opt-section" name="home-settings-acc">
+        <summary class="opt-summary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span>Estante e nuvem</span>
+        </summary>
+        <div class="opt-body">
+          <label class="pref-toggle lib-autosave-toggle">
+            <span>Guardar últimas leituras offline</span>
+            <input type="checkbox" id="libAutoSaveCheck" checked>
+          </label>
+          <label class="pref-toggle lib-autosave-toggle">
+            <span>Enviar livros locais para a nuvem</span>
+            <input type="checkbox" id="cloudBooksAutoCheck">
+          </label>
+          <p class="opt-hint" id="cloudLibraryUsageInfo">Conecte o OneDrive ou Google Drive para sincronizar entre dispositivos.</p>
+          <div class="pill-menu-divider"></div>
+          <button type="button" class="pill-menu-item" id="settingsStorageGuideBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5.5M12 7.5h.01"/></svg>
+            <span>Onde ficam seus arquivos?</span>
+          </button>
+          <button type="button" class="pill-menu-item hide-touch" id="settingsCmdkBtn" title="Busca rápida (⌘K)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <span>Busca rápida</span>
+            <kbd class="opt-kbd">⌘K</kbd>
+          </button>
+        </div>
+      </details>
 
-      <section class="lib-drawer-section">
-        <details class="lib-settings-group" id="libAppearanceDetails">
-          <summary>Visualização</summary>
-          <div class="lib-settings-group-body">
-            <div class="pill-pop-section">
-              <span class="pill-pop-label">Interface</span>
-              <div class="seg-group" role="group" aria-label="Tema da interface">
-                <button type="button" class="seg-btn is-active" data-theme-pick="auto">Auto</button>
-                <button type="button" class="seg-btn" data-theme-pick="dark">Escuro</button>
-                <button type="button" class="seg-btn" data-theme-pick="light">Claro</button>
-                <button type="button" class="seg-btn" data-theme-pick="sepia">Sépia</button>
-              </div>
-            </div>
-            <div class="pill-pop-section">
-              <span class="pill-pop-label">Aparência da página</span>
-              <div class="seg-group" role="group" aria-label="Aparência da página">
-                <button type="button" class="seg-btn is-active" data-paper-choice="original">Original</button>
-                <button type="button" class="seg-btn" data-paper-choice="sepia">Sépia</button>
-                <button type="button" class="seg-btn" data-paper-choice="dark">Escuro</button>
-                <button type="button" class="seg-btn" data-paper-choice="night">Noturno</button>
-              </div>
-              <div class="pill-pop-slider" id="settingsPaperInkWrap" hidden>
-                <label class="pref-slider-row" for="settingsPaperInkRange">
-                  <span>Intensidade da letra</span>
-                  <input type="range" id="settingsPaperInkRange" min="45" max="100" step="1" value="78">
-                  <output id="settingsPaperInkVal" for="settingsPaperInkRange">78%</output>
-                </label>
-              </div>
+      <details class="opt-section" id="libAppearanceDetails" name="home-settings-acc">
+        <summary class="opt-summary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
+          <span>Aparência</span>
+        </summary>
+        <div class="opt-body">
+          <p class="pill-menu-heading">TEMA DO APP</p>
+          <div class="opt-padded">
+            <div class="seg-group" role="group" aria-label="Tema do app">
+              <button type="button" class="seg-btn is-active" data-theme-pick="auto">Auto</button>
+              <button type="button" class="seg-btn" data-theme-pick="dark">Escuro</button>
+              <button type="button" class="seg-btn" data-theme-pick="light">Claro</button>
+              <button type="button" class="seg-btn" data-theme-pick="sepia">Sépia</button>
             </div>
           </div>
-        </details>
-      </section>
+          <div class="pill-menu-divider"></div>
+          <p class="pill-menu-heading">PÁGINA</p>
+          <div class="opt-padded">
+            <div class="seg-group" role="group" aria-label="Aparência da página">
+              <button type="button" class="seg-btn is-active" data-paper-choice="original">Original</button>
+              <button type="button" class="seg-btn" data-paper-choice="sepia">Sépia</button>
+              <button type="button" class="seg-btn" data-paper-choice="dark">Escuro</button>
+              <button type="button" class="seg-btn" data-paper-choice="night">Noturno</button>
+            </div>
+          </div>
+          <div class="pill-pop-slider" id="settingsPaperInkWrap" hidden>
+            <label class="pref-slider-row" for="settingsPaperInkRange">
+              <span>Intensidade da letra</span>
+              <input type="range" id="settingsPaperInkRange" min="45" max="100" step="1" value="78">
+              <output id="settingsPaperInkVal" for="settingsPaperInkRange">78%</output>
+            </label>
+          </div>
+        </div>
+      </details>
 
-      <section class="lib-drawer-section" id="cloudLibrarySettingsSection">
-        <details class="lib-settings-group" id="libStorageDetails">
-          <summary>Armazenamento</summary>
-          <div class="lib-settings-group-body">
+      <div class="opt-section-wrap" id="cloudLibrarySettingsSection">
+        <details class="opt-section" id="libStorageDetails" name="home-settings-acc">
+          <summary class="opt-summary">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
+            <span>Armazenamento</span>
+          </summary>
+          <div class="opt-body">
             <label class="pref-toggle">
               <span>Neste dispositivo</span>
               <select id="libCacheLimitSelect" class="select-input compact-select" aria-label="Espaço reservado neste dispositivo">
@@ -333,64 +345,83 @@
                 <option value="0">Sem limite</option>
               </select>
             </label>
-            <div class="lib-drawer-actions">
-              <button type="button" class="btn btn-ghost sm" id="libClearRecentBtn">Liberar recentes</button>
-              <button type="button" class="btn btn-ghost sm danger-text" id="libClearAllBtn">Limpar estante</button>
-            </div>
-            <div class="lib-drawer-stack">
-              <button type="button" class="btn btn-ghost sm" id="libPrecacheHeavyEditorBtn">Baixar motor p/ editar PDFs grandes (~4,8 MB)</button>
-            </div>
+            <div class="pill-menu-divider"></div>
+            <button type="button" class="pill-menu-item" id="libPrecacheHeavyEditorBtn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Motor p/ PDFs grandes (~4,8 MB)</span>
+            </button>
+            <button type="button" class="pill-menu-item" id="libClearRecentBtn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+              <span>Liberar recentes</span>
+            </button>
+            <button type="button" class="pill-menu-item danger-text" id="libClearAllBtn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+              <span>Limpar estante</span>
+            </button>
           </div>
         </details>
-      </section>
+      </div>
 
-      <section class="lib-drawer-section">
-        <details class="lib-settings-group" id="libBackupDetails">
-          <summary>Backup</summary>
-          <div class="lib-settings-group-body">
-            <p class="lib-drawer-hint">O .json salva estante e notas; o .zip inclui os arquivos offline.</p>
-            <div class="lib-drawer-stack">
-              <button type="button" class="btn btn-ghost sm" id="libExportBackupBtn">Exportar notas (.json)</button>
-              <button type="button" class="btn btn-ghost sm" id="libExportZipBtn">Exportar biblioteca (.zip)</button>
-              <button type="button" class="btn btn-ghost sm" id="libImportBackupBtn">Restaurar (.json ou .zip)</button>
-            </div>
-          </div>
-        </details>
-      </section>
-
-      <section class="lib-drawer-section">
-        <p class="pill-menu-heading">ÍCONES DOS LIVROS</p>
-        <div class="lib-status-legend" aria-label="Legenda dos ícones de disponibilidade">
-          <span class="lib-legend-item">
-            <svg class="lib-legend-icon is-pinned" viewBox="0 0 20 20" aria-hidden="true">
-              <circle cx="10" cy="10" r="7.6" fill="currentColor" stroke="none"/>
-              <path d="M6.8 10.2 9 12.4 13.4 7.8" fill="none" stroke="var(--bg-surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span>Fixado offline neste dispositivo</span>
-          </span>
-          <span class="lib-legend-item">
-            <svg class="lib-legend-icon is-available" viewBox="0 0 20 20" aria-hidden="true">
-              <circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.5"/>
-              <path d="M6.9 10.2 9 12.3 13.2 7.9" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span>Disponível neste dispositivo</span>
-          </span>
-          <span class="lib-legend-item">
-            <svg class="lib-legend-icon is-cloud-ref" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M5.6 15.2h8.9a3.1 3.1 0 0 0 .5-6.16A4.5 4.5 0 0 0 6 7.6 3.3 3.3 0 0 0 5.6 15.2Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
-              <path d="M10 9.4v3.8M8.3 11.7 10 13.4l1.7-1.7" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
-            </svg>
-            <span>Na nuvem (baixa ao abrir)</span>
-          </span>
-          <span class="lib-legend-item">
-            <svg class="lib-legend-icon is-notes-only" viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M5.5 3.6h6.4l3.1 3.1v9.7a1.2 1.2 0 0 1-1.2 1.2H5.5a1.2 1.2 0 0 1-1.2-1.2V4.8a1.2 1.2 0 0 1 1.2-1.2Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
-              <path d="M7.4 10.2h5.2M7.4 13h3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-            </svg>
-            <span>Só notas (outro dispositivo)</span>
-          </span>
+      <details class="opt-section" id="libBackupDetails" name="home-settings-acc">
+        <summary class="opt-summary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+          <span>Backup</span>
+        </summary>
+        <div class="opt-body">
+          <p class="opt-hint">O .json salva estante e notas; o .zip inclui os arquivos offline.</p>
+          <button type="button" class="pill-menu-item" id="libExportBackupBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+            <span>Exportar notas (.json)</span>
+          </button>
+          <button type="button" class="pill-menu-item" id="libExportZipBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+            <span>Exportar biblioteca (.zip)</span>
+          </button>
+          <button type="button" class="pill-menu-item" id="libImportBackupBtn">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+            <span>Restaurar (.json ou .zip)</span>
+          </button>
         </div>
-      </section>
+      </details>
+
+      <details class="opt-section" name="home-settings-acc">
+        <summary class="opt-summary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>
+          <span>Ícones dos livros</span>
+        </summary>
+        <div class="opt-body">
+          <div class="lib-status-legend opt-padded" aria-label="Legenda dos ícones de disponibilidade">
+            <span class="lib-legend-item">
+              <svg class="lib-legend-icon is-pinned" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="10" r="7.6" fill="currentColor" stroke="none"/>
+                <path d="M6.8 10.2 9 12.4 13.4 7.8" fill="none" stroke="var(--bg-surface)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Fixado offline neste dispositivo</span>
+            </span>
+            <span class="lib-legend-item">
+              <svg class="lib-legend-icon is-available" viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="10" r="7.2" fill="none" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M6.9 10.2 9 12.3 13.2 7.9" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Disponível neste dispositivo</span>
+            </span>
+            <span class="lib-legend-item">
+              <svg class="lib-legend-icon is-cloud-ref" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M5.6 15.2h8.9a3.1 3.1 0 0 0 .5-6.16A4.5 4.5 0 0 0 6 7.6 3.3 3.3 0 0 0 5.6 15.2Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+                <path d="M10 9.4v3.8M8.3 11.7 10 13.4l1.7-1.7" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Na nuvem (baixa ao abrir)</span>
+            </span>
+            <span class="lib-legend-item">
+              <svg class="lib-legend-icon is-notes-only" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M5.5 3.6h6.4l3.1 3.1v9.7a1.2 1.2 0 0 1-1.2 1.2H5.5a1.2 1.2 0 0 1-1.2-1.2V4.8a1.2 1.2 0 0 1 1.2-1.2Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/>
+                <path d="M7.4 10.2h5.2M7.4 13h3.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+              </svg>
+              <span>Só notas (outro dispositivo)</span>
+            </span>
+          </div>
+        </div>
+      </details>
     </div>
     <input type="file" id="backupImportInput" accept=".json,.zip,application/json,application/zip" hidden>
   </aside>
@@ -589,7 +620,7 @@
         <span class="count-pill" id="readAnnotCount" hidden>0</span>
       </button>
 
-      <button type="button" class="icon-btn read-only-btn topbar-pin-btn" id="topbarPinBtn" aria-pressed="false" title="Fixar barra superior (desativar auto-ocultar)" aria-label="Fixar barra superior">
+      <button type="button" class="icon-btn read-only-btn topbar-pin-btn" id="topbarPinBtn" aria-pressed="false" title="Fixar barra superior (desativar auto-ocultar)" aria-label="Fixar barra superior" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
       </button>
 
@@ -886,7 +917,52 @@
         <button type="button" class="color-dot" data-sel-color="rose" style="--swatch:#f43f5e" title="Destacar em cor 4" aria-label="Cor 4"></button>
         <button type="button" class="color-dot" data-sel-color="sepia" style="--swatch:#b47b44" title="Destacar em cor 5" aria-label="Cor 5"></button>
         <span class="pill-divider" aria-hidden="true"></span>
-        <button type="button" class="btn btn-ghost sm sel-comment-btn" id="selCommentBtn"><span class="sel-comment-dot" id="selCommentDot" aria-hidden="true"></span><span>Comentar</span></button>
+        <button type="button" class="btn btn-ghost sm sel-comment-btn" id="selCommentBtn" title="Comentar seleção" aria-label="Comentar seleção">
+          <span class="sel-comment-dot" id="selCommentDot" aria-hidden="true"></span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span class="sel-comment-label">Comentar</span>
+        </button>
+        <span class="pill-divider" aria-hidden="true"></span>
+        <button type="button" class="icon-btn sm" id="selTranslateBtn" title="Traduzir seleção" aria-label="Traduzir seleção">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
+        </button>
+        <button type="button" class="icon-btn sm" id="selLookupBtn" title="Definir e pesquisar" aria-label="Definir e pesquisar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+      </div>
+
+      <!-- Inline Translate & Lookup Popover -->
+      <div class="lookup-popover" id="lookupPopover" role="dialog" aria-label="Traduzir e pesquisar" hidden>
+        <div class="lookup-head">
+          <div class="seg-group lookup-tabs" role="tablist" aria-label="Modo de consulta">
+            <button type="button" class="seg-btn is-active" id="lookupTabTranslate" role="tab" aria-selected="true">Traduzir</button>
+            <button type="button" class="seg-btn" id="lookupTabDefine" role="tab" aria-selected="false">Definição</button>
+            <button type="button" class="seg-btn" id="lookupTabDoc" role="tab" aria-selected="false">No doc</button>
+          </div>
+          <button type="button" class="icon-mini-btn" id="lookupPopoverClose" aria-label="Fechar">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+          </button>
+        </div>
+        <blockquote class="lookup-quote" id="lookupQuote"></blockquote>
+        <div class="lookup-lang-row" id="lookupLangRow">
+          <label for="lookupTargetLang">Traduzir para</label>
+          <select id="lookupTargetLang" class="select-input compact-select" aria-label="Idioma de destino">
+            <option value="pt">Português</option>
+            <option value="en">Inglês</option>
+            <option value="es">Espanhol</option>
+            <option value="fr">Francês</option>
+            <option value="de">Alemão</option>
+            <option value="it">Italiano</option>
+          </select>
+        </div>
+        <div class="lookup-body" id="lookupBody"></div>
+        <div class="lookup-footer" id="lookupFooter">
+          <div class="lookup-footer-actions">
+            <button type="button" class="btn btn-ghost sm" id="lookupCopyBtn" hidden>Copiar</button>
+            <button type="button" class="btn btn-ghost sm" id="lookupSaveNoteBtn" hidden>Salvar nota</button>
+          </div>
+          <a class="lookup-ext-link" id="lookupExtLink" href="#" target="_blank" rel="noopener noreferrer" hidden>Abrir ↗</a>
+        </div>
       </div>
 
       <!-- Inline Comment Popover -->
@@ -1087,15 +1163,18 @@
         <!-- Advanced Read & Pen Preferences Pane -->
         <section class="ins-pane" id="paneReadSettings">
           <div class="ins-subpane" id="readTabSettings">
-            <details class="opt-section" id="optSectionPen" open>
-              <summary class="opt-summary">Caneta &amp; Cores</summary>
+            <details class="opt-section" id="optSectionPen" name="read-settings-acc">
+              <summary class="opt-summary">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+                <span>Caneta e destaques</span>
+              </summary>
               <div class="opt-body" id="annotPrefsSection">
-                <div class="ins-label-row">
-                  <span class="ins-label">Paleta (5 cores)</span>
+                <div class="opt-head-row">
+                  <p class="pill-menu-heading">CORES</p>
                   <button type="button" class="link-reset-btn" id="resetAnnotPrefsBtn">Restaurar</button>
                 </div>
 
-                <div class="color-pref-row" aria-label="Paleta de 5 cores">
+                <div class="color-pref-row" aria-label="Suas cores de destaque">
                   <input type="color" class="color-pick-swatch" id="annotColorPick0" value="#eab308" aria-label="Cor 1">
                   <input type="color" class="color-pick-swatch" id="annotColorPick1" value="#22c55e" aria-label="Cor 2">
                   <input type="color" class="color-pick-swatch" id="annotColorPick2" value="#3b82f6" aria-label="Cor 3">
@@ -1104,44 +1183,100 @@
                 </div>
 
                 <label class="pref-slider-row">
-                  <span>Alfa do destaque</span>
+                  <span>Transparência</span>
                   <input type="range" id="annotAlphaInput" min="15" max="65" value="36">
                   <output id="annotAlphaValue" for="annotAlphaInput">36%</output>
                 </label>
 
-                <div id="pdfPenOnlyOpts">
+                <div class="opt-subgroup" id="pdfPenOnlyOpts">
+                  <div class="pill-menu-divider"></div>
+                  <p class="pill-menu-heading">CANETA</p>
                   <label class="pref-slider-row">
-                    <span>Espessura da caneta</span>
+                    <span>Espessura</span>
                     <input type="range" id="inkWidthInput" min="20" max="80" value="40">
                     <output id="inkWidthValue" for="inkWidthInput">4px</output>
                   </label>
 
                   <div class="pref-toggle-group">
                     <label class="pref-toggle">
-                      <span>Suavizar curvas</span>
+                      <span>Suavizar o traço</span>
                       <input type="checkbox" id="prefInkSmooth" checked>
                     </label>
                     <select id="prefSmoothLevel" class="select-input compact-select" aria-label="Nível de suavização">
-                      <option value="1">Suave</option>
+                      <option value="1">Leve</option>
                       <option value="2" selected>Médio</option>
-                      <option value="3">Alto</option>
+                      <option value="3">Forte</option>
                     </select>
                   </div>
 
                   <label class="pref-toggle">
-                    <span>Segurar para ajustar forma</span>
+                    <span>Endireitar formas ao segurar</span>
                     <input type="checkbox" id="prefHoldToSnap" checked>
                   </label>
                 </div>
               </div>
             </details>
 
-            <details class="opt-section" id="optSectionAdvanced">
-              <summary class="opt-summary">Ajustes avançados</summary>
+            <details class="opt-section" id="optSectionAdvanced" name="read-settings-acc">
+              <summary class="opt-summary">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
+                <span>Leitura e texto</span>
+              </summary>
               <div class="opt-body">
-                <div class="ins-group">
-                  <span class="ins-label">Tema da interface</span>
-                  <div class="choice-row icon-choice-row" role="group" aria-label="Tema da interface">
+                <label class="pref-toggle">
+                  <span>Ações ao selecionar texto</span>
+                  <input type="checkbox" id="prefSelPopover" checked>
+                </label>
+                <label class="pref-toggle">
+                  <span>Traduzir e definir online</span>
+                  <input type="checkbox" id="prefOnlineLookup">
+                </label>
+
+                <div class="opt-subgroup" id="pdfAdvancedOpts">
+                  <label class="pref-toggle">
+                    <span>Juntar linhas ao copiar</span>
+                    <input type="checkbox" id="prefCleanPdfCopy" checked>
+                  </label>
+                  <div class="pill-menu-divider"></div>
+                  <p class="pill-menu-heading">PÁGINAS</p>
+                  <label class="pref-toggle">
+                    <span>Unir páginas sem espaço</span>
+                    <input type="checkbox" id="prefSeamlessPages">
+                  </label>
+                  <label class="pref-slider-row">
+                    <span>Recortar bordas</span>
+                    <input type="range" id="prefTrimVertical" min="0" max="20" value="8">
+                    <output id="prefTrimVerticalVal" for="prefTrimVertical">8%</output>
+                  </label>
+                </div>
+
+                <div class="opt-subgroup" id="ebookAdvancedOpts" hidden>
+                  <div id="rfVirtualBreaksGroup" class="opt-subgroup">
+                    <div class="pill-menu-divider"></div>
+                    <p class="pill-menu-heading">PÁGINAS</p>
+                    <label class="pref-toggle">
+                      <span>Dividir em páginas</span>
+                      <input type="checkbox" id="rfVirtualBreaksCheck" checked>
+                    </label>
+                    <label class="pref-slider-row" id="rfVirtualBreakHeightWrap">
+                      <span>Tamanho da página</span>
+                      <input type="range" id="rfVirtualBreakHeight" min="550" max="1400" step="50" value="900">
+                      <output id="rfVirtualBreakHeightVal" for="rfVirtualBreakHeight">900px</output>
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </details>
+
+            <details class="opt-section" id="optSectionInterface" name="read-settings-acc">
+              <summary class="opt-summary">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
+                <span>Tela e barra superior</span>
+              </summary>
+              <div class="opt-body">
+                <p class="pill-menu-heading">TEMA DO APP</p>
+                <div class="opt-padded">
+                  <div class="choice-row icon-choice-row" role="group" aria-label="Tema do app">
                     <button type="button" class="choice-chip icon-chip is-active" data-theme-pick="auto" title="Automático" aria-label="Tema Automático">
                       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none"/></svg>
                     </button>
@@ -1156,78 +1291,85 @@
                     </button>
                   </div>
                 </div>
-                <label class="pref-toggle hide-sm">
-                  <span>Controles em overlay</span>
-                  <select id="prefNavOverlay" class="select-input compact-select" aria-label="Controles de navegação em overlay">
-                    <option value="auto" selected>Automático</option>
-                    <option value="always">Sempre visível</option>
-                    <option value="hidden">Oculto</option>
-                  </select>
-                </label>
-                <label class="pref-toggle">
-                  <span>Menu ao selecionar texto</span>
-                  <input type="checkbox" id="prefSelPopover" checked>
-                </label>
-                <div class="ins-group" id="pdfAdvancedOpts">
+
+                <div class="opt-subgroup hide-sm">
+                  <div class="pill-menu-divider"></div>
                   <label class="pref-toggle">
-                    <span>Limpar quebras ao copiar texto</span>
-                    <input type="checkbox" id="prefCleanPdfCopy" checked>
-                  </label>
-                  <label class="pref-toggle">
-                    <span>Conectar páginas (sem margens)</span>
-                    <input type="checkbox" id="prefSeamlessPages">
-                  </label>
-                  <label class="pref-slider-row">
-                    <span>Corte superior/inferior</span>
-                    <input type="range" id="prefTrimVertical" min="0" max="20" value="8">
-                    <output id="prefTrimVerticalVal" for="prefTrimVertical">8%</output>
+                    <span>Botões flutuantes</span>
+                    <select id="prefNavOverlay" class="select-input compact-select" aria-label="Botões flutuantes de navegação">
+                      <option value="auto" selected>Automático</option>
+                      <option value="always">Sempre visíveis</option>
+                      <option value="hidden">Ocultos</option>
+                    </select>
                   </label>
                 </div>
-                <div class="ins-group" id="ebookAdvancedOpts" hidden>
-                  <div id="rfVirtualBreaksGroup">
-                    <label class="pref-toggle">
-                      <span>Quebras de página virtuais</span>
-                      <input type="checkbox" id="rfVirtualBreaksCheck" checked>
-                    </label>
-                    <label class="pref-slider-row" id="rfVirtualBreakHeightWrap">
-                      <span>Altura da página</span>
-                      <input type="range" id="rfVirtualBreakHeight" min="550" max="1400" step="50" value="900">
-                      <output id="rfVirtualBreakHeightVal" for="rfVirtualBreakHeight">900px</output>
-                    </label>
+
+                <div class="opt-subgroup hide-sm" id="topbarToolsGroup">
+                  <div class="pill-menu-divider"></div>
+                  <div class="opt-head-row">
+                    <p class="pill-menu-heading">ATALHOS NO TOPO</p>
+                    <button type="button" class="link-reset-btn" id="resetTopbarToolsBtn">Restaurar</button>
                   </div>
-                </div>
-                <div class="ins-group" id="optSectionRec">
-                  <span class="ins-label">Reconhecimento experimental</span>
                   <label class="pref-toggle">
-                    <span>Formas geométricas</span>
-                    <input type="checkbox" id="prefRecShapes">
+                    <span>Buscar no texto</span>
+                    <input type="checkbox" id="prefTopbarSearch" checked>
                   </label>
                   <label class="pref-toggle">
-                    <span>Números (0–9)</span>
-                    <input type="checkbox" id="prefRecDigits">
+                    <span>Aparência (Aa)</span>
+                    <input type="checkbox" id="prefTopbarView" checked>
                   </label>
                   <label class="pref-toggle">
-                    <span>Letras (A–Z)</span>
-                    <input type="checkbox" id="prefRecLetters">
+                    <span>Anotações</span>
+                    <input type="checkbox" id="prefTopbarAnnotate" checked>
+                  </label>
+                  <label class="pref-toggle">
+                    <span>Fixar barra</span>
+                    <input type="checkbox" id="prefTopbarPin">
                   </label>
                 </div>
               </div>
             </details>
 
-            <details class="opt-section hide-touch" id="optSectionShortcuts">
-              <summary class="opt-summary">Atalhos de teclado</summary>
+            <details class="opt-section" id="optSectionRec" name="read-settings-acc">
+              <summary class="opt-summary">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z"/></svg>
+                <span>Desenho inteligente</span>
+                <span class="opt-badge">beta</span>
+              </summary>
+              <div class="opt-body">
+                <p class="opt-hint">Transforma traços à mão livre em elementos limpos.</p>
+                <label class="pref-toggle">
+                  <span>Formas</span>
+                  <input type="checkbox" id="prefRecShapes">
+                </label>
+                <label class="pref-toggle">
+                  <span>Números</span>
+                  <input type="checkbox" id="prefRecDigits">
+                </label>
+                <label class="pref-toggle">
+                  <span>Letras</span>
+                  <input type="checkbox" id="prefRecLetters">
+                </label>
+              </div>
+            </details>
+
+            <details class="opt-section hide-touch" id="optSectionShortcuts" name="read-settings-acc">
+              <summary class="opt-summary">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+                <span>Atalhos de teclado</span>
+              </summary>
               <div class="opt-body">
                 <ul class="shortcut-list">
                   <li><span>Buscar no documento</span><kbd>⌘F</kbd></li>
                   <li><span>Marcar página</span><kbd>B</kbd></li>
-                  <li><span>Barra de anotação</span><kbd>A</kbd></li>
-                  <li><span>Texto / Mão</span><kbd>V / M</kbd></li>
+                  <li><span>Abrir anotações</span><kbd>A</kbd></li>
+                  <li><span>Selecionar / Mover página</span><kbd>V / M</kbd></li>
                   <li><span>Destaque / Caneta / Formas</span><kbd>H / P / S</kbd></li>
                   <li><span>Comentário / Borracha</span><kbd>N / E</kbd></li>
                   <li><span>Desfazer / Refazer</span><kbd>⌘Z / ⌘⇧Z</kbd></li>
-                  <li><span>Barra lateral / Opções</span><kbd>[ / ]</kbd></li>
-                  <li><span>Comandos</span><kbd>⌘K</kbd></li>
-                  <li><span>Página ant. / próx.</span><kbd>← / →</kbd></li>
+                  <li><span>Painel esquerdo / direito</span><kbd>[ / ]</kbd></li>
+                  <li><span>Busca rápida</span><kbd>⌘K</kbd></li>
+                  <li><span>Página anterior / próxima</span><kbd>← / →</kbd></li>
                 </ul>
               </div>
             </details>
@@ -1477,7 +1619,7 @@
     </div>
 
     <div class="pill-pop-section aa-footer-row">
-      <button type="button" class="link-reset-btn" id="viewAdvancedPrefsBtn">Preferências de caneta e avançadas…</button>
+      <button type="button" class="link-reset-btn" id="viewAdvancedPrefsBtn">Mais preferências…</button>
     </div>
   </div>
 
@@ -1485,6 +1627,10 @@
     <button type="button" class="pill-menu-item" id="pillSearchBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
       <span>Buscar texto</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="pillViewBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h6M7 4l-4 16M7 4l4 16M4.5 14h5M15 20v-7a3 3 0 0 1 6 0v7M15 16h6"/></svg>
+      <span>Aparência e leitura</span>
     </button>
     <button type="button" class="pill-menu-item" id="pillBookmarkBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
@@ -1552,7 +1698,7 @@
     <div class="pill-menu-divider"></div>
     <button type="button" class="pill-menu-item" id="pillInspectorBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>
-      <span>Preferências avançadas</span>
+      <span>Preferências</span>
     </button>
   </div>
 
