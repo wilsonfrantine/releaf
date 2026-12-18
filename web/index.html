@@ -1987,6 +1987,44 @@
   </div>
 </div>
 
+<!-- ── Print Reflow Scope Modal (multi-chapter EPUB) ─────────────────── -->
+<div class="large-warning-backdrop" id="printReflowModal" role="dialog" aria-modal="true" aria-labelledby="printReflowTitle" hidden>
+  <div class="large-warning-dialog recent-remove-dialog">
+    <div class="large-warning-copy">
+      <strong id="printReflowTitle">Imprimir / Salvar em PDF</strong>
+      <p class="recent-remove-doc" id="printReflowSummary"></p>
+      <p id="printReflowHint">Escolha se deseja imprimir apenas o capítulo atual ou o livro inteiro com a tipografia configurada.</p>
+    </div>
+    <div class="recent-remove-actions">
+      <button type="button" class="btn btn-primary" id="printReflowCurrentBtn">Capítulo atual</button>
+      <button type="button" class="btn btn-ghost" id="printReflowAllBtn">Livro inteiro</button>
+      <button type="button" class="btn btn-ghost" id="printReflowCancelBtn">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── PDF Password Modal ────────────────────────────────────────────── -->
+<div class="large-warning-backdrop" id="pdfPasswordModal" role="dialog" aria-modal="true" aria-labelledby="pdfPasswordTitle" hidden>
+  <form class="large-warning-dialog recent-remove-dialog pdf-password-dialog" id="pdfPasswordForm" novalidate>
+    <div class="large-warning-copy">
+      <strong id="pdfPasswordTitle">PDF protegido por senha</strong>
+      <p class="recent-remove-doc" id="pdfPasswordFileName"></p>
+      <p id="pdfPasswordHint">Digite a senha para abrir este documento. A senha é mantida apenas na memória durante esta sessão.</p>
+    </div>
+    <div class="pdf-password-field">
+      <input type="password" id="pdfPasswordInput" class="pdf-password-input" placeholder="Digite a senha do PDF" autocomplete="current-password" spellcheck="false" required>
+      <button type="button" class="icon-btn sm pdf-password-toggle" id="pdfPasswordToggleBtn" aria-label="Mostrar senha" aria-pressed="false" title="Mostrar senha">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>
+    <p class="pdf-password-error" id="pdfPasswordError" role="alert" hidden></p>
+    <div class="recent-remove-actions">
+      <button type="submit" class="btn btn-primary" id="pdfPasswordSubmitBtn">Desbloquear</button>
+      <button type="button" class="btn btn-ghost" id="pdfPasswordCancelBtn">Cancelar</button>
+    </div>
+  </form>
+</div>
+
 <!-- ── OneDrive File Browser Modal ──────────────────────────────────── -->
 <div class="large-warning-backdrop" id="onedrivePickerModal" role="dialog" aria-modal="true" aria-labelledby="odPickerTitle" hidden>
   <div class="large-warning-dialog od-picker-dialog">
@@ -2030,6 +2068,8 @@
 <div class="app-tooltip" id="appTooltip" role="tooltip" hidden></div>
 <div class="back-exit-hint" id="backExitHint" role="status" aria-live="polite" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<div class="reflow-print-all" id="reflowPrintAll" aria-hidden="true" hidden></div>
 
 <script type="module" src="./app.js"></script>
 </body>

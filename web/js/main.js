@@ -1,7 +1,7 @@
 /** Main orchestrator for Releaf PDF Suite. */
 
 import { EbookDocumentAdapter } from "./adapters/ebook-adapter.js";
-import { PdfDocumentAdapter } from "./adapters/pdf-adapter.js";
+import { PdfDocumentAdapter, PdfPasswordCancelledError } from "./adapters/pdf-adapter.js";
 import { AnnotationsController } from "./annotations.js";
 import { BookmarksController } from "./bookmarks.js";
 import { initCloudUI } from "./cloud-ui.js";
@@ -472,12 +472,93 @@ async function confirmAnnotatedPagesOnlyExport({ doc, annotatedPageCount }) {
   });
 }
 
+function requestPdfPassword({ fileName = "", incorrect = false } = {}) {
+  const modal = $("pdfPasswordModal");
+  const form = $("pdfPasswordForm");
+  const input = $("pdfPasswordInput");
+  const errEl = $("pdfPasswordError");
+  const toggleBtn = $("pdfPasswordToggleBtn");
+  const cancelBtn = $("pdfPasswordCancelBtn");
+  if (!modal || !form || !input) return Promise.resolve(null);
+
+  hideAppLoader();
+  if ($("pdfPasswordFileName")) $("pdfPasswordFileName").textContent = fileName || "Documento PDF";
+  input.value = "";
+  input.type = "password";
+  if (toggleBtn) {
+    toggleBtn.setAttribute("aria-pressed", "false");
+    toggleBtn.setAttribute("aria-label", "Mostrar senha");
+    toggleBtn.title = "Mostrar senha";
+  }
+  if (errEl) {
+    errEl.hidden = !incorrect;
+    errEl.textContent = incorrect ? "Senha incorreta. Tente novamente." : "";
+  }
+  modal.hidden = false;
+
+  return new Promise((resolve) => {
+    const finish = (password) => {
+      modal.hidden = true;
+      input.value = "";
+      input.type = "password";
+      form.removeEventListener("submit", onSubmit);
+      cancelBtn?.removeEventListener("click", onCancel);
+      toggleBtn?.removeEventListener("click", onToggle);
+      modal.removeEventListener("click", onBackdrop);
+      document.removeEventListener("keydown", onKey, true);
+      if (password != null) {
+        showAppLoader("Desbloqueando PDF…", 0);
+      }
+      resolve(password);
+    };
+    const onSubmit = (e) => {
+      e.preventDefault();
+      const val = input.value;
+      if (!val) {
+        if (errEl) {
+          errEl.textContent = "Digite a senha para continuar.";
+          errEl.hidden = false;
+        }
+        input.focus();
+        return;
+      }
+      finish(val);
+    };
+    const onCancel = () => finish(null);
+    const onToggle = () => {
+      const showing = input.type === "text";
+      input.type = showing ? "password" : "text";
+      const label = showing ? "Mostrar senha" : "Ocultar senha";
+      toggleBtn?.setAttribute("aria-pressed", String(!showing));
+      toggleBtn?.setAttribute("aria-label", label);
+      if (toggleBtn) toggleBtn.title = label;
+      input.focus();
+    };
+    const onBackdrop = (e) => {
+      if (e.target === modal) finish(null);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        finish(null);
+      }
+    };
+    form.addEventListener("submit", onSubmit);
+    cancelBtn?.addEventListener("click", onCancel);
+    toggleBtn?.addEventListener("click", onToggle);
+    modal.addEventListener("click", onBackdrop);
+    document.addEventListener("keydown", onKey, true);
+    requestAnimationFrame(() => input.focus());
+  });
+}
+
 async function exportAnnotatedPdfFromLibrary(file, expectedMeta) {
   if (!isPdfFile(file)) return;
   showAppLoader("Preparando PDF anotado…", 90);
   let adapter = null;
   try {
-    adapter = await PdfDocumentAdapter.open(file);
+    adapter = await PdfDocumentAdapter.open(file, { onPassword: requestPdfPassword });
     const annots = await idbLoadAnnotations(adapter);
     if (!annots.length) {
       toast("Este documento não possui anotações para exportar.");
@@ -487,6 +568,9 @@ async function exportAnnotatedPdfFromLibrary(file, expectedMeta) {
       confirmAnnotatedPagesOnly: confirmAnnotatedPagesOnlyExport,
     });
   } catch (err) {
+    if (err instanceof PdfPasswordCancelledError || err?.name === "PdfPasswordCancelledError") {
+      return;
+    }
     toast(`Não foi possível exportar "${expectedMeta?.name || file.name}": ${err.message}`);
   } finally {
     adapter?.dispose?.();
@@ -1219,8 +1303,14 @@ function setPillPopover(which) {
   const viewPop = $("pillViewPopover");
   const morePop = $("pillMorePopover");
   const jumpPop = $("pillJumpPopover");
-  if (viewPop) viewPop.hidden = !showView;
-  if (morePop) morePop.hidden = !showMore;
+  if (viewPop) {
+    viewPop.hidden = !showView;
+    if (showView) viewPop.scrollTop = 0;
+  }
+  if (morePop) {
+    morePop.hidden = !showMore;
+    if (showMore) morePop.scrollTop = 0;
+  }
   if (jumpPop) jumpPop.hidden = !showJump;
   const viewBtn = $("desktopViewBtn");
   if (viewBtn) {
@@ -1296,9 +1386,104 @@ function renderPillRecentDocs() {
   }
 }
 
+function askPrintReflowScope(doc) {
+  const modal = $("printReflowModal");
+  if (!modal) return Promise.resolve("current");
+  const summary = $("printReflowSummary");
+  if (summary) {
+    const total = doc?.chapters?.length || 1;
+    summary.textContent = `${doc?.title || doc?.name || "Documento"} · ${total} capítulos`;
+  }
+  modal.hidden = false;
+  return new Promise((resolve) => {
+    const finish = (choice) => {
+      modal.hidden = true;
+      $("printReflowCurrentBtn")?.removeEventListener("click", onCurrent);
+      $("printReflowAllBtn")?.removeEventListener("click", onAll);
+      $("printReflowCancelBtn")?.removeEventListener("click", onCancel);
+      modal.removeEventListener("click", onBackdrop);
+      document.removeEventListener("keydown", onKey, true);
+      resolve(choice);
+    };
+    const onCurrent = () => finish("current");
+    const onAll = () => finish("all");
+    const onCancel = () => finish(null);
+    const onBackdrop = (e) => {
+      if (e.target === modal) finish(null);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        finish(null);
+      }
+    };
+    $("printReflowCurrentBtn")?.addEventListener("click", onCurrent);
+    $("printReflowAllBtn")?.addEventListener("click", onAll);
+    $("printReflowCancelBtn")?.addEventListener("click", onCancel);
+    modal.addEventListener("click", onBackdrop);
+    document.addEventListener("keydown", onKey, true);
+    requestAnimationFrame(() => $("printReflowCurrentBtn")?.focus());
+  });
+}
+
+async function printAllReflowChapters(doc) {
+  const host = $("reflowPrintAll");
+  if (!host || !doc?.chapters?.length) {
+    window.print();
+    return;
+  }
+  showAppLoader("Preparando livro para impressão…", 90);
+  try {
+    const reflowView = $("reflowView");
+    for (const prop of ["--rf-font-family", "--rf-font-size", "--rf-line-height", "--rf-text-align"]) {
+      const val = reflowView?.style.getPropertyValue(prop);
+      if (val) host.style.setProperty(prop, val);
+    }
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < doc.chapters.length; i++) {
+      const loaded = await doc.loadChapter?.(i);
+      const ch = loaded || doc.chapters[i];
+      if (!ch?.html) continue;
+      const section = document.createElement("section");
+      section.className = "reflow-print-chapter reflow-content";
+      section.innerHTML = ch.html;
+      frag.appendChild(section);
+    }
+    host.replaceChildren(frag);
+    host.hidden = false;
+    document.body.classList.add("is-printing-full-book");
+  } finally {
+    hideAppLoader();
+  }
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    window.removeEventListener("afterprint", cleanup);
+    document.body.classList.remove("is-printing-full-book");
+    host.hidden = true;
+    host.replaceChildren();
+  };
+  window.addEventListener("afterprint", cleanup, { once: true });
+  setTimeout(() => {
+    window.print();
+    setTimeout(cleanup, 1200);
+  }, 60);
+}
+
 async function printCurrentDocument() {
   if (!S.doc) return;
   if (S.doc.isReflow) {
+    if ((S.doc.chapters?.length || 0) > 1) {
+      const scope = await askPrintReflowScope(S.doc);
+      if (!scope) return;
+      if (scope === "all") {
+        await printAllReflowChapters(S.doc);
+        return;
+      }
+    }
     window.print();
     return;
   }
@@ -1928,7 +2113,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
       return true;
     }
 
-    const adapter = await PdfDocumentAdapter.open(file);
+    const adapter = await PdfDocumentAdapter.open(file, { onPassword: requestPdfPassword });
     const prevDoc = S.doc;
     reader.teardown();
     reflowReader.clear();
@@ -1996,6 +2181,9 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
     }
     return true;
   } catch (err) {
+    if (err instanceof PdfPasswordCancelledError || err?.name === "PdfPasswordCancelledError") {
+      return false;
+    }
     toast(`Não foi possível abrir o arquivo: ${err.message}`);
     return false;
   } finally {
@@ -2006,7 +2194,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
 async function queueJoinPdf(file) {
   try {
     showAppLoader(`Carregando ${file.name}…`, 90);
-    const entry = await PdfDocumentAdapter.inspectForJoin(file);
+    const entry = await PdfDocumentAdapter.inspectForJoin(file, { onPassword: requestPdfPassword });
     const exists = S.join.some((x) => x.name === entry.name && x.size === entry.size);
     if (exists) {
       toast(`${entry.name} já está na lista.`);
@@ -2021,6 +2209,9 @@ async function queueJoinPdf(file) {
     hideToast();
     return true;
   } catch (err) {
+    if (err instanceof PdfPasswordCancelledError || err?.name === "PdfPasswordCancelledError") {
+      return false;
+    }
     toast(err.message);
     return false;
   } finally {

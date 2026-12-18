@@ -13,7 +13,37 @@ const RANGE_THRESHOLD_BYTES = 8 * 1024 * 1024;
 const ARRAY_BUFFER_FALLBACK_MAX_BYTES = 32 * 1024 * 1024;
 const MAX_THUMB_CACHE = 160;
 
-async function openPdfJsDocument(file, pdfjsLib) {
+export class PdfPasswordCancelledError extends Error {
+  constructor(message = "Abertura do PDF protegida por senha cancelada.") {
+    super(message);
+    this.name = "PdfPasswordCancelledError";
+  }
+}
+
+function attachPasswordHandler(task, fileName, pdfjsLib, onPassword, state) {
+  if (typeof onPassword !== "function" || !task) return;
+  const incorrectCode = pdfjsLib?.PasswordResponses?.INCORRECT_PASSWORD ?? 2;
+  task.onPassword = (updatePassword, reason) => {
+    state.passwordRequired = true;
+    const incorrect = reason === incorrectCode;
+    Promise.resolve()
+      .then(() => onPassword({ fileName, incorrect }))
+      .then((password) => {
+        if (password == null) {
+          state.cancelled = true;
+          task.destroy().catch(() => {});
+          return;
+        }
+        updatePassword(String(password));
+      })
+      .catch(() => {
+        state.cancelled = true;
+        task.destroy().catch(() => {});
+      });
+  };
+}
+
+export async function openPdfJsDocument(file, pdfjsLib, { onPassword = null } = {}) {
   const profile = getDeviceMemoryProfile();
   if (file.size > RANGE_THRESHOLD_BYTES && pdfjsLib.PDFDataRangeTransport) {
     class FileRangeTransport extends pdfjsLib.PDFDataRangeTransport {
@@ -60,12 +90,17 @@ async function openPdfJsDocument(file, pdfjsLib) {
       disableAutoFetch: true,
       disableStream: true,
     });
+    const pwdState = { passwordRequired: false, cancelled: false };
+    attachPasswordHandler(task, file.name, pdfjsLib, onPassword, pwdState);
     try {
       const pdf = await Promise.race([task.promise, ioErrorPromise]);
-      return { task, pdf };
+      return { task, pdf, passwordRequired: pwdState.passwordRequired };
     } catch (err) {
       transport.abort();
       await task.destroy().catch(() => {});
+      if (pwdState.cancelled) {
+        throw new PdfPasswordCancelledError();
+      }
       if (err?.name === "PasswordException" || file.size > ARRAY_BUFFER_FALLBACK_MAX_BYTES) {
         throw err;
       }
@@ -78,8 +113,18 @@ async function openPdfJsDocument(file, pdfjsLib) {
 
   const data = new Uint8Array(await file.arrayBuffer());
   const task = pdfjsLib.getDocument({ data });
-  const pdf = await task.promise;
-  return { task, pdf };
+  const pwdState = { passwordRequired: false, cancelled: false };
+  attachPasswordHandler(task, file.name, pdfjsLib, onPassword, pwdState);
+  try {
+    const pdf = await task.promise;
+    return { task, pdf, passwordRequired: pwdState.passwordRequired };
+  } catch (err) {
+    await task.destroy().catch(() => {});
+    if (pwdState.cancelled) {
+      throw new PdfPasswordCancelledError();
+    }
+    throw err;
+  }
 }
 
 function addOutlines(doc, entries) {
@@ -259,7 +304,7 @@ function appendNotesSummaryPages(doc, entries, font, bold, rgb) {
 }
 
 export class PdfDocumentAdapter {
-  constructor({ file, contentId, task, pdf, name, title, pageCount, outline }) {
+  constructor({ file, contentId, task, pdf, name, title, pageCount, outline, isPasswordProtected = false }) {
     this.kind = "pdf";
     this.isReflow = false;
     this.file = file;
@@ -271,6 +316,7 @@ export class PdfDocumentAdapter {
     this.size = file.size;
     this.pageCount = pageCount;
     this.outline = outline;
+    this.isPasswordProtected = Boolean(isPasswordProtected);
     this.thumbCache = new Map();
     this.ratioCache = new Map();
     this.sizeCache = new Map();
@@ -298,13 +344,13 @@ export class PdfDocumentAdapter {
     return new Uint8Array(await this.file.arrayBuffer());
   }
 
-  static async open(file) {
+  static async open(file, { onPassword = null } = {}) {
     if (!file.name.toLowerCase().endsWith(".pdf")) {
       throw new Error(`${file.name} não é um arquivo PDF.`);
     }
     const pdfjsLib = await ensurePdfJs();
-    const [{ task, pdf }, contentId] = await Promise.all([
-      openPdfJsDocument(file, pdfjsLib),
+    const [{ task, pdf, passwordRequired }, contentId] = await Promise.all([
+      openPdfJsDocument(file, pdfjsLib, { onPassword }),
       computeFileFingerprint(file),
     ]);
     const outline = await readOutline(pdf);
@@ -325,15 +371,16 @@ export class PdfDocumentAdapter {
       title,
       pageCount: pdf.numPages,
       outline,
+      isPasswordProtected: passwordRequired,
     });
   }
 
-  static async inspectForJoin(file) {
+  static async inspectForJoin(file, { onPassword = null } = {}) {
     if (!file.name.toLowerCase().endsWith(".pdf")) {
       throw new Error(`${file.name} não é um arquivo PDF.`);
     }
     const pdfjsLib = await ensurePdfJs();
-    const { task, pdf } = await openPdfJsDocument(file, pdfjsLib);
+    const { task, pdf } = await openPdfJsDocument(file, pdfjsLib, { onPassword });
     try {
       const pageCount = pdf.numPages;
       const outline = await readOutline(pdf);

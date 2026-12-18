@@ -326,6 +326,7 @@ export class ReadContextMenuController {
     }
 
     menu.hidden = false;
+    menu.scrollTop = 0;
     menu.style.left = "0px";
     menu.style.top = "0px";
     const pos = clampContextMenuPosition(

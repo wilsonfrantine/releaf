@@ -351,13 +351,16 @@ export class LibraryController {
       this.closeContextMenu();
       if (item) await this.openLibraryEntry(item.key, { action: "join" });
     });
-    $("bookCtxPdfTools")?.addEventListener("toggle", () => {
+    $("bookCtxPdfTools")?.addEventListener("toggle", (e) => {
       const menu = $("bookContextMenu");
       if (!menu || menu.hidden) return;
       const rect = menu.getBoundingClientRect();
       const vh = globalThis.window?.innerHeight || 768;
       if (rect.bottom > vh - 10) {
         menu.style.top = `${Math.max(10, Math.round(vh - rect.height - 10))}px`;
+      }
+      if (e.currentTarget?.open) {
+        e.currentTarget.scrollIntoView?.({ block: "nearest" });
       }
     });
     $("bookCtxGuideBtn")?.addEventListener("click", () => {
@@ -1378,6 +1381,7 @@ export class LibraryController {
     }
 
     menu.hidden = false;
+    menu.scrollTop = 0;
     const mw = menu.offsetWidth || 248;
     const mh = menu.offsetHeight || 220;
     const vw = globalThis.window?.innerWidth || 1024;
