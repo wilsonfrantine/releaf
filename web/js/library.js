@@ -1646,8 +1646,9 @@ export class LibraryController {
   }
 
   #buildCoverNode(item) {
+    const kind = item.kind || "pdf";
     const wrap = el("div", "lib-cover");
-    wrap.dataset.kind = item.kind || "pdf";
+    wrap.dataset.kind = kind;
     if (item.coverDataUrl) {
       const img = document.createElement("img");
       img.src = item.coverDataUrl;
@@ -1655,15 +1656,33 @@ export class LibraryController {
       img.loading = "lazy";
       wrap.appendChild(img);
     } else {
+      wrap.classList.add("has-placeholder");
+      const iconFmt = ["pdf", "epub", "md", "txt"].includes(kind) ? kind : "txt";
       const ph = el("div", "cover-placeholder");
-      ph.append(
-        el("span", "cover-ph-fmt", item.formatLabel || "DOC"),
-        el("span", "cover-ph-title", (item.title || item.name).slice(0, 46)),
-      );
+      ph.dataset.kind = iconFmt;
+      const svgNs = "http://www.w3.org/2000/svg";
+      const brandSvg = document.createElementNS(svgNs, "svg");
+      brandSvg.setAttribute("class", "brand-glyph cover-ph-brand");
+      brandSvg.setAttribute("viewBox", "0 0 24 24");
+      brandSvg.setAttribute("aria-hidden", "true");
+      const pBack = document.createElementNS(svgNs, "path");
+      pBack.setAttribute("class", "logo-plane-back");
+      pBack.setAttribute("d", "M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z");
+      const pFront = document.createElementNS(svgNs, "path");
+      pFront.setAttribute("class", "logo-plane-front");
+      pFront.setAttribute("d", "M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z");
+      const pVein = document.createElementNS(svgNs, "path");
+      pVein.setAttribute("class", "logo-vein");
+      pVein.setAttribute("d", "M4.5 19.5L15.2 8.8");
+      brandSvg.append(pBack, pFront, pVein);
+
+      const fmtTag = el("span", "cover-ph-tag", item.formatLabel || iconFmt.toUpperCase());
+      fmtTag.dataset.kind = iconFmt;
+      ph.append(brandSvg, fmtTag);
       wrap.appendChild(ph);
     }
     const badge = el("span", "lib-fmt-badge", item.formatLabel || "PDF");
-    badge.dataset.kind = item.kind || "pdf";
+    badge.dataset.kind = kind;
     wrap.appendChild(badge);
     return wrap;
   }

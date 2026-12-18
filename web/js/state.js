@@ -1,8 +1,9 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.19.0";
+export const APP_VERSION = "0.19.2";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
+const VALID_ACCENTS = ["green", "indigo"];
 const VALID_PAPERS = ["original", "sepia", "dark", "night"];
 const VALID_VIEWS = ["grid", "strip"];
 export const PAPER_INK_MIN = 45;
@@ -579,6 +580,7 @@ export const S = {
   mode: "read", // "read" | "extract" | "ranges" | "chapters" | "join"
   homeTask: "read", // "read" | "extract" | "ranges" | "join"
   theme: readPref("releaf-theme", VALID_THEMES, "auto", "folio-theme"),
+  accent: readPref("releaf-accent", VALID_ACCENTS, "green"),
   paper: readPref("releaf-paper", VALID_PAPERS, "original", "folio-paper"),
   paperInk: readIntPref("releaf-paper-ink", PAPER_INK_MIN, PAPER_INK_MAX, PAPER_INK_DEFAULT),
   readLayout: "continuous", // "continuous" | "single" | "spread"
@@ -660,6 +662,13 @@ export function applyTheme(theme) {
   S.theme = valid;
   document.documentElement.dataset.theme = valid;
   savePref("releaf-theme", valid);
+}
+
+export function applyAccent(accent) {
+  const valid = VALID_ACCENTS.includes(accent) ? accent : "green";
+  S.accent = valid;
+  document.documentElement.dataset.accent = valid;
+  savePref("releaf-accent", valid);
 }
 
 export function applyPaper(paper) {

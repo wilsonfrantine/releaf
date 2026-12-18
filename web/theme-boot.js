@@ -3,6 +3,8 @@
     const theme = localStorage.getItem("releaf-theme") ?? localStorage.getItem("folio-theme");
     const resolved = ["light", "dark", "sepia", "auto"].includes(theme) ? theme : "auto";
     document.documentElement.dataset.theme = resolved;
+    const accent = localStorage.getItem("releaf-accent");
+    document.documentElement.dataset.accent = accent === "indigo" ? "indigo" : "green";
     const isDark =
       resolved === "dark" ||
       (resolved === "auto" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);

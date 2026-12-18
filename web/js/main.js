@@ -36,6 +36,7 @@ import {
   applyPaper,
   applyPaperInk,
   applyTheme,
+  applyAccent,
   getDeviceMemoryProfile,
   isDesktopWide,
   isEbookPaged,
@@ -1127,6 +1128,15 @@ function syncTheme(theme) {
     btn.setAttribute("aria-pressed", String(active));
   });
   syncBrowserChromeColor();
+}
+
+function syncAccent(accent) {
+  applyAccent(accent);
+  document.querySelectorAll("[data-accent-pick]").forEach((btn) => {
+    const active = btn.dataset.accentPick === S.accent;
+    btn.classList.toggle("is-active", active);
+    btn.setAttribute("aria-pressed", String(active));
+  });
 }
 
 function syncBrowserChromeColor() {
@@ -2823,6 +2833,10 @@ function bindEvents() {
   $("themeCycleBtn").onclick = () => cycleTheme();
   document.querySelectorAll("[data-theme-pick]").forEach((btn) => {
     btn.onclick = () => syncTheme(btn.dataset.themePick);
+  });
+  syncAccent(S.accent);
+  document.querySelectorAll("[data-accent-pick]").forEach((btn) => {
+    btn.onclick = () => syncAccent(btn.dataset.accentPick);
   });
 
   syncPaperSelectors(S.paper);
