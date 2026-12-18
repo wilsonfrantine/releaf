@@ -139,6 +139,40 @@ export function createPwaLifecycle({
     triggerSwAutoReload();
   }
 
+  function querySwVersion(worker, timeoutMs = 450) {
+    if (!worker || typeof MessageChannel !== "function") return Promise.resolve("");
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = (v = "") => {
+        if (settled) return;
+        settled = true;
+        resolve(typeof v === "string" ? v : "");
+      };
+      const timer = setTimeout(() => done(""), timeoutMs);
+      try {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = (e) => {
+          clearTimeout(timer);
+          done(e.data?.version || "");
+        };
+        worker.postMessage({ type: "GET_VERSION" }, [channel.port2]);
+      } catch {
+        clearTimeout(timer);
+        done("");
+      }
+    });
+  }
+
+  function showUpdateReadyToast(worker, onAction) {
+    querySwVersion(worker).then((version) => {
+      const msg = version ? `Nova versão ${version} pronta.` : "Nova versão pronta.";
+      toast(msg, 6000, {
+        actionLabel: "Atualizar",
+        onAction,
+      });
+    });
+  }
+
   function handleWaitingSw(worker) {
     if (!worker || !navigator.serviceWorker.controller) return;
     if (consumingShare || location.search.includes("share-target")) {
@@ -152,10 +186,7 @@ export function createPwaLifecycle({
     }
     pendingSwWorker = worker;
     pendingSwReload = true;
-    toast("Nova versão pronta.", 6000, {
-      actionLabel: "Atualizar",
-      onAction: () => activatePendingSw(worker),
-    });
+    showUpdateReadyToast(worker, () => activatePendingSw(worker));
   }
 
   function registerPwaFeatures() {
@@ -178,10 +209,7 @@ export function createPwaLifecycle({
             triggerSwAutoReload();
           } else {
             pendingSwReload = true;
-            toast("Nova versão pronta.", 6000, {
-              actionLabel: "Atualizar",
-              onAction: () => triggerSwAutoReload(),
-            });
+            showUpdateReadyToast(navigator.serviceWorker.controller, () => triggerSwAutoReload());
           }
         });
 

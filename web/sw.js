@@ -7,7 +7,7 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.18.0";
+const SHELL_CACHE = "releaf-shell-v0.19.0";
 const VENDOR_CACHE = "releaf-vendor-v2";
 const OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v1";
 const FONT_CACHE = "releaf-fonts-v1";
@@ -45,6 +45,7 @@ const SHELL_ASSETS = [
   "./js/onedrive-source.js",
   "./js/organizer.js",
   "./js/pdf-touch-select.js",
+  "./js/pdf-text-layout.js",
   "./js/pdfium-editor.js",
   "./js/pdfium-worker.js",
   "./js/pwa-lifecycle.js",
@@ -104,6 +105,11 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   if (event.data?.type === "SKIP_WAITING") {
     self.skipWaiting();
+    return;
+  }
+  if (event.data?.type === "GET_VERSION") {
+    const version = SHELL_CACHE.replace(/^releaf-shell-/, "");
+    event.ports?.[0]?.postMessage({ version, cacheName: SHELL_CACHE });
   }
 });
 

@@ -1,6 +1,7 @@
 /** Format-agnostic PDF adapter wrapping PDF.js (reading/rendering) and pdf-lib (editing). */
 
 import { sampleSmoothCurve } from "../ink-recognizer.js";
+import { extractPdfLines, extractStructuredPdfBlocks, renderStructuredBlocks } from "../pdf-text-layout.js";
 import { extractPagesHeavy, splitSegmentsHeavy } from "../pdfium-editor.js";
 import { getDeviceMemoryProfile, resolveAnnotStyle } from "../state.js";
 import { computeFileFingerprint } from "../storage.js";
@@ -554,6 +555,60 @@ export class PdfDocumentAdapter {
       return text;
     } catch {
       this.#setBoundedTextCache(pageNo, "");
+      return "";
+    } finally {
+      if (page && !this._pageRefs.has(pageNo)) {
+        try {
+          page.cleanup?.();
+        } catch {
+          // Ignore cleanup errors.
+        }
+      }
+    }
+  }
+
+  async getPageStructuredBlocks(pageNo) {
+    let page = null;
+    try {
+      page = await this.pdf.getPage(pageNo);
+      const tc = await page.getTextContent();
+      const vp = page.getViewport({ scale: 1 });
+      return extractStructuredPdfBlocks(tc.items || [], {
+        styles: tc.styles || {},
+        pageHeight: vp?.height || 0,
+        stripPageNumbers: true,
+      });
+    } catch {
+      return [];
+    } finally {
+      if (page && !this._pageRefs.has(pageNo)) {
+        try {
+          page.cleanup?.();
+        } catch {
+          // Ignore cleanup errors.
+        }
+      }
+    }
+  }
+
+  async getPageStructuredText(pageNo, { format = "md", clean = true } = {}) {
+    let page = null;
+    try {
+      page = await this.pdf.getPage(pageNo);
+      const tc = await page.getTextContent();
+      if (!clean) {
+        return extractPdfLines(tc.items || [], tc.styles || {})
+          .map((l) => l.text)
+          .join("\n");
+      }
+      const vp = page.getViewport({ scale: 1 });
+      const blocks = extractStructuredPdfBlocks(tc.items || [], {
+        styles: tc.styles || {},
+        pageHeight: vp?.height || 0,
+        stripPageNumbers: true,
+      });
+      return renderStructuredBlocks(blocks, { format });
+    } catch {
       return "";
     } finally {
       if (page && !this._pageRefs.has(pageNo)) {

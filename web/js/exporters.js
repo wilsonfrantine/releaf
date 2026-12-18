@@ -1,8 +1,9 @@
 /** Document & annotation exporters (Markdown with Obsidian/Logseq frontmatter, Anki CSV, Annotated PDF). */
 
 import { exportAnnotatedPagesOnly } from "./pdfium-editor.js";
+import { renderStructuredBlocks, stitchStructuredPages } from "./pdf-text-layout.js";
 import { S, getDeviceMemoryProfile, getSlotColorLabel } from "./state.js";
-import { downloadBytes, downloadText, fileStem, fmtSize, toast } from "./utils.js";
+import { cleanPdfText, downloadBytes, downloadText, fileStem, fmtSize, toast } from "./utils.js";
 
 export const SHAPE_NAMES = {
   rect: "Retângulo",
@@ -175,6 +176,108 @@ export function exportAnnotationsAnkiCsv(doc, annotations) {
   downloadText(csv, `${fileStem(doc.name)}_anki.csv`, "text/csv;charset=utf-8");
   toast(`${count} ${count === 1 ? "flashcard exportado" : "flashcards exportados"} para Anki (.csv).`);
   return true;
+}
+
+export function parsePageRangeSpec(spec, maxPage) {
+  const max = Math.max(0, Math.floor(Number(maxPage) || 0));
+  if (max <= 0) return { pages: [], error: "Documento sem páginas." };
+  const raw = String(spec ?? "").trim();
+  if (!raw) {
+    return {
+      pages: Array.from({ length: max }, (_, i) => i + 1),
+      error: null,
+    };
+  }
+  const set = new Set();
+  const tokens = raw.split(/[,;]+/).map((t) => t.trim()).filter(Boolean);
+  if (!tokens.length) {
+    return {
+      pages: Array.from({ length: max }, (_, i) => i + 1),
+      error: null,
+    };
+  }
+  for (const tok of tokens) {
+    const rangeMatch = tok.match(/^(\d+)\s*[-–—]\s*(\d+)$/);
+    if (rangeMatch) {
+      let a = Number(rangeMatch[1]);
+      let b = Number(rangeMatch[2]);
+      if (a < 1 || b < 1 || a > max || b > max) {
+        return { pages: [], error: `Intervalo "${tok}" fora de 1–${max}.` };
+      }
+      if (a > b) [a, b] = [b, a];
+      for (let p = a; p <= b; p++) set.add(p);
+      continue;
+    }
+    if (/^\d+$/.test(tok)) {
+      const p = Number(tok);
+      if (p < 1 || p > max) {
+        return { pages: [], error: `Página "${tok}" fora de 1–${max}.` };
+      }
+      set.add(p);
+      continue;
+    }
+    return { pages: [], error: `Trecho inválido: "${tok}". Use ex.: 1-5, 8.` };
+  }
+  return {
+    pages: [...set].sort((a, b) => a - b),
+    error: null,
+  };
+}
+
+export function formatExtractedPdfText(
+  entries,
+  { format = "md", title = "", source = "", clean = true, alreadyStructured = false } = {}
+) {
+  const list = Array.isArray(entries) ? entries : [];
+  const isMd = format === "md";
+  const hasBlocks = list.some((e) => Array.isArray(e?.blocks));
+  const prepared = hasBlocks && clean ? stitchStructuredPages(list) : list;
+  const sections = [];
+  let nonEmptyPages = 0;
+
+  for (const entry of prepared) {
+    let body = "";
+    if (Array.isArray(entry?.blocks)) {
+      body = renderStructuredBlocks(entry.blocks, { format }).trim();
+    } else {
+      const raw = String(entry?.text || "");
+      body = (clean && !alreadyStructured ? cleanPdfText(raw) : raw).trim();
+    }
+    if (!body) continue;
+    nonEmptyPages++;
+    if (isMd) {
+      sections.push(`<!-- Página ${entry.page} -->\n\n${body}`);
+    } else if (prepared.length > 1) {
+      sections.push(`--- Página ${entry.page} ---\n\n${body}`);
+    } else {
+      sections.push(body);
+    }
+  }
+
+  if (!sections.length) return { text: "", nonEmptyPages: 0 };
+  if (isMd) {
+    const cleanTitle = String(title || "Documento").trim();
+    const fm = [
+      "---",
+      `title: ${JSON.stringify(cleanTitle)}`,
+      ...(source ? [`source: ${JSON.stringify(String(source))}`] : []),
+      `pages: ${nonEmptyPages}`,
+      "images: false",
+      `extracted_at: ${new Date().toISOString()}`,
+      "---",
+      "",
+      `# ${cleanTitle}`,
+      "",
+    ].join("\n");
+    return {
+      text: `${fm}\n${sections.join("\n\n")}\n`,
+      nonEmptyPages,
+    };
+  }
+  return {
+    text: `${sections.join("\n\n")}\n`,
+    nonEmptyPages,
+  };
 }
 
 export async function exportAnnotatedPdf(doc, annotations, { confirmAnnotatedPagesOnly = null } = {}) {

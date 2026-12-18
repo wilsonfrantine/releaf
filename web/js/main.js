@@ -6,7 +6,12 @@ import { AnnotationsController } from "./annotations.js";
 import { BookmarksController } from "./bookmarks.js";
 import { initCloudUI } from "./cloud-ui.js";
 import { CommandPalette } from "./command-palette.js";
-import { exportAnnotatedPdf, exportAnnotationsMarkdown } from "./exporters.js";
+import {
+  exportAnnotatedPdf,
+  exportAnnotationsMarkdown,
+  formatExtractedPdfText,
+  parsePageRangeSpec,
+} from "./exporters.js";
 import { JoinerController } from "./joiner.js";
 import { LibraryController } from "./library.js";
 import { OrganizerController } from "./organizer.js";
@@ -57,7 +62,9 @@ import {
   clamp,
   debounce,
   downloadBytes,
+  downloadText,
   el,
+  fileStem,
   fmtSize,
   hideAppLoader,
   hideToast,
@@ -914,6 +921,7 @@ function buildCommandList() {
     ...(S.doc ? [{ group: "Navegação", label: isFullscreenMode ? "Sair da tela cheia" : "Tela cheia", shortcut: "F", requiresDoc: true, run: () => toggleFullscreenMode() }] : []),
     ...(S.doc && !isReflow && reader.jumpHistory?.length ? [{ group: "Navegação", label: "Voltar à página anterior do salto", shortcut: "Alt+←", requiresDoc: true, run: () => reader.jumpBack() }] : []),
     ...(S.doc ? [{ group: "Navegação", label: "Imprimir documento", shortcut: "⌘P", requiresDoc: true, run: () => printCurrentDocument() }] : []),
+    ...(S.doc && !isReflow ? [{ group: "Utilitários PDF", label: "Extrair texto limpo do PDF (.txt / .md)…", keywords: "extrair texto txt markdown pdf copiar", requiresDoc: true, run: () => openExtractTextModal() }] : []),
     { group: "Navegação", label: "Abrir arquivo (PDF, EPUB, MD, TXT)...", shortcut: "O", keywords: "open file", run: () => openFilePicker("default") },
     { group: "Navegação", label: "Abrir biblioteca local (Retomar)", keywords: "library biblioteca estante livros retomar", run: () => library.openModal() },
     ...(S.doc ? [{ group: "Navegação", label: "Marcar página / posição atual", shortcut: "B", requiresDoc: true, run: () => bookmarks.toggleCurrent() }] : []),
@@ -2301,6 +2309,49 @@ async function queueJoinPdf(file) {
   }
 }
 
+async function importMultipleFilesToShelf(files) {
+  let added = 0;
+  let failed = 0;
+  const total = files.length;
+  showAppLoader(`Importando 1 de ${total}…`);
+  try {
+    for (let i = 0; i < total; i++) {
+      const file = files[i];
+      showAppLoader(`Importando ${i + 1} de ${total}: ${file.name}`);
+      let adapter = null;
+      try {
+        adapter = EbookDocumentAdapter.canHandle(file)
+          ? await EbookDocumentAdapter.open(file)
+          : await PdfDocumentAdapter.open(file);
+        const progressLabel = adapter.isReflow
+          ? `Cap. 1 de ${Math.max(1, adapter.chapters?.length || 1)}`
+          : `Pág. 1 de ${Math.max(1, adapter.pageCount || 1)}`;
+        await library.recordOpenedDocument(adapter, {
+          progressPct: 0,
+          progressLabel,
+          annotCount: 0,
+        });
+        added++;
+      } catch (err) {
+        console.warn("[Releaf] Falha ao importar arquivo em lote:", file.name, err);
+        failed++;
+      } finally {
+        adapter?.dispose?.();
+      }
+    }
+    await library.refresh();
+  } finally {
+    hideAppLoader();
+  }
+  if (added > 0 && failed === 0) {
+    toast(`${added} ${added === 1 ? "arquivo adicionado" : "arquivos adicionados"} à Estante.`, 3200);
+  } else if (added > 0) {
+    toast(`${added} de ${total} adicionados à Estante (${failed} não puderam ser importados).`, 4000);
+  } else {
+    toast("Não foi possível importar os arquivos selecionados.", 3600);
+  }
+}
+
 async function handleFiles(files, source = "default") {
   if (!files.length) return;
   const effectiveTask =
@@ -2328,6 +2379,10 @@ async function handleFiles(files, source = "default") {
     toast("Selecione um arquivo PDF, EPUB, Markdown (.md) ou TXT válido.");
     return;
   }
+  if (supported.length > 1 && effectiveTask !== "extract" && effectiveTask !== "ranges") {
+    await importMultipleFilesToShelf(supported);
+    return;
+  }
   await openPrimaryFile(supported[0], {
     forceRead: source === "read",
     targetMode: effectiveTask === "extract" || effectiveTask === "ranges" ? effectiveTask : "read",
@@ -2349,12 +2404,13 @@ function openFilePicker(purpose = "default") {
           ? S.homeTask
           : S.mode;
   const isJoin = activeTask === "join";
+  const allowMultiple = isJoin || activeTask === "read";
   const pdfOnly = isJoin || activeTask === "extract" || activeTask === "ranges";
 
   const triggerLegacyInput = () => {
     const input = $("fileInput");
     if (!input) return;
-    input.multiple = isJoin;
+    input.multiple = allowMultiple;
     input.accept = pdfOnly
       ? "application/pdf,.pdf"
       : ".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain";
@@ -2366,7 +2422,7 @@ function openFilePicker(purpose = "default") {
     return;
   }
 
-  pickFilesWithSource({ multiple: isJoin, pdfOnly }).then((res) => {
+  pickFilesWithSource({ multiple: allowMultiple, pdfOnly }).then((res) => {
     if (!res.supported) {
       triggerLegacyInput();
       return;
@@ -3050,9 +3106,156 @@ function bindEvents() {
       closeNativePdfNotePopover();
     }
   });
+let extractTextFormat = "md";
+let extractTextRunning = false;
+let extractTextAborted = false;
+
+function closeExtractTextModal() {
+  if (extractTextRunning) {
+    extractTextAborted = true;
+    return;
+  }
+  const modal = $("extractTextModal");
+  if (modal) modal.hidden = true;
+}
+
+function openExtractTextModal() {
+  if (!S.doc || S.doc.isReflow) return;
+  const modal = $("extractTextModal");
+  if (!modal) return;
+  extractTextRunning = false;
+  extractTextAborted = false;
+  if ($("extractTextSummary")) {
+    $("extractTextSummary").textContent = `${S.doc.name || "PDF"} · ${S.doc.pageCount} páginas`;
+  }
+  if ($("extractTextRangeInput")) $("extractTextRangeInput").value = "";
+  if ($("extractTextError")) {
+    $("extractTextError").textContent = "";
+    $("extractTextError").hidden = true;
+  }
+  if ($("extractTextProgressWrap")) $("extractTextProgressWrap").hidden = true;
+  if ($("extractTextRunBtn")) $("extractTextRunBtn").disabled = false;
+  modal.hidden = false;
+  requestAnimationFrame(() => $("extractTextRangeInput")?.focus());
+}
+
+async function runExtractPdfText() {
+  if (!S.doc || S.doc.isReflow || extractTextRunning) return;
+  const rangeStr = $("extractTextRangeInput")?.value || "";
+  const { pages, error } = parsePageRangeSpec(rangeStr, S.doc.pageCount);
+  const errEl = $("extractTextError");
+  if (error) {
+    if (errEl) {
+      errEl.textContent = error;
+      errEl.hidden = false;
+    }
+    return;
+  }
+  if (errEl) {
+    errEl.textContent = "";
+    errEl.hidden = true;
+  }
+
+  const clean = Boolean($("extractTextCleanCheck")?.checked);
+  const fmt = extractTextFormat === "md" ? "md" : "txt";
+  const progWrap = $("extractTextProgressWrap");
+  const progFill = $("extractTextProgressFill");
+  const progLbl = $("extractTextProgressLabel");
+  const runBtn = $("extractTextRunBtn");
+
+  extractTextRunning = true;
+  extractTextAborted = false;
+  if (runBtn) runBtn.disabled = true;
+  if (progWrap) progWrap.hidden = false;
+
+  const entries = [];
+  const docRef = S.doc;
+  try {
+    for (let i = 0; i < pages.length; i++) {
+      if (extractTextAborted || S.doc !== docRef) break;
+      const p = pages[i];
+      if (progFill) progFill.style.width = `${Math.round(((i + 1) / pages.length) * 100)}%`;
+      if (progLbl) progLbl.textContent = `Extraindo página ${p} (${i + 1}/${pages.length})…`;
+      if (clean && typeof docRef.getPageStructuredBlocks === "function") {
+        const blocks = await docRef.getPageStructuredBlocks(p);
+        entries.push({ page: p, blocks });
+      } else {
+        const text =
+          typeof docRef.getPageStructuredText === "function"
+            ? await docRef.getPageStructuredText(p, { format: fmt, clean })
+            : await docRef.getPageText(p);
+        entries.push({ page: p, text });
+      }
+      if ((i + 1) % 8 === 0) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    }
+  } finally {
+    extractTextRunning = false;
+    if (runBtn) runBtn.disabled = false;
+    if (progWrap) progWrap.hidden = true;
+  }
+
+  if (extractTextAborted) {
+    extractTextAborted = false;
+    toast("Extração de texto cancelada.", 2400);
+    return;
+  }
+
+  const { text, nonEmptyPages } = formatExtractedPdfText(entries, {
+    format: fmt,
+    title: docRef.title || fileStem(docRef.name),
+    source: docRef.name || "",
+    clean,
+    alreadyStructured: typeof docRef.getPageStructuredText === "function",
+  });
+  if (!text) {
+    if (errEl) {
+      errEl.textContent = "Nenhuma camada de texto encontrada nas páginas selecionadas (PDF escaneado?).";
+      errEl.hidden = false;
+    }
+    return;
+  }
+
+  const ext = fmt === "md" ? "md" : "txt";
+  const mime = fmt === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8";
+  downloadText(text, `${fileStem(docRef.name)}_texto.${ext}`, mime);
+  const modal = $("extractTextModal");
+  if (modal) modal.hidden = true;
+  toast(
+    `Texto extraído de ${nonEmptyPages} ${nonEmptyPages === 1 ? "página" : "páginas"} (.${ext}).`,
+    3000
+  );
+}
+
   $("pillModeExtractBtn")?.addEventListener("click", () => {
     setPillPopover(null);
     setMode("extract");
+  });
+  $("pillExtractTextBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    openExtractTextModal();
+  });
+  document.querySelectorAll("[data-extract-fmt]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      extractTextFormat = btn.dataset.extractFmt === "md" ? "md" : "txt";
+      document.querySelectorAll("[data-extract-fmt]").forEach((b) => {
+        const active = (b.dataset.extractFmt || "txt") === extractTextFormat;
+        b.classList.toggle("is-active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+    });
+  });
+  $("extractTextRunBtn")?.addEventListener("click", () => runExtractPdfText());
+  $("extractTextCancelBtn")?.addEventListener("click", () => closeExtractTextModal());
+  $("extractTextModal")?.addEventListener("click", (e) => {
+    if (e.target === $("extractTextModal")) closeExtractTextModal();
+  });
+  $("extractTextRangeInput")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      runExtractPdfText();
+    }
   });
   $("pillModeSplitBtn")?.addEventListener("click", () => {
     setPillPopover(null);
@@ -3404,6 +3607,10 @@ function bindEvents() {
       }
       if ($("onedrivePickerModal") && !$("onedrivePickerModal").hidden) {
         $("onedrivePickerModal").hidden = true;
+        return;
+      }
+      if ($("extractTextModal") && !$("extractTextModal").hidden) {
+        closeExtractTextModal();
         return;
       }
       if ($("backupImportModal") && !$("backupImportModal").hidden) {

@@ -496,6 +496,61 @@ export async function idbDeleteLibraryFile(key) {
   return idbDelete(STORE_LIB_FILES, key);
 }
 
+export async function wipeAllReleafData() {
+  try {
+    if (dbPromise) {
+      const db = await dbPromise.catch(() => null);
+      db?.close?.();
+      dbPromise = null;
+    }
+  } catch {
+    dbPromise = null;
+  }
+
+  if (typeof indexedDB !== "undefined") {
+    await new Promise((resolve) => {
+      try {
+        const req = indexedDB.deleteDatabase(DB_NAME);
+        req.onsuccess = () => resolve(true);
+        req.onerror = () => resolve(false);
+        req.onblocked = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  const clearPrefixedStorage = (store) => {
+    if (!store) return;
+    try {
+      const toRemove = [];
+      for (let i = 0; i < store.length; i++) {
+        const k = store.key(i);
+        if (k && (k.startsWith("releaf-") || k.startsWith("folio-"))) {
+          toRemove.push(k);
+        }
+      }
+      for (const k of toRemove) store.removeItem(k);
+    } catch {
+      // ignore restricted storage contexts
+    }
+  };
+  if (typeof localStorage !== "undefined") clearPrefixedStorage(localStorage);
+  if (typeof sessionStorage !== "undefined") clearPrefixedStorage(sessionStorage);
+
+  if (typeof caches !== "undefined" && typeof caches.keys === "function") {
+    try {
+      const keys = await caches.keys();
+      await Promise.all(
+        keys.filter((k) => k.startsWith("releaf-")).map((k) => caches.delete(k))
+      );
+    } catch {
+      // ignore cache API errors
+    }
+  }
+  return true;
+}
+
 export async function idbClearLibrary() {
   await Promise.all([
     idbClearStore(STORE_LIB_META),

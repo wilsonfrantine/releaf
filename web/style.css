@@ -4837,6 +4837,141 @@ mark.search-hit.is-current {
 .color-dot[hidden] {
   display: none;
 }
+
+.extract-text-dialog {
+  max-width: 440px;
+}
+.extract-text-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.extract-text-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.extract-text-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+.extract-text-error {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--danger);
+}
+.extract-text-progress {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.extract-text-progress-label {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+/* ── Markdown enhancements (code copy bar, task lists, table alignment) ── */
+.reflow-content .md-code-block {
+  margin: 1.1em 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+.reflow-content .md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-surface);
+  font-family: var(--font-sans);
+  font-size: 11px;
+}
+.reflow-content .md-code-lang {
+  color: var(--ink-muted);
+  text-transform: lowercase;
+  font-family: var(--font-mono);
+  letter-spacing: 0.02em;
+}
+.reflow-content .md-code-copy-btn {
+  padding: 2px 8px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: color 0.12s var(--ease), border-color 0.12s var(--ease), background 0.12s var(--ease);
+}
+.reflow-content .md-code-copy-btn:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+.reflow-content .md-code-copy-btn.is-copied {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.reflow-content .md-code-block pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+.reflow-content ul ul,
+.reflow-content ol ol,
+.reflow-content ul ol,
+.reflow-content ol ul {
+  margin-top: 0.35em;
+  margin-bottom: 0.35em;
+}
+.reflow-content li.md-task-item {
+  list-style: none;
+  margin-left: -1.35em;
+  display: flex;
+  align-items: baseline;
+  gap: 0.55em;
+}
+.reflow-content .md-task-box {
+  width: 1em;
+  height: 1em;
+  flex: 0 0 1em;
+  border-radius: 3px;
+  border: 1.5px solid var(--border-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72em;
+  line-height: 1;
+  color: var(--accent);
+  transform: translateY(0.1em);
+}
+.reflow-content li.md-task-item.is-done .md-task-box {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.reflow-content li.md-task-item.is-done > .md-task-text {
+  opacity: 0.72;
+  text-decoration: line-through;
+}
+.reflow-content th[data-align="left"],
+.reflow-content td[data-align="left"] {
+  text-align: left;
+}
+.reflow-content th[data-align="center"],
+.reflow-content td[data-align="center"] {
+  text-align: center;
+}
+.reflow-content th[data-align="right"],
+.reflow-content td[data-align="right"] {
+  text-align: right;
+}
 .color-pick-swatch {
   width: 100%;
   height: 28px;
@@ -8267,6 +8402,7 @@ button.lib-status-badge.is-notes-only:hover {
   .reflow-page-breaks,
   .rf-paged-edge,
   .reflow-chapter-footer,
+  .md-code-copy-btn,
   .large-warning-backdrop,
   .cmdk-backdrop,
   .app-loader-backdrop,

@@ -26,6 +26,7 @@ import {
   inferSourceKind,
   legacyDocKey,
   requestPersistentStorage,
+  wipeAllReleafData,
 } from "./storage.js";
 import { $, clamp, debounce, el, fmtSize, hideAppLoader, showAppLoader, toast } from "./utils.js";
 
@@ -553,6 +554,22 @@ export class LibraryController {
       this.updateStorageBanner();
       this.onLibraryMutated?.();
       toast("Estante local limpa (anotações mantidas).", 2600);
+    });
+
+    const resetAllBtn = $("libResetAllDataBtn");
+    resetAllBtn?.addEventListener("click", async () => {
+      const ok = window.confirm(
+        "Apagar TODOS os dados do Releaf neste dispositivo?\n\nIsso removerá a estante, arquivos offline, anotações, favoritos, progresso, preferências e cache local. Exporte um backup .json antes se quiser preservar suas notas."
+      );
+      if (!ok) return;
+      showAppLoader("Apagando dados locais…");
+      try {
+        await wipeAllReleafData();
+      } finally {
+        hideAppLoader();
+      }
+      toast("Todos os dados locais foram apagados. Recarregando…", 2000);
+      setTimeout(() => location.reload(), 350);
     });
 
     $("pinDocOfflineBtn")?.addEventListener("click", () => this.togglePinCurrentDoc());

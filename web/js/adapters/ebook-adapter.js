@@ -199,7 +199,7 @@ function extractInlineMd(text) {
   return out;
 }
 
-function parseMarkdownToHtml(mdText, usedIds) {
+export function parseMarkdownToHtml(mdText, usedIds = new Set()) {
   const lines = String(mdText || "").replace(/\r\n?/g, "\n").split("\n");
   const html = [];
   const headings = [];
@@ -224,7 +224,7 @@ function parseMarkdownToHtml(mdText, usedIds) {
     }
 
     // Fenced code block
-    const fenceMatch = line.match(/^```([\w-]*)\s*$/);
+    const fenceMatch = line.match(/^```([^\s`]*)\s*$/);
     if (fenceMatch) {
       const lang = fenceMatch[1] || "";
       const codeLines = [];
@@ -234,8 +234,12 @@ function parseMarkdownToHtml(mdText, usedIds) {
         i++;
       }
       i++; // skip closing fence
-      const cls = lang ? ` class="language-${escapeHtml(lang)}"` : "";
-      html.push(`<pre><code${cls}>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+      const safeLang = lang.replace(/[^a-zA-Z0-9_+#.-]/g, "");
+      const cls = safeLang ? ` class="language-${escapeHtml(safeLang)}"` : "";
+      const badge = escapeHtml(safeLang || "código");
+      html.push(
+        `<div class="md-code-block"><div class="md-code-head"><span class="md-code-lang">${badge}</span><button type="button" class="md-code-copy-btn" data-md-copy-code="1" aria-label="Copiar código">Copiar</button></div><pre><code${cls}>${escapeHtml(codeLines.join("\n"))}</code></pre></div>`
+      );
       continue;
     }
 
@@ -283,35 +287,90 @@ function parseMarkdownToHtml(mdText, usedIds) {
           .split("|")
           .map((c) => c.trim());
       const headers = splitRow(line);
+      const alignments = splitRow(lines[i + 1]).map((cell) => {
+        const left = cell.startsWith(":");
+        const right = cell.endsWith(":");
+        if (left && right) return "center";
+        if (right) return "right";
+        if (left) return "left";
+        return "";
+      });
+      const alignAttr = (idx) => (alignments[idx] ? ` data-align="${alignments[idx]}"` : "");
       i += 2;
       const rows = [];
       while (i < lines.length && lines[i].includes("|") && lines[i].trim()) {
         rows.push(splitRow(lines[i]));
         i++;
       }
-      const thead = `<thead><tr>${headers.map((h) => `<th>${extractInlineMd(h)}</th>`).join("")}</tr></thead>`;
+      const thead = `<thead><tr>${headers.map((h, idx) => `<th${alignAttr(idx)}>${extractInlineMd(h)}</th>`).join("")}</tr></thead>`;
       const tbody = rows.length
         ? `<tbody>${rows
-            .map((r) => `<tr>${headers.map((_, idx) => `<td>${extractInlineMd(r[idx] || "")}</td>`).join("")}</tr>`)
+            .map((r) => `<tr>${headers.map((_, idx) => `<td${alignAttr(idx)}>${extractInlineMd(r[idx] || "")}</td>`).join("")}</tr>`)
             .join("")}</tbody>`
         : "";
       html.push(`<table>${thead}${tbody}</table>`);
       continue;
     }
 
-    // Unordered / Ordered lists
-    const ulMatch = line.match(/^\s*[-*+]\s+(.+)$/);
-    const olMatch = line.match(/^\s*\d+[.)]\s+(.+)$/);
-    if (ulMatch || olMatch) {
-      const tag = ulMatch ? "ul" : "ol";
-      const rx = ulMatch ? /^\s*[-*+]\s+(.+)$/ : /^\s*\d+[.)]\s+(.+)$/;
-      const items = [];
-      while (i < lines.length && rx.test(lines[i])) {
-        const m = lines[i].match(rx);
-        items.push(`<li>${extractInlineMd(m[1])}</li>`);
+    // Unordered / Ordered lists (supports nesting by indentation and GFM task lists)
+    const listRx = /^([ \t]*)(?:([-*+])|(\d+[.)]))\s+(.+)$/;
+    if (listRx.test(line)) {
+      const stack = [];
+      const out = [];
+      const renderListItem = (tag, text) => {
+        if (tag === "ul") {
+          const taskMatch = text.match(/^\[([ xX])\]\s+(.+)$/);
+          if (taskMatch) {
+            const done = taskMatch[1].toLowerCase() === "x";
+            return `<li class="md-task-item${done ? " is-done" : ""}"><span class="md-task-box" aria-hidden="true">${done ? "✓" : ""}</span><span class="md-task-text">${extractInlineMd(taskMatch[2])}</span>`;
+          }
+        }
+        return `<li>${extractInlineMd(text)}`;
+      };
+      const closeTop = () => {
+        const top = stack.pop();
+        if (!top) return;
+        if (top.hasOpenLi) out.push("</li>");
+        out.push(`</${top.tag}>`);
+      };
+
+      while (i < lines.length && listRx.test(lines[i])) {
+        const m = lines[i].match(listRx);
+        const indent = m[1].replace(/\t/g, "  ").length;
+        const tag = m[2] ? "ul" : "ol";
+        const body = m[4];
+
+        if (!stack.length) {
+          out.push(`<${tag}>`);
+          stack.push({ tag, indent, hasOpenLi: false });
+        } else {
+          while (stack.length > 1 && indent < stack[stack.length - 1].indent) {
+            closeTop();
+          }
+          const top = stack[stack.length - 1];
+          if (indent > top.indent) {
+            out.push(`<${tag}>`);
+            stack.push({ tag, indent, hasOpenLi: false });
+          } else if (tag !== top.tag) {
+            closeTop();
+            if (stack.length && stack[stack.length - 1].hasOpenLi && indent === stack[stack.length - 1].indent) {
+              out.push("</li>");
+              stack[stack.length - 1].hasOpenLi = false;
+            }
+            out.push(`<${tag}>`);
+            stack.push({ tag, indent, hasOpenLi: false });
+          } else if (top.hasOpenLi) {
+            out.push("</li>");
+            top.hasOpenLi = false;
+          }
+        }
+
+        out.push(renderListItem(tag, body));
+        stack[stack.length - 1].hasOpenLi = true;
         i++;
       }
-      html.push(`<${tag}>${items.join("")}</${tag}>`);
+      while (stack.length) closeTop();
+      html.push(out.join(""));
       continue;
     }
 

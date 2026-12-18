@@ -358,6 +358,10 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
               <span>Limpar estante</span>
             </button>
+            <button type="button" class="pill-menu-item danger-text" id="libResetAllDataBtn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <span>Apagar todos os dados do app</span>
+            </button>
           </div>
         </details>
       </div>
@@ -1745,6 +1749,10 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 14l2 2 4-4"/></svg>
         <span>Extrair páginas</span>
       </button>
+      <button type="button" class="pill-menu-item" id="pillExtractTextBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        <span>Extrair texto…</span>
+      </button>
       <button type="button" class="pill-menu-item" id="pillModeSplitBtn" role="menuitem">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg>
         <span>Dividir PDF</span>
@@ -2039,6 +2047,43 @@
       <button type="button" class="btn btn-primary" id="backupMergeBtn">Mesclar (recomendado)</button>
       <button type="button" class="btn btn-danger" id="backupReplaceBtn">Substituir tudo</button>
       <button type="button" class="btn btn-ghost" id="backupCancelBtn">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Extract Clean PDF Text Modal ──────────────────────────────────── -->
+<div class="large-warning-backdrop" id="extractTextModal" role="dialog" aria-modal="true" aria-labelledby="extractTextTitle" hidden>
+  <div class="large-warning-dialog recent-remove-dialog extract-text-dialog">
+    <div class="large-warning-copy">
+      <strong id="extractTextTitle">Extrair texto limpo do PDF</strong>
+      <p class="recent-remove-doc" id="extractTextSummary"></p>
+      <div class="extract-text-fields">
+        <div class="extract-text-field">
+          <span class="extract-text-label">Formato</span>
+          <div class="segmented" role="radiogroup" aria-label="Formato de saída">
+            <button type="button" class="seg-btn is-active" data-extract-fmt="md" aria-pressed="true">.md (estruturado)</button>
+            <button type="button" class="seg-btn" data-extract-fmt="txt" aria-pressed="false">.txt (texto puro)</button>
+          </div>
+          <p class="opt-hint">O .md preserva títulos, parágrafos, listas e legendas (sem imagens).</p>
+        </div>
+        <label class="extract-text-field">
+          <span class="extract-text-label">Páginas (vazio = todas)</span>
+          <input type="text" class="text-input" id="extractTextRangeInput" placeholder="Ex.: 1-5, 8, 12-15" autocomplete="off">
+        </label>
+        <label class="pref-toggle">
+          <span>Reconstruir títulos, parágrafos e remover hifenização</span>
+          <input type="checkbox" id="extractTextCleanCheck" checked>
+        </label>
+      </div>
+      <p class="extract-text-error" id="extractTextError" role="alert" hidden></p>
+      <div class="extract-text-progress" id="extractTextProgressWrap" hidden>
+        <div class="progress-track"><div class="progress-fill" id="extractTextProgressFill"></div></div>
+        <span class="extract-text-progress-label" id="extractTextProgressLabel"></span>
+      </div>
+    </div>
+    <div class="recent-remove-actions">
+      <button type="button" class="btn btn-primary" id="extractTextRunBtn">Extrair</button>
+      <button type="button" class="btn btn-ghost" id="extractTextCancelBtn">Cancelar</button>
     </div>
   </div>
 </div>

@@ -150,6 +150,38 @@ export class ReflowReaderController {
         return;
       }
 
+      const copyBtn = e.target.closest("[data-md-copy-code]");
+      if (copyBtn) {
+        e.preventDefault();
+        const codeEl = copyBtn.closest(".md-code-block")?.querySelector("pre code");
+        const text = codeEl?.textContent || "";
+        if (!text) return;
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text);
+          } else {
+            const ta = document.createElement("textarea");
+            ta.value = text;
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            ta.remove();
+          }
+          copyBtn.textContent = "Copiado!";
+          copyBtn.classList.add("is-copied");
+          clearTimeout(copyBtn._copyTimer);
+          copyBtn._copyTimer = setTimeout(() => {
+            copyBtn.textContent = "Copiar";
+            copyBtn.classList.remove("is-copied");
+          }, 1600);
+        } catch {
+          // ignore clipboard errors
+        }
+        return;
+      }
+
       const mark = e.target.closest("mark.rf-highlight");
       if (mark?.dataset.annotId && !window.getSelection()?.toString().trim()) {
         window.dispatchEvent(
