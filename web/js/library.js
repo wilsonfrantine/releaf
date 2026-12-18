@@ -147,7 +147,17 @@ export function filterAndSortLibraryItems(
   return sorted;
 }
 
-function imageUrlToThumb(src, maxW = 200, maxH = 290) {
+const COVER_THUMB_WIDTH = 400;
+const COVER_THUMB_HEIGHT = 560;
+const COVER_THUMB_QUALITY = 0.85;
+const COVER_THUMB_VERSION = 2;
+
+function imageUrlToThumb(
+  src,
+  maxW = COVER_THUMB_WIDTH,
+  maxH = COVER_THUMB_HEIGHT,
+  quality = COVER_THUMB_QUALITY,
+) {
   return new Promise((resolve) => {
     if (!src) {
       resolve(null);
@@ -165,8 +175,10 @@ function imageUrlToThumb(src, maxW = 200, maxH = 290) {
         const ctx = canvas.getContext("2d", { alpha: false });
         ctx.fillStyle = "#ffffff";
         ctx.fillRect(0, 0, w, h);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
         ctx.drawImage(img, 0, 0, w, h);
-        resolve(canvas.toDataURL("image/jpeg", 0.78));
+        resolve(canvas.toDataURL("image/jpeg", quality));
       } catch {
         resolve(null);
       }
@@ -729,15 +741,24 @@ export class LibraryController {
     }
 
     let coverDataUrl = existing?.coverDataUrl || null;
-    if (!coverDataUrl) {
+    let coverVersion = Number(existing?.coverVersion || 0);
+    let coverUpgraded = false;
+    const needsCoverUpgrade = Boolean(coverDataUrl) && coverVersion < COVER_THUMB_VERSION;
+    if (!coverDataUrl || needsCoverUpgrade) {
+      let freshCover = null;
       if (doc.isReflow && doc.coverUrl) {
-        coverDataUrl = await imageUrlToThumb(doc.coverUrl);
+        freshCover = await imageUrlToThumb(doc.coverUrl);
       } else if (!doc.isReflow && typeof doc.renderThumbnail === "function") {
         try {
-          coverDataUrl = await doc.renderThumbnail(1, 200);
+          freshCover = await doc.renderThumbnail(1, COVER_THUMB_WIDTH, COVER_THUMB_QUALITY);
         } catch {
-          coverDataUrl = null;
+          freshCover = null;
         }
+      }
+      if (freshCover) {
+        coverDataUrl = freshCover;
+        coverVersion = COVER_THUMB_VERSION;
+        if (needsCoverUpgrade) coverUpgraded = true;
       }
     }
 
@@ -833,7 +854,8 @@ export class LibraryController {
       size: doc.size || 0,
       pageCount: doc.pageCount || 1,
       coverDataUrl,
-      hasCloudCover: Boolean(existing?.hasCloudCover),
+      coverVersion: coverDataUrl ? coverVersion : 0,
+      hasCloudCover: coverUpgraded ? false : Boolean(existing?.hasCloudCover),
       hasFile,
       hasHandle,
       sourceKind,

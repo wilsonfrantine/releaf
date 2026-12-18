@@ -81,8 +81,6 @@ export const DEFAULT_ANNOT_PREFS = {
   inkSmooth: true,
   smoothLevel: 2, // 1 | 2 | 3
   recognizeShapes: false,
-  recognizeDigits: false,
-  recognizeLetters: false,
   readNavOverlay: "auto", // "auto" | "always" | "hidden"
   seamlessPages: false,
   trimVerticalPct: 8,
@@ -396,8 +394,6 @@ export function loadAnnotPrefs() {
         ? Number(parsed.smoothLevel)
         : DEFAULT_ANNOT_PREFS.smoothLevel,
       recognizeShapes: isV2 && typeof parsed?.recognizeShapes === "boolean" ? parsed.recognizeShapes : false,
-      recognizeDigits: isV2 && typeof parsed?.recognizeDigits === "boolean" ? parsed.recognizeDigits : false,
-      recognizeLetters: isV2 && typeof parsed?.recognizeLetters === "boolean" ? parsed.recognizeLetters : false,
       readNavOverlay: ["auto", "always", "hidden"].includes(parsed?.readNavOverlay)
         ? parsed.readNavOverlay
         : DEFAULT_ANNOT_PREFS.readNavOverlay,

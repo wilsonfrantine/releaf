@@ -345,16 +345,6 @@ export class AnnotationsController {
       saveAnnotPrefs(S.annotPrefs);
     };
 
-    $("prefRecDigits").onchange = (e) => {
-      S.annotPrefs.recognizeDigits = e.target.checked;
-      saveAnnotPrefs(S.annotPrefs);
-    };
-
-    $("prefRecLetters").onchange = (e) => {
-      S.annotPrefs.recognizeLetters = e.target.checked;
-      saveAnnotPrefs(S.annotPrefs);
-    };
-
     $("prefNavOverlay").onchange = (e) => {
       S.annotPrefs.readNavOverlay = e.target.value;
       saveAnnotPrefs(S.annotPrefs);
@@ -432,8 +422,6 @@ export class AnnotationsController {
       $("prefSmoothLevel").disabled = !p.inkSmooth;
     }
     if ($("prefRecShapes")) $("prefRecShapes").checked = p.recognizeShapes;
-    if ($("prefRecDigits")) $("prefRecDigits").checked = p.recognizeDigits;
-    if ($("prefRecLetters")) $("prefRecLetters").checked = p.recognizeLetters;
     if ($("prefNavOverlay")) $("prefNavOverlay").value = p.readNavOverlay;
     if ($("prefSeamlessPages")) $("prefSeamlessPages").checked = p.seamlessPages;
     if ($("prefTrimVertical")) {
@@ -1873,6 +1861,7 @@ export class AnnotationsController {
 
       this.drawingState = {
         pointerId: e.pointerId,
+        pointerType: e.pointerType || "mouse",
         tool: S.annotTool,
         shapeKind: S.shapeKind,
         pageNo,
@@ -1971,8 +1960,21 @@ export class AnnotationsController {
           st.previewNode = inkPreview;
         }
 
-        if (Math.hypot(x - last.x, y - last.y) >= 0.0025) {
-          st.points.push({ x, y });
+        const isMouse = st.pointerType === "mouse";
+        const minCaptureStep = isMouse && S.annotPrefs.inkSmooth ? 0.0038 : 0.0025;
+        const stepDist = Math.hypot(x - last.x, y - last.y);
+        if (stepDist >= minCaptureStep) {
+          let px = x;
+          let py = y;
+          if (isMouse && S.annotPrefs.inkSmooth) {
+            const baseAlpha =
+              S.annotPrefs.smoothLevel === 3 ? 0.36 : S.annotPrefs.smoothLevel === 1 ? 0.58 : 0.45;
+            const alpha =
+              stepDist >= 0.025 ? 0.82 : baseAlpha + (stepDist / 0.025) * (0.82 - baseAlpha);
+            px = last.x + (x - last.x) * alpha;
+            py = last.y + (y - last.y) * alpha;
+          }
+          st.points.push({ x: px, y: py });
           if (!st.snappedShape && st.previewNode.tagName.toLowerCase() === "path") {
             const d = pointsToSmoothSvgPath(st.points, S.annotPrefs.inkSmooth, vh);
             st.previewNode.setAttribute("d", d);
@@ -2189,7 +2191,7 @@ export class AnnotationsController {
       } else if (st.tool === "ink") {
         if (st.points.length < 2) return;
         const smoothedPts = S.annotPrefs.inkSmooth
-          ? smoothPoints(st.points, S.annotPrefs.smoothLevel)
+          ? smoothPoints(st.points, S.annotPrefs.smoothLevel, { pointerType: st.pointerType })
           : st.points;
         const recognized = st.snappedShape || recognizeStroke(st.points, S.annotPrefs, ratio);
 
@@ -2206,7 +2208,7 @@ export class AnnotationsController {
           createdAt: Date.now(),
         };
 
-        let created = null;
+        let created = rawInk;
         if (recognized?.kind === "shape") {
           created = {
             ...rawInk,
@@ -2224,25 +2226,6 @@ export class AnnotationsController {
             rawPoints: smoothedPts,
             autoRecognized: true,
           };
-        } else if (recognized?.kind === "glyph") {
-          created = {
-            id: rawInk.id,
-            page: st.pageNo,
-            type: "glyph",
-            text: recognized.text,
-            color: S.annotColor,
-            hex: st.hex,
-            x: recognized.x,
-            y: recognized.y,
-            w: recognized.w,
-            h: recognized.h,
-            rawPoints: smoothedPts,
-            autoRecognized: true,
-            comment: "",
-            createdAt: rawInk.createdAt,
-          };
-        } else {
-          created = rawInk;
         }
         S.annotations.push(created);
         if (created !== rawInk) {

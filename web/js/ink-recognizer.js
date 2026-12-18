@@ -1,4 +1,4 @@
-/** Smooth ink curves (Chaikin + quadratic Bezier) and offline shape / digit / letter recognition. */
+/** Smooth ink curves (adaptive denoise + Chaikin + quadratic Bezier) and offline geometric shape recognition. */
 
 function dist(a, b) {
   return Math.hypot(b.x - a.x, b.y - a.y);
@@ -33,22 +33,89 @@ function getBBox(pts) {
   };
 }
 
-/** Smooth raw pointer stroke via micro-jitter filter + Chaikin corner-cutting passes. */
-export function smoothPoints(rawPoints, level = 2) {
+function perpDistance(pt, a, b) {
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq < 1e-12) return dist(pt, a);
+  const t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / lenSq));
+  return Math.hypot(pt.x - (a.x + t * dx), pt.y - (a.y + t * dy));
+}
+
+function douglasPeucker(pts, epsilon) {
+  if (pts.length < 3) return pts;
+  let maxD = 0;
+  let index = 0;
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = perpDistance(pts[i], first, last);
+    if (d > maxD) {
+      maxD = d;
+      index = i;
+    }
+  }
+  if (maxD > epsilon) {
+    const left = douglasPeucker(pts.slice(0, index + 1), epsilon);
+    const right = douglasPeucker(pts.slice(index), epsilon);
+    return [...left.slice(0, -1), ...right];
+  }
+  return [first, last];
+}
+
+function weightedAveragePass(pts) {
+  if (pts.length < 3) return pts;
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length - 1; i++) {
+    const prev = pts[i - 1];
+    const curr = pts[i];
+    const next = pts[i + 1];
+    out.push({
+      x: 0.25 * prev.x + 0.5 * curr.x + 0.25 * next.x,
+      y: 0.25 * prev.y + 0.5 * curr.y + 0.25 * next.y,
+    });
+  }
+  out.push(pts[pts.length - 1]);
+  return out;
+}
+
+/**
+ * Smooth raw pointer stroke via pointer-aware jitter filtering, Laplacian denoising,
+ * light Douglas-Peucker simplification, and Chaikin corner-cutting.
+ */
+export function smoothPoints(rawPoints, level = 2, options = {}) {
   if (!rawPoints || rawPoints.length < 3) return rawPoints || [];
+
+  const lv = Math.max(1, Math.min(3, Number(level) || 2));
+  const isMouse = options?.pointerType === "mouse";
+  const minStep = isMouse ? 0.0032 + lv * 0.0009 : 0.0022 + lv * 0.0003;
 
   const filtered = [rawPoints[0]];
   for (let i = 1; i < rawPoints.length - 1; i++) {
-    if (dist(filtered[filtered.length - 1], rawPoints[i]) >= 0.0025) {
+    if (dist(filtered[filtered.length - 1], rawPoints[i]) >= minStep) {
       filtered.push(rawPoints[i]);
     }
   }
   filtered.push(rawPoints[rawPoints.length - 1]);
   if (filtered.length < 3) return filtered;
 
+  // Denoise high-frequency hand/mouse tremor before simplification
   let current = filtered;
-  const passes = Math.max(1, Math.min(3, level));
-  for (let pass = 0; pass < passes; pass++) {
+  const avgPasses = isMouse ? lv + 1 : Math.max(1, lv - 1);
+  for (let p = 0; p < avgPasses; p++) {
+    current = weightedAveragePass(current);
+  }
+
+  // Light simplification removes redundant collinear jitter points so Bezier arcs stay fluid
+  const simplifyEps = isMouse ? 0.0011 * lv : 0.0006 * lv;
+  const simplified = douglasPeucker(current, simplifyEps);
+  if (simplified.length >= 3) {
+    current = simplified;
+  }
+
+  // Chaikin corner-cutting passes
+  const chaikinPasses = lv === 1 ? 1 : 2;
+  for (let pass = 0; pass < chaikinPasses; pass++) {
     const next = [current[0]];
     for (let i = 0; i < current.length - 1; i++) {
       const p0 = current[i];
@@ -116,34 +183,62 @@ export function sampleSmoothCurve(points, smoothed = true) {
 
 /* ── Geometric Shape Recognition ───────────────────────────────────────── */
 
-function perpDistance(pt, a, b) {
-  const dx = b.x - a.x;
-  const dy = b.y - a.y;
-  const lenSq = dx * dx + dy * dy;
-  if (lenSq < 1e-12) return dist(pt, a);
-  const t = Math.max(0, Math.min(1, ((pt.x - a.x) * dx + (pt.y - a.y) * dy) / lenSq));
-  return Math.hypot(pt.x - (a.x + t * dx), pt.y - (a.y + t * dy));
+function polygonArea(pts) {
+  let sum = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    sum += a.x * b.y - b.x * a.y;
+  }
+  return Math.abs(sum) * 0.5;
 }
 
-function douglasPeucker(pts, epsilon) {
-  if (pts.length < 3) return pts;
-  let maxD = 0;
-  let index = 0;
-  const first = pts[0];
-  const last = pts[pts.length - 1];
-  for (let i = 1; i < pts.length - 1; i++) {
-    const d = perpDistance(pts[i], first, last);
-    if (d > maxD) {
-      maxD = d;
-      index = i;
+function extractClosedCorners(pts, maxDim) {
+  const closedPts = [...pts, pts[0]];
+  const simp = douglasPeucker(closedPts, maxDim * 0.1);
+  let corners = simp.slice(0, -1);
+
+  // Merge duplicate/very close adjacent corners (common around stroke closure)
+  const minCornerDist = maxDim * 0.12;
+  let changed = true;
+  while (changed && corners.length > 3) {
+    changed = false;
+    for (let i = 0; i < corners.length; i++) {
+      const nextIdx = (i + 1) % corners.length;
+      if (dist(corners[i], corners[nextIdx]) < minCornerDist) {
+        corners.splice(nextIdx, 1);
+        changed = true;
+        break;
+      }
     }
   }
-  if (maxD > epsilon) {
-    const left = douglasPeucker(pts.slice(0, index + 1), epsilon);
-    const right = douglasPeucker(pts.slice(index), epsilon);
-    return [...left.slice(0, -1), ...right];
+
+  // Remove nearly collinear vertices (e.g. when a square/triangle starts mid-edge)
+  changed = true;
+  while (changed && corners.length > 3) {
+    changed = false;
+    for (let i = 0; i < corners.length; i++) {
+      const prev = corners[(i - 1 + corners.length) % corners.length];
+      const curr = corners[i];
+      const next = corners[(i + 1) % corners.length];
+      const v1x = prev.x - curr.x;
+      const v1y = prev.y - curr.y;
+      const v2x = next.x - curr.x;
+      const v2y = next.y - curr.y;
+      const n1 = Math.hypot(v1x, v1y);
+      const n2 = Math.hypot(v2x, v2y);
+      if (n1 < 1e-6 || n2 < 1e-6) continue;
+      const cosAngle = (v1x * v2x + v1y * v2y) / (n1 * n2);
+      // Interior angle > ~156 degrees => effectively a straight side, not a corner
+      if (cosAngle < -0.91) {
+        corners.splice(i, 1);
+        changed = true;
+        break;
+      }
+    }
   }
-  return [first, last];
+
+  return corners;
 }
 
 function tryRecognizeArrow(pts, box, totalLen) {
@@ -222,37 +317,16 @@ function recognizeShape(pts, box) {
   const arrow = tryRecognizeArrow(pts, box, len);
   if (arrow) return arrow;
 
-  // 3. Closed shapes (ellipse / triangle / rectangle)
+  // 3. Closed shapes (triangle / rectangle / ellipse)
   const closure = direct / Math.max(maxDim, 1e-6);
-  if (closure > 0.32 || Math.min(box.w, box.h) < 0.025) return null;
+  if (closure > 0.36 || Math.min(box.w, box.h) < 0.025) return null;
 
-  // Ellipse / Circle fit
-  const cx = box.minX + box.w / 2;
-  const cy = box.minY + box.h / 2;
-  const rx = box.w / 2;
-  const ry = box.h / 2;
-  const radii = pts.map((p) => Math.sqrt(((p.x - cx) / rx) ** 2 + ((p.y - cy) / ry) ** 2));
-  const meanR = radii.reduce((a, b) => a + b, 0) / radii.length;
-  const varianceR = radii.reduce((a, r) => a + (r - meanR) ** 2, 0) / radii.length;
-  const stdDevR = Math.sqrt(varianceR);
+  const boxArea = Math.max(box.w * box.h, 1e-6);
+  const fillRatio = polygonArea(pts) / boxArea;
+  const corners = extractClosedCorners(pts, maxDim);
 
-  if (stdDevR < 0.22 && meanR > 0.78 && meanR < 1.22) {
-    return {
-      kind: "shape",
-      shape: "ellipse",
-      x: box.minX,
-      y: box.minY,
-      w: box.w,
-      h: box.h,
-    };
-  }
-
-  // Polygon corner count via Douglas-Peucker
-  const closedPts = [...pts, pts[0]];
-  const simp = douglasPeucker(closedPts, maxDim * 0.11);
-  const corners = simp.slice(0, -1);
-
-  if (corners.length === 3) {
+  // 3a. Triangle (3 true corners + triangular fill ratio ~0.50)
+  if (corners.length === 3 && fillRatio >= 0.28 && fillRatio <= 0.68) {
     return {
       kind: "shape",
       shape: "triangle",
@@ -264,163 +338,95 @@ function recognizeShape(pts, box) {
     };
   }
 
-  if (corners.length === 4 || corners.length === 5) {
-    const rectPerim = 2 * (box.w + box.h);
-    const ratio = len / Math.max(rectPerim, 1e-6);
-    if (ratio > 0.76 && ratio < 1.32) {
-      return {
-        kind: "shape",
-        shape: "rect",
-        x: box.minX,
-        y: box.minY,
-        w: box.w,
-        h: box.h,
-      };
-    }
+  // 3b. Competing fit errors: Rectangle (box-edge distance) vs Ellipse (radial distance)
+  const cx = box.minX + box.w / 2;
+  const cy = box.minY + box.h / 2;
+  const rx = box.w / 2;
+  const ry = box.h / 2;
+
+  let sumR = 0;
+  let sumEllipseErr = 0;
+  let sumRectErr = 0;
+  const radii = new Array(pts.length);
+
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i];
+    const nx = (p.x - cx) / rx;
+    const ny = (p.y - cy) / ry;
+    const r = Math.hypot(nx, ny);
+    radii[i] = r;
+    sumR += r;
+    sumEllipseErr += Math.abs(r - 1);
+
+    const dxEdge = Math.min(Math.abs(p.x - box.minX), Math.abs(box.maxX - p.x)) / rx;
+    const dyEdge = Math.min(Math.abs(p.y - box.minY), Math.abs(box.maxY - p.y)) / ry;
+    sumRectErr += Math.min(dxEdge, dyEdge);
+  }
+
+  const n = pts.length;
+  const meanR = sumR / n;
+  let varianceR = 0;
+  for (let i = 0; i < n; i++) {
+    const d = radii[i] - meanR;
+    varianceR += d * d;
+  }
+  const stdDevR = Math.sqrt(varianceR / n);
+  const ellipseErr = sumEllipseErr / n;
+  const rectErr = sumRectErr / n;
+
+  const rectPerim = 2 * (box.w + box.h);
+  const perimRatio = len / Math.max(rectPerim, 1e-6);
+
+  const isRectCandidate =
+    perimRatio > 0.74 &&
+    perimRatio < 1.35 &&
+    ((rectErr < 0.16 && fillRatio > 0.78) || (corners.length === 4 && rectErr < 0.2 && fillRatio > 0.74));
+
+  const isEllipseCandidate =
+    ellipseErr < 0.18 &&
+    stdDevR < 0.2 &&
+    meanR > 0.8 &&
+    meanR < 1.2 &&
+    fillRatio > 0.58 &&
+    fillRatio < 0.91;
+
+  if (isRectCandidate && isEllipseCandidate) {
+    // Disambiguate rounded rectangles vs slightly boxy ellipses via direct fit error
+    const preferRect =
+      rectErr < ellipseErr || (corners.length === 4 && fillRatio > 0.86 && rectErr <= ellipseErr + 0.025);
+    return {
+      kind: "shape",
+      shape: preferRect ? "rect" : "ellipse",
+      x: box.minX,
+      y: box.minY,
+      w: box.w,
+      h: box.h,
+    };
+  }
+
+  if (isRectCandidate) {
+    return {
+      kind: "shape",
+      shape: "rect",
+      x: box.minX,
+      y: box.minY,
+      w: box.w,
+      h: box.h,
+    };
+  }
+
+  if (isEllipseCandidate) {
+    return {
+      kind: "shape",
+      shape: "ellipse",
+      x: box.minX,
+      y: box.minY,
+      w: box.w,
+      h: box.h,
+    };
   }
 
   return null;
-}
-
-/* ── $1 Unistroke Character Recognition (0-9, A-Z) ─────────────────────── */
-
-const RESAMPLE_N = 40;
-
-function resample(points, n = RESAMPLE_N) {
-  const total = pathLength(points);
-  if (total < 1e-6) return points.slice(0, n);
-  const step = total / (n - 1);
-  let D = 0;
-  const src = points.map((p) => ({ ...p }));
-  const dst = [src[0]];
-
-  for (let i = 1; i < src.length; i++) {
-    let d = dist(src[i - 1], src[i]);
-    while (D + d >= step) {
-      const t = (step - D) / d;
-      const nx = src[i - 1].x + t * (src[i].x - src[i - 1].x);
-      const ny = src[i - 1].y + t * (src[i].y - src[i - 1].y);
-      const np = { x: nx, y: ny };
-      dst.push(np);
-      src.splice(i, 0, np);
-      D = 0;
-      d = dist(src[i], src[i + 1]);
-      i++;
-    }
-    D += d;
-  }
-  while (dst.length < n) dst.push({ ...src[src.length - 1] });
-  return dst.slice(0, n);
-}
-
-function normalizeGlyphPoints(points) {
-  const resampled = resample(points, RESAMPLE_N);
-  const box = getBBox(resampled);
-  const scale = Math.max(box.w, box.h, 1e-4);
-  const cx = box.minX + box.w / 2;
-  const cy = box.minY + box.h / 2;
-  return resampled.map((p) => ({
-    x: (p.x - cx) / scale + 0.5,
-    y: (p.y - cy) / scale + 0.5,
-  }));
-}
-
-function makeTemplate(kind, text, rawCoords) {
-  const pts = rawCoords.map(([x, y]) => ({ x, y }));
-  return { kind, text, pts: normalizeGlyphPoints(pts) };
-}
-
-const GLYPH_TEMPLATES = [
-  // Digits 0-9
-  makeTemplate("digit", "0", [[0.5,0],[0.15,0.2],[0.1,0.5],[0.2,0.85],[0.5,1],[0.85,0.8],[0.9,0.5],[0.8,0.15],[0.5,0]]),
-  makeTemplate("digit", "0", [[0.5,0],[0.85,0.2],[0.9,0.5],[0.8,0.85],[0.5,1],[0.15,0.8],[0.1,0.5],[0.2,0.15],[0.5,0]]),
-  makeTemplate("digit", "1", [[0.3,0.25],[0.5,0],[0.5,1]]),
-  makeTemplate("digit", "1", [[0.5,0],[0.5,1]]),
-  makeTemplate("digit", "2", [[0.15,0.25],[0.4,0],[0.8,0.1],[0.85,0.35],[0.45,0.65],[0.1,1],[0.9,1]]),
-  makeTemplate("digit", "3", [[0.15,0.15],[0.55,0],[0.85,0.2],[0.6,0.48],[0.35,0.5],[0.65,0.52],[0.9,0.75],[0.55,1],[0.15,0.85]]),
-  makeTemplate("digit", "4", [[0.25,0],[0.15,0.6],[0.9,0.6],[0.7,0.6],[0.7,0.1],[0.7,1]]),
-  makeTemplate("digit", "4", [[0.7,0],[0.15,0.65],[0.9,0.65]]),
-  makeTemplate("digit", "5", [[0.85,0],[0.2,0],[0.2,0.45],[0.65,0.45],[0.9,0.7],[0.6,1],[0.15,0.88]]),
-  makeTemplate("digit", "6", [[0.75,0.05],[0.3,0.2],[0.1,0.6],[0.25,0.95],[0.7,0.95],[0.9,0.7],[0.65,0.48],[0.2,0.6]]),
-  makeTemplate("digit", "7", [[0.1,0],[0.9,0],[0.45,0.5],[0.3,1]]),
-  makeTemplate("digit", "8", [[0.5,0.5],[0.2,0.25],[0.5,0],[0.8,0.25],[0.5,0.5],[0.15,0.78],[0.5,1],[0.85,0.78],[0.5,0.5]]),
-  makeTemplate("digit", "9", [[0.85,0.25],[0.5,0],[0.15,0.25],[0.3,0.52],[0.8,0.42],[0.8,0.98]]),
-
-  // Uppercase letters A-Z (clean unistroke gestures)
-  makeTemplate("letter", "A", [[0.1,1],[0.5,0],[0.9,1]]),
-  makeTemplate("letter", "B", [[0.15,0],[0.15,1],[0.2,0.05],[0.75,0.15],[0.75,0.45],[0.2,0.5],[0.85,0.6],[0.85,0.9],[0.15,1]]),
-  makeTemplate("letter", "C", [[0.85,0.18],[0.5,0],[0.15,0.25],[0.12,0.55],[0.2,0.85],[0.5,1],[0.88,0.85]]),
-  makeTemplate("letter", "D", [[0.15,0],[0.15,1],[0.7,0.85],[0.9,0.5],[0.7,0.15],[0.15,0]]),
-  makeTemplate("letter", "E", [[0.85,0.05],[0.2,0.05],[0.15,0.48],[0.7,0.5],[0.15,0.52],[0.2,0.95],[0.88,0.95]]),
-  makeTemplate("letter", "F", [[0.85,0.05],[0.2,0.05],[0.2,1]]),
-  makeTemplate("letter", "G", [[0.85,0.18],[0.5,0],[0.15,0.25],[0.15,0.8],[0.5,1],[0.88,0.8],[0.88,0.55],[0.55,0.55]]),
-  makeTemplate("letter", "H", [[0.15,0],[0.15,1],[0.15,0.5],[0.85,0.5],[0.85,1]]),
-  makeTemplate("letter", "I", [[0.5,0],[0.5,1]]),
-  makeTemplate("letter", "J", [[0.75,0],[0.75,0.78],[0.45,1],[0.15,0.8]]),
-  makeTemplate("letter", "K", [[0.15,0],[0.15,1],[0.2,0.5],[0.85,0.05],[0.25,0.5],[0.88,1]]),
-  makeTemplate("letter", "L", [[0.2,0],[0.2,0.95],[0.88,0.95]]),
-  makeTemplate("letter", "M", [[0.1,1],[0.2,0],[0.5,0.65],[0.8,0],[0.9,1]]),
-  makeTemplate("letter", "N", [[0.15,1],[0.15,0],[0.85,1],[0.85,0]]),
-  makeTemplate("letter", "O", [[0.5,0],[0.12,0.3],[0.12,0.7],[0.5,1],[0.88,0.7],[0.88,0.3],[0.5,0]]),
-  makeTemplate("letter", "P", [[0.18,1],[0.18,0],[0.78,0.08],[0.82,0.38],[0.2,0.52]]),
-  makeTemplate("letter", "Q", [[0.5,0],[0.12,0.3],[0.12,0.7],[0.5,1],[0.88,0.7],[0.88,0.3],[0.5,0],[0.6,0.7],[0.95,1]]),
-  makeTemplate("letter", "R", [[0.18,1],[0.18,0],[0.78,0.08],[0.78,0.42],[0.2,0.5],[0.85,1]]),
-  makeTemplate("letter", "S", [[0.82,0.15],[0.45,0],[0.15,0.22],[0.5,0.5],[0.85,0.75],[0.5,1],[0.12,0.85]]),
-  makeTemplate("letter", "T", [[0.1,0.05],[0.9,0.05],[0.5,0.05],[0.5,1]]),
-  makeTemplate("letter", "U", [[0.15,0],[0.18,0.75],[0.5,1],[0.82,0.75],[0.85,0]]),
-  makeTemplate("letter", "V", [[0.1,0],[0.5,1],[0.9,0]]),
-  makeTemplate("letter", "W", [[0.08,0],[0.3,1],[0.5,0.35],[0.7,1],[0.92,0]]),
-  makeTemplate("letter", "X", [[0.12,0],[0.88,1],[0.5,0.5],[0.88,0],[0.12,1]]),
-  makeTemplate("letter", "Y", [[0.15,0],[0.5,0.5],[0.85,0],[0.5,0.5],[0.5,1]]),
-  makeTemplate("letter", "Z", [[0.12,0.05],[0.88,0.05],[0.12,0.95],[0.88,0.95]]),
-];
-
-function pathDistance(a, b) {
-  let sum = 0;
-  for (let i = 0; i < a.length; i++) {
-    sum += dist(a[i], b[i]);
-  }
-  return sum / a.length;
-}
-
-function recognizeGlyph(pts, box, allowDigits, allowLetters) {
-  if (!allowDigits && !allowLetters) return null;
-  const maxDim = Math.max(box.w, box.h);
-  // Ignore tiny taps and overly huge strokes, and ignore wide horizontal underlines
-  if (maxDim < 0.015 || maxDim > 0.16) return null;
-  if (box.w > box.h * 3.2) return null;
-
-  const candidate = normalizeGlyphPoints(pts);
-  let best = null;
-  let bestDist = Infinity;
-
-  for (const tpl of GLYPH_TEMPLATES) {
-    if (tpl.kind === "digit" && !allowDigits) continue;
-    if (tpl.kind === "letter" && !allowLetters) continue;
-    // Aspect guard for vertical narrow strokes (1 / I) vs wide shapes
-    if ((tpl.text === "1" || tpl.text === "I") && box.w > box.h * 0.55) continue;
-
-    const d = pathDistance(candidate, tpl.pts);
-    if (d < bestDist) {
-      bestDist = d;
-      best = tpl;
-    }
-  }
-
-  if (!best) return null;
-  // Max normalized distance is ~sqrt(2) = 1.414; threshold ~0.26 => confidence >= 0.81
-  const score = 1 - bestDist / 0.85;
-  if (score < 0.68) return null;
-
-  return {
-    kind: "glyph",
-    text: best.text,
-    score,
-    x: box.minX,
-    y: box.minY,
-    w: box.w,
-    h: box.h,
-  };
 }
 
 function toIsotropicPoints(pts, aspectRatio = 1) {
@@ -450,34 +456,9 @@ export function recognizeShapeOnly(rawPoints, aspectRatio = 1) {
 /**
  * Inspect a finished ink stroke and return either:
  * - { kind: "shape", shape: "line"|"arrow"|"rect"|"ellipse"|"triangle", ... }
- * - { kind: "glyph", text: "A"|"7", x, y, w, h }
  * - null (keep as freehand smooth ink)
  */
 export function recognizeStroke(rawPoints, prefs, aspectRatio = 1) {
-  if (!rawPoints || rawPoints.length < 4 || !prefs) return null;
-  const wantShapes = !!prefs.recognizeShapes;
-  const wantDigits = !!prefs.recognizeDigits;
-  const wantLetters = !!prefs.recognizeLetters;
-  if (!wantShapes && !wantDigits && !wantLetters) return null;
-
-  const pts = toIsotropicPoints(rawPoints, aspectRatio);
-  const box = getBBox(pts);
-  const maxDim = Math.max(box.w, box.h);
-  const isHorizontalUnderline = box.w > box.h * 3.2 && box.w > 0.04;
-
-  // Compact handwriting size prioritizes digits/letters unless it's a clear horizontal underline
-  if ((wantDigits || wantLetters) && maxDim <= 0.095 && !isHorizontalUnderline) {
-    const glyph = recognizeGlyph(pts, box, wantDigits, wantLetters);
-    if (glyph) return unscaleResult(glyph, aspectRatio);
-  }
-
-  if (wantShapes) {
-    const shape = recognizeShape(pts, box);
-    if (shape) return unscaleResult(shape, aspectRatio);
-  }
-
-  if (wantDigits || wantLetters) {
-    return unscaleResult(recognizeGlyph(pts, box, wantDigits, wantLetters), aspectRatio);
-  }
-  return null;
+  if (!rawPoints || rawPoints.length < 4 || !prefs?.recognizeShapes) return null;
+  return recognizeShapeOnly(rawPoints, aspectRatio);
 }

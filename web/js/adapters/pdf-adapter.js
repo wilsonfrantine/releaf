@@ -443,8 +443,8 @@ export class PdfDocumentAdapter {
     this.loadingTask = null;
   }
 
-  async renderThumbnail(pageNo, maxWidth = 220) {
-    const cacheKey = `${pageNo}@${maxWidth}`;
+  async renderThumbnail(pageNo, maxWidth = 220, quality = 0.78) {
+    const cacheKey = quality === 0.78 ? `${pageNo}@${maxWidth}` : `${pageNo}@${maxWidth}@${quality}`;
     if (this.thumbCache.has(cacheKey)) {
       const hit = this.thumbCache.get(cacheKey);
       this.thumbCache.delete(cacheKey);
@@ -462,7 +462,7 @@ export class PdfDocumentAdapter {
     canvas.height = Math.max(1, Math.floor(viewport.height));
     const ctx = canvas.getContext("2d", { alpha: false });
     await page.render({ canvasContext: ctx, viewport }).promise;
-    const url = canvas.toDataURL("image/jpeg", 0.78);
+    const url = canvas.toDataURL("image/jpeg", quality);
     canvas.width = 0;
     canvas.height = 0;
     if (!this._pageRefs.has(pageNo)) {
