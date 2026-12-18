@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.15.1";
+export const APP_VERSION = "0.18.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_PAPERS = ["original", "sepia", "dark", "night"];
@@ -70,11 +70,43 @@ export function getDeviceMemoryProfile() {
   };
 }
 
-export const ANNOT_SLOT_KEYS = ["yellow", "green", "blue", "rose", "sepia"];
+export const ANNOT_SLOT_KEYS = [
+  "yellow",
+  "green",
+  "blue",
+  "rose",
+  "sepia",
+  "orange",
+  "cyan",
+  "slate",
+];
+export const ANNOT_MIN_COLORS = 5;
+export const ANNOT_MAX_COLORS = ANNOT_SLOT_KEYS.length;
+export const DEFAULT_ANNOT_COLOR_NAMES = [
+  "Essencial",
+  "Conceito",
+  "Citação",
+  "Dúvida",
+  "Conexão",
+  "Na prática",
+  "Exemplo",
+  "Revisar",
+];
 
 export const DEFAULT_ANNOT_PREFS = {
-  prefsVersion: 2,
-  colors: ["#eab308", "#22c55e", "#3b82f6", "#f43f5e", "#b47b44"],
+  prefsVersion: 3,
+  colors: [
+    "#eab308",
+    "#22c55e",
+    "#3b82f6",
+    "#f43f5e",
+    "#9b6df0",
+    "#f97316",
+    "#06b6d4",
+    "#64748b",
+  ],
+  colorNames: ["", "", "", "", "", "", "", ""],
+  colorCount: ANNOT_MIN_COLORS,
   alpha: 0.36,
   inkWidth: 0.004,
   selectionPopover: true,
@@ -371,19 +403,46 @@ function normalizeHex(hex, fallback = "#eab308") {
   return /^#[0-9a-f]{6}$/i.test(hex || "") ? hex.toLowerCase() : fallback;
 }
 
+export function normalizeAnnotColorName(raw) {
+  return String(raw ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .slice(0, 24);
+}
+
 export function loadAnnotPrefs() {
   try {
     const raw =
       localStorage.getItem("releaf-annot-prefs") ?? localStorage.getItem("folio-annot-prefs");
-    if (!raw) return { ...DEFAULT_ANNOT_PREFS, colors: [...DEFAULT_ANNOT_PREFS.colors] };
+    if (!raw) {
+      return {
+        ...DEFAULT_ANNOT_PREFS,
+        colors: [...DEFAULT_ANNOT_PREFS.colors],
+        colorNames: [...DEFAULT_ANNOT_PREFS.colorNames],
+      };
+    }
     const parsed = JSON.parse(raw);
-    const colors = DEFAULT_ANNOT_PREFS.colors.map((def, idx) =>
-      normalizeHex(parsed?.colors?.[idx], def)
+    const prevVersion = Number(parsed?.prefsVersion || 0);
+    const isV2OrNewer = prevVersion >= 2;
+    const isV3 = prevVersion >= 3;
+    const colors = DEFAULT_ANNOT_PREFS.colors.map((def, idx) => {
+      const hex = normalizeHex(parsed?.colors?.[idx], def);
+      // Migrate untouched legacy sepia default (#b47b44) to new violet default (#9b6df0) on v2 -> v3
+      if (!isV3 && idx === 4 && hex === "#b47b44") return def;
+      return hex;
+    });
+    const colorNames = DEFAULT_ANNOT_PREFS.colorNames.map((_, idx) =>
+      normalizeAnnotColorName(parsed?.colorNames?.[idx])
     );
-    const isV2 = parsed?.prefsVersion === 2;
+    const parsedCount = Math.round(Number(parsed?.colorCount));
+    const colorCount = Number.isFinite(parsedCount)
+      ? Math.max(ANNOT_MIN_COLORS, Math.min(ANNOT_MAX_COLORS, parsedCount))
+      : DEFAULT_ANNOT_PREFS.colorCount;
     const prefs = {
-      prefsVersion: 2,
+      prefsVersion: 3,
       colors,
+      colorNames,
+      colorCount,
       alpha: Math.max(0.15, Math.min(0.65, Number(parsed?.alpha) || DEFAULT_ANNOT_PREFS.alpha)),
       inkWidth: Math.max(
         0.002,
@@ -398,7 +457,7 @@ export function loadAnnotPrefs() {
       smoothLevel: [1, 2, 3].includes(Number(parsed?.smoothLevel))
         ? Number(parsed.smoothLevel)
         : DEFAULT_ANNOT_PREFS.smoothLevel,
-      recognizeShapes: isV2 && typeof parsed?.recognizeShapes === "boolean" ? parsed.recognizeShapes : false,
+      recognizeShapes: isV2OrNewer && typeof parsed?.recognizeShapes === "boolean" ? parsed.recognizeShapes : false,
       readNavOverlay: ["auto", "always", "hidden"].includes(parsed?.readNavOverlay)
         ? parsed.readNavOverlay
         : DEFAULT_ANNOT_PREFS.readNavOverlay,
@@ -423,17 +482,24 @@ export function loadAnnotPrefs() {
           ? parsed.cleanPdfCopy
           : DEFAULT_ANNOT_PREFS.cleanPdfCopy,
     };
-    if (!isV2 || !localStorage.getItem("releaf-annot-prefs")) {
+    if (!isV3 || !localStorage.getItem("releaf-annot-prefs")) {
       saveAnnotPrefs(prefs);
     }
     return prefs;
   } catch {
-    return { ...DEFAULT_ANNOT_PREFS, colors: [...DEFAULT_ANNOT_PREFS.colors] };
+    return {
+      ...DEFAULT_ANNOT_PREFS,
+      colors: [...DEFAULT_ANNOT_PREFS.colors],
+      colorNames: [...DEFAULT_ANNOT_PREFS.colorNames],
+    };
   }
 }
 
 export function saveAnnotPrefs(prefs) {
   try {
+    if (prefs && typeof prefs === "object") {
+      prefs.updatedAt = Date.now();
+    }
     localStorage.setItem("releaf-annot-prefs", JSON.stringify(prefs));
   } catch {
     // Ignore storage quota errors gracefully.
@@ -441,7 +507,11 @@ export function saveAnnotPrefs(prefs) {
 }
 
 export function resetAnnotPrefs() {
-  const fresh = { ...DEFAULT_ANNOT_PREFS, colors: [...DEFAULT_ANNOT_PREFS.colors] };
+  const fresh = {
+    ...DEFAULT_ANNOT_PREFS,
+    colors: [...DEFAULT_ANNOT_PREFS.colors],
+    colorNames: [...DEFAULT_ANNOT_PREFS.colorNames],
+  };
   S.annotPrefs = fresh;
   saveAnnotPrefs(fresh);
   return fresh;
@@ -472,6 +542,21 @@ export function getSlotColor(slotKey) {
     return S.annotPrefs.colors[idx] || DEFAULT_ANNOT_PREFS.colors[idx];
   }
   return S.annotPrefs.colors[0] || DEFAULT_ANNOT_PREFS.colors[0];
+}
+
+export function getActiveAnnotSlotKeys() {
+  const count = Math.max(
+    ANNOT_MIN_COLORS,
+    Math.min(ANNOT_MAX_COLORS, Number(S.annotPrefs?.colorCount) || ANNOT_MIN_COLORS)
+  );
+  return ANNOT_SLOT_KEYS.slice(0, count);
+}
+
+export function getSlotColorLabel(slotKey, colorNames = S.annotPrefs?.colorNames) {
+  const idx = ANNOT_SLOT_KEYS.indexOf(slotKey);
+  if (idx < 0) return "";
+  const custom = normalizeAnnotColorName(Array.isArray(colorNames) ? colorNames[idx] : "");
+  return custom || DEFAULT_ANNOT_COLOR_NAMES[idx];
 }
 
 export function resolveAnnotStyle(item) {

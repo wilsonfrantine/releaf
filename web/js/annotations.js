@@ -3,11 +3,17 @@
 import { pointsToSmoothSvgPath, recognizeShapeOnly, recognizeStroke, smoothPoints } from "./ink-recognizer.js";
 import { PdfTouchSelector } from "./pdf-touch-select.js";
 import {
+  ANNOT_MAX_COLORS,
+  ANNOT_MIN_COLORS,
   ANNOT_SLOT_KEYS,
+  DEFAULT_ANNOT_PREFS,
   S,
   getSlotColor,
+  getSlotColorLabel,
   hexToRgba,
   isMobileViewport,
+  loadAnnotPrefs,
+  normalizeAnnotColorName,
   resetAnnotPrefs,
   resolveAnnotStyle,
   saveAnnotPrefs,
@@ -285,20 +291,96 @@ export class AnnotationsController {
   bindPreferences() {
     ANNOT_SLOT_KEYS.forEach((slotKey, idx) => {
       const picker = $(`annotColorPick${idx}`);
-      if (!picker) return;
-      picker.oninput = (e) => {
-        S.annotPrefs.colors[idx] = e.target.value;
+      if (picker) {
+        picker.oninput = (e) => {
+          S.annotPrefs.colors[idx] = e.target.value;
+          saveAnnotPrefs(S.annotPrefs);
+          this.syncSwatchColors();
+          this.renderAllMounted();
+          this.renderInspectorList();
+        };
+      }
+      const nameInput = $(`annotColorName${idx}`);
+      if (nameInput) {
+        nameInput.oninput = (e) => {
+          if (!Array.isArray(S.annotPrefs.colorNames)) {
+            S.annotPrefs.colorNames = [...DEFAULT_ANNOT_PREFS.colorNames];
+          }
+          S.annotPrefs.colorNames[idx] = normalizeAnnotColorName(e.target.value);
+          saveAnnotPrefs(S.annotPrefs);
+          this.syncSwatchColors();
+          this.syncAnnotFilterLabel();
+        };
+      }
+    });
+
+    const addColorBtn = $("addAnnotColorBtn");
+    if (addColorBtn) {
+      addColorBtn.onclick = () => {
+        const curCount = Math.max(
+          ANNOT_MIN_COLORS,
+          Math.min(ANNOT_MAX_COLORS, Number(S.annotPrefs.colorCount) || ANNOT_MIN_COLORS)
+        );
+        if (curCount >= ANNOT_MAX_COLORS) return;
+        S.annotPrefs.colorCount = curCount + 1;
         saveAnnotPrefs(S.annotPrefs);
         this.syncSwatchColors();
-        this.renderAllMounted();
+        $(`annotColorName${curCount}`)?.focus();
+      };
+    }
+
+    document.querySelectorAll("[data-remove-color-slot]").forEach((btn) => {
+      btn.onclick = () => {
+        const removeIdx = Number(btn.dataset.removeColorSlot);
+        const curCount = Math.max(
+          ANNOT_MIN_COLORS,
+          Math.min(ANNOT_MAX_COLORS, Number(S.annotPrefs.colorCount) || ANNOT_MIN_COLORS)
+        );
+        if (!Number.isInteger(removeIdx) || removeIdx < ANNOT_MIN_COLORS || removeIdx >= curCount) {
+          return;
+        }
+        // Shift trailing extra slots left so edits on subsequent extra slots are preserved
+        for (let i = removeIdx; i < curCount - 1; i++) {
+          S.annotPrefs.colors[i] = S.annotPrefs.colors[i + 1];
+          S.annotPrefs.colorNames[i] = S.annotPrefs.colorNames[i + 1] || "";
+        }
+        const clearedIdx = curCount - 1;
+        S.annotPrefs.colors[clearedIdx] = DEFAULT_ANNOT_PREFS.colors[clearedIdx];
+        S.annotPrefs.colorNames[clearedIdx] = "";
+        S.annotPrefs.colorCount = clearedIdx;
+        const activeKeys = ANNOT_SLOT_KEYS.slice(0, S.annotPrefs.colorCount);
+        if (!activeKeys.includes(S.annotColor)) {
+          this.setColor("yellow");
+        }
+        if (S.annotColorFilter && S.annotColorFilter !== "all" && !activeKeys.includes(S.annotColorFilter)) {
+          S.annotColorFilter = "all";
+          document.querySelectorAll("[data-annot-color-filter]").forEach((b) => {
+            const active = (b.dataset.annotColorFilter || "all") === "all";
+            b.classList.toggle("is-active", active);
+            b.setAttribute("aria-pressed", String(active));
+          });
+        }
+        saveAnnotPrefs(S.annotPrefs);
+        this.syncSwatchColors();
+        this.syncAnnotFilterLabel();
         this.renderInspectorList();
       };
+    });
+
+    window.addEventListener("releaf:annot-prefs-updated", () => {
+      S.annotPrefs = loadAnnotPrefs();
+      this.syncSwatchColors();
+      this.syncPrefsUI();
+      this.syncAnnotFilterLabel();
+      this.renderAllMounted();
+      this.renderInspectorList();
     });
 
     $("resetAnnotPrefsBtn").onclick = () => {
       resetAnnotPrefs();
       this.syncSwatchColors();
       this.syncPrefsUI();
+      this.syncAnnotFilterLabel();
       this.syncDockUI();
       this.renderAllMounted();
       this.renderInspectorList();
@@ -384,18 +466,47 @@ export class AnnotationsController {
   }
 
   syncSwatchColors() {
+    const activeCount = Math.max(
+      ANNOT_MIN_COLORS,
+      Math.min(ANNOT_MAX_COLORS, Number(S.annotPrefs?.colorCount) || ANNOT_MIN_COLORS)
+    );
     ANNOT_SLOT_KEYS.forEach((slotKey, idx) => {
+      const visible = idx < activeCount;
       const hex = getSlotColor(slotKey);
+      const label = getSlotColorLabel(slotKey);
+      const customName = normalizeAnnotColorName(S.annotPrefs?.colorNames?.[idx]);
       document
         .querySelectorAll(
-          `[data-annot-color="${slotKey}"], [data-sel-color="${slotKey}"], [data-pop-color="${slotKey}"], [data-read-ctx-color="${slotKey}"], [data-annot-color-filter="${slotKey}"]`
+          `[data-annot-color="${slotKey}"], [data-sel-color="${slotKey}"], [data-pop-color="${slotKey}"], [data-read-ctx-color="${slotKey}"]`
         )
         .forEach((btn) => {
+          btn.hidden = !visible;
           btn.style.setProperty("--swatch", hex);
+          btn.setAttribute("aria-label", label);
+          if (btn.hasAttribute("data-tip")) btn.dataset.tip = label;
+          else btn.title = label;
         });
+      document
+        .querySelectorAll(`[data-annot-color-filter="${slotKey}"]`)
+        .forEach((btn) => {
+          btn.hidden = !visible;
+          btn.style.setProperty("--swatch", hex);
+          btn.title = `Filtrar: ${label}`;
+          btn.setAttribute("aria-label", `Filtrar pela cor ${label}`);
+          btn.classList.toggle("has-custom-label", Boolean(customName));
+          btn.textContent = customName || "";
+        });
+      const itemEl = $(`annotColorItem${idx}`);
+      if (itemEl && idx >= ANNOT_MIN_COLORS) itemEl.hidden = !visible;
       const picker = $(`annotColorPick${idx}`);
       if (picker) picker.value = hex;
+      const nameInput = $(`annotColorName${idx}`);
+      if (nameInput && document.activeElement !== nameInput) {
+        nameInput.value = customName;
+      }
     });
+    const addBtn = $("addAnnotColorBtn");
+    if (addBtn) addBtn.hidden = activeCount >= ANNOT_MAX_COLORS;
     const activeHex = getSlotColor(S.annotColor);
     const swatch = $("annotActiveSwatch");
     if (swatch) swatch.style.setProperty("--active-swatch", activeHex);
@@ -1171,12 +1282,13 @@ export class AnnotationsController {
     const hasType = Boolean(S.annotFilter && S.annotFilter !== "all");
     const hasColor = Boolean(S.annotColorFilter && S.annotColorFilter !== "all");
     const activeChip = hasType ? document.querySelector(`[data-annot-filter="${S.annotFilter}"]`) : null;
+    const colorLabel = hasColor ? getSlotColorLabel(S.annotColorFilter) || "Cor" : "";
     if (hasType && hasColor) {
-      labelEl.textContent = `${activeChip?.textContent || "Filtro"} · Cor`;
+      labelEl.textContent = `${activeChip?.textContent || "Filtro"} · ${colorLabel}`;
     } else if (hasType) {
       labelEl.textContent = activeChip?.textContent || "Filtro";
     } else if (hasColor) {
-      labelEl.textContent = "Filtro · Cor";
+      labelEl.textContent = `Filtro · ${colorLabel}`;
     } else {
       labelEl.textContent = "Filtros";
     }

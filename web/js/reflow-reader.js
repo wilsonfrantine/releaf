@@ -1,7 +1,78 @@
-import { S, isEbookPaged, resolveAnnotStyle } from "./state.js";
+import { S, isEbookPaged, isMobileViewport, resolveAnnotStyle } from "./state.js";
 import { $, clamp, debounce, el } from "./utils.js";
 
 const EBOOK_SPREAD_MIN_WIDTH = 720;
+const READING_WPM = 220;
+
+export function formatReadingDuration(mins) {
+  const m = Math.round(Number(mins) || 0);
+  if (m <= 0) return "";
+  if (m === 1) return "< 1 min";
+  if (m < 60) return `~${m} min`;
+  const h = Math.floor(m / 60);
+  const rem = m % 60;
+  return rem > 0 ? `~${h}h ${rem}min` : `~${h}h`;
+}
+
+export function computeReflowReadingMetrics({
+  chapterWords = 0,
+  chapterWordStart = 0,
+  totalWords = 0,
+  chapterIndex = 0,
+  chapterCount = 1,
+  readFrac = 0,
+  remFrac = 1,
+  compact = false,
+  compactMode = "book",
+} = {}) {
+  const safeTotal = Math.max(0, Number(totalWords) || 0);
+  const safeChWords = Math.max(0, Number(chapterWords) || 0);
+  const safeChStart = Math.max(0, Number(chapterWordStart) || 0);
+  const safeCount = Math.max(1, Number(chapterCount) || 1);
+  const safeRead = clamp(Number(readFrac) || 0, 0, 1);
+  const safeRem = clamp(Number(remFrac) || 0, 0, 1);
+
+  let bookPct = 0;
+  let wordsDone = 0;
+  if (safeTotal > 0) {
+    wordsDone = safeChStart + Math.round(safeChWords * safeRead);
+    bookPct = clamp(Math.round((wordsDone / safeTotal) * 100), 0, 100);
+  } else {
+    bookPct = clamp(Math.round(((chapterIndex + safeRead) / safeCount) * 100), 0, 100);
+  }
+
+  const remChWords = Math.round(safeChWords * safeRem);
+  const minsLeft = remChWords > 0 ? Math.max(1, Math.round(remChWords / READING_WPM)) : 0;
+
+  const remBookWords = safeTotal > 0 ? Math.max(0, safeTotal - wordsDone) : remChWords;
+  const bookMinsLeft = remBookWords > 0 ? Math.max(1, Math.round(remBookWords / READING_WPM)) : 0;
+
+  const isMultiChapter = safeCount > 1 && safeTotal > safeChWords;
+  const chDur = formatReadingDuration(minsLeft);
+  const bookDur = formatReadingDuration(bookMinsLeft);
+
+  let label = "";
+  if (!isMultiChapter) {
+    const singleStr = bookDur ? `${bookDur} restantes` : "Fim do documento";
+    label = `${bookPct}% · ${singleStr}`;
+  } else {
+    const chStr = chDur ? `${chDur} cap.` : "Fim do cap.";
+    const bookStr = bookDur ? `${bookDur} livro` : "Fim do livro";
+    if (compact) {
+      label = compactMode === "chapter" ? `${bookPct}% · ${chStr}` : `${bookPct}% · ${bookStr}`;
+    } else {
+      label = `${bookPct}% · ${chStr} · ${bookStr}`;
+    }
+  }
+
+  return {
+    bookPct,
+    minsLeft,
+    bookMinsLeft,
+    isMultiChapter,
+    label,
+  };
+}
 
 const FONT_STACKS = {
   serif: "'Literata', Georgia, Cambria, 'Times New Roman', serif",
@@ -56,6 +127,7 @@ export class ReflowReaderController {
     this._userScrolled = false;
     this._pinchZoom = null;
     this._wheelZoomAccum = 0;
+    this._metricsCompactMode = "book";
 
     this.#bindEvents();
   }
@@ -87,6 +159,11 @@ export class ReflowReaderController {
     });
 
     this.footnoteCloseBtn?.addEventListener("click", () => this.closeFootnotePopover());
+    this.metricsBar?.addEventListener("click", () => {
+      if (!isMobileViewport()) return;
+      this._metricsCompactMode = this._metricsCompactMode === "book" ? "chapter" : "book";
+      this.updateMetricsUI();
+    });
     this.footnoteJumpBtn?.addEventListener("click", () => {
       const tgt = this._pendingFootnoteTarget;
       this.closeFootnotePopover();
@@ -583,7 +660,7 @@ export class ReflowReaderController {
 
   getReadingMetrics() {
     if (!S.doc?.isReflow || !this.viewport) {
-      return { bookPct: 0, minsLeft: 0, label: "" };
+      return { bookPct: 0, minsLeft: 0, bookMinsLeft: 0, isMultiChapter: false, label: "" };
     }
     const ch = S.doc.chapters[S.chapterIndex] || { wordCount: 0, wordStart: 0 };
     const totalWords = Math.max(0, S.doc.totalWords || 0);
@@ -601,28 +678,33 @@ export class ReflowReaderController {
       remFrac = 1 - ratio;
     }
 
-    let bookPct = 0;
-    if (totalWords > 0) {
-      const wordsDone = (ch.wordStart || 0) + Math.round((ch.wordCount || 0) * readFrac);
-      bookPct = clamp(Math.round((wordsDone / totalWords) * 100), 0, 100);
-    } else {
-      const chCount = Math.max(1, S.doc.chapters.length);
-      bookPct = clamp(Math.round(((S.chapterIndex + readFrac) / chCount) * 100), 0, 100);
-    }
-
-    const remWords = Math.round((ch.wordCount || 0) * remFrac);
-    const minsLeft = remWords > 0 ? Math.max(1, Math.round(remWords / 220)) : 0;
-    const timeStr = remWords === 0 ? "Fim do capítulo" : minsLeft <= 1 ? "< 1 min restante" : `~${minsLeft} min no capítulo`;
-    return {
-      bookPct,
-      minsLeft,
-      label: `${bookPct}% do livro · ${timeStr}`,
-    };
+    return computeReflowReadingMetrics({
+      chapterWords: ch.wordCount || 0,
+      chapterWordStart: ch.wordStart || 0,
+      totalWords,
+      chapterIndex: S.chapterIndex,
+      chapterCount: S.doc.chapters.length,
+      readFrac,
+      remFrac,
+      compact: isMobileViewport(),
+      compactMode: this._metricsCompactMode,
+    });
   }
 
   updateMetricsUI() {
     if (!this.metricsBar || !S.doc?.isReflow) return;
-    this.metricsBar.textContent = this.getReadingMetrics().label;
+    const m = this.getReadingMetrics();
+    this.metricsBar.textContent = m.label;
+    const interactive = Boolean(m.isMultiChapter && isMobileViewport());
+    this.metricsBar.classList.toggle("is-interactive", interactive);
+    if (interactive) {
+      this.metricsBar.title =
+        this._metricsCompactMode === "book"
+          ? "Toque para ver tempo do capítulo"
+          : "Toque para ver tempo do livro";
+    } else {
+      this.metricsBar.removeAttribute("title");
+    }
   }
 
   #renderChapterMeta(chapter, chIdx, total) {

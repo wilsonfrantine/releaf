@@ -184,11 +184,91 @@ function suppressTopbarAutoHide(ms = 380) {
   suppressTopbarUntil = Math.max(suppressTopbarUntil, performance.now() + ms);
 }
 
+let isFullscreenMode = false;
+let fullscreenPrevState = null;
+
+function getNativeFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function syncFullscreenUI() {
+  const btn = $("pillFullscreenBtn");
+  const lbl = $("pillFullscreenLabel");
+  if (btn) {
+    btn.classList.toggle("is-active", isFullscreenMode);
+    btn.setAttribute("aria-pressed", String(isFullscreenMode));
+  }
+  if (lbl) {
+    lbl.textContent = isFullscreenMode ? "Sair da tela cheia" : "Tela cheia";
+  }
+  $("viewWorkspace")?.classList.toggle("is-fullscreen", isFullscreenMode);
+}
+
+function applyFullscreenUIState(active) {
+  if (active === isFullscreenMode) {
+    syncFullscreenUI();
+    return;
+  }
+  isFullscreenMode = active;
+  if (active) {
+    fullscreenPrevState = {
+      sidebarOpen: S.sidebarOpen,
+      inspectorOpen: S.inspectorOpen,
+      topbarHidden,
+    };
+    setPillPopover(null);
+    if (S.sidebarOpen) setSidebarOpen(false);
+    if (S.inspectorOpen) setInspectorOpen(false);
+    setTopbarHidden(true);
+  } else {
+    const prev = fullscreenPrevState;
+    fullscreenPrevState = null;
+    if (prev) {
+      if (prev.sidebarOpen && isDesktopWide()) setSidebarOpen(true);
+      if (prev.inspectorOpen && isDesktopWide()) setInspectorOpen(true);
+      setTopbarHidden(S.topbarPinned ? false : prev.topbarHidden);
+    } else {
+      setTopbarHidden(false);
+    }
+  }
+  syncFullscreenUI();
+}
+
+async function toggleFullscreenMode(force = null) {
+  const target = force === null ? !isFullscreenMode : Boolean(force);
+  if (target && (!S.doc || S.showingHome)) return;
+  if (target) {
+    if (S.mode !== "read") setMode("read");
+    applyFullscreenUIState(true);
+    const root = document.documentElement;
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (typeof req === "function" && !getNativeFullscreenElement()) {
+      try {
+        await req.call(root);
+      } catch {
+        // Fallback to internal distraction-free state when native Fullscreen API is unavailable/denied.
+      }
+    }
+  } else {
+    if (getNativeFullscreenElement()) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof exit === "function") {
+        try {
+          await exit.call(document);
+        } catch {
+          // Ignore exit errors and still restore UI below.
+        }
+      }
+    }
+    applyFullscreenUIState(false);
+  }
+}
+
 function setTopbarHidden(hidden) {
   const canHide =
     S.mode === "read" &&
     Boolean(S.doc) &&
-    !S.topbarPinned &&
+    (!S.topbarPinned || isFullscreenMode) &&
     !S.showingHome &&
     !S.showingResults &&
     !S.sidebarOpen &&
@@ -831,6 +911,7 @@ function buildCommandList() {
   const isReflow = Boolean(S.doc?.isReflow);
   const cmds = [
     { group: "Navegação", label: "Buscar texto no PDF…", shortcut: "⌘F", requiresDoc: true, run: () => { setMode("read"); search.open(); } },
+    ...(S.doc ? [{ group: "Navegação", label: isFullscreenMode ? "Sair da tela cheia" : "Tela cheia", shortcut: "F", requiresDoc: true, run: () => toggleFullscreenMode() }] : []),
     ...(S.doc && !isReflow && reader.jumpHistory?.length ? [{ group: "Navegação", label: "Voltar à página anterior do salto", shortcut: "Alt+←", requiresDoc: true, run: () => reader.jumpBack() }] : []),
     ...(S.doc ? [{ group: "Navegação", label: "Imprimir documento", shortcut: "⌘P", requiresDoc: true, run: () => printCurrentDocument() }] : []),
     { group: "Navegação", label: "Abrir arquivo (PDF, EPUB, MD, TXT)...", shortcut: "O", keywords: "open file", run: () => openFilePicker("default") },
@@ -1955,6 +2036,7 @@ function showHome({ fromHistory = false } = {}) {
   if (pwa.applyPendingUpdateIfIdle()) {
     return;
   }
+  if (isFullscreenMode) toggleFullscreenMode(false);
   S.showingHome = true;
   S.showingResults = false;
   clearResultsState();
@@ -2926,6 +3008,17 @@ function bindEvents() {
     setPillPopover(null);
     setTopbarPinned(!S.topbarPinned);
   });
+  $("pillFullscreenBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    toggleFullscreenMode();
+  });
+  const handleNativeFullscreenChange = () => {
+    if (!getNativeFullscreenElement() && isFullscreenMode) {
+      applyFullscreenUIState(false);
+    }
+  };
+  document.addEventListener("fullscreenchange", handleNativeFullscreenChange);
+  document.addEventListener("webkitfullscreenchange", handleNativeFullscreenChange);
   $("topbarPinBtn")?.addEventListener("click", () => {
     setTopbarPinned(!S.topbarPinned);
   });
@@ -3389,6 +3482,10 @@ function bindEvents() {
         setSidebarOpen(false);
         return;
       }
+      if (isFullscreenMode) {
+        toggleFullscreenMode(false);
+        return;
+      }
       hideToast();
       return;
     }
@@ -3433,6 +3530,9 @@ function bindEvents() {
     } else if (key === "a" && !e.metaKey && !e.ctrlKey && S.doc) {
       e.preventDefault();
       toggleAnnotDock();
+    } else if (key === "f" && !e.metaKey && !e.ctrlKey && !e.altKey && S.doc) {
+      e.preventDefault();
+      toggleFullscreenMode();
     } else if (key === "b" && !e.metaKey && !e.ctrlKey && S.doc) {
       e.preventDefault();
       bookmarks.toggleCurrent();

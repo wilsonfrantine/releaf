@@ -738,11 +738,14 @@
             </div>
             <div class="annot-color-filter-row" role="group" aria-label="Filtrar por cor">
               <button type="button" class="choice-chip is-active" data-annot-color-filter="all" aria-pressed="true">Todas as cores</button>
-              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="yellow" title="Cor 1" aria-label="Filtrar pela cor 1" aria-pressed="false"></button>
-              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="green" title="Cor 2" aria-label="Filtrar pela cor 2" aria-pressed="false"></button>
-              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="blue" title="Cor 3" aria-label="Filtrar pela cor 3" aria-pressed="false"></button>
-              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="rose" title="Cor 4" aria-label="Filtrar pela cor 4" aria-pressed="false"></button>
-              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="sepia" title="Cor 5" aria-label="Filtrar pela cor 5" aria-pressed="false"></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="yellow" title="Filtrar: Essencial" aria-label="Filtrar pela cor Essencial" aria-pressed="false"></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="green" title="Filtrar: Conceito" aria-label="Filtrar pela cor Conceito" aria-pressed="false"></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="blue" title="Filtrar: Citação" aria-label="Filtrar pela cor Citação" aria-pressed="false"></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="rose" title="Filtrar: Dúvida" aria-label="Filtrar pela cor Dúvida" aria-pressed="false"></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="sepia" title="Filtrar: Conexão" aria-label="Filtrar pela cor Conexão" aria-pressed="false"></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="orange" title="Filtrar: Na prática" aria-label="Filtrar pela cor Na prática" aria-pressed="false" hidden></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="cyan" title="Filtrar: Exemplo" aria-label="Filtrar pela cor Exemplo" aria-pressed="false" hidden></button>
+              <button type="button" class="annot-color-filter-dot" data-annot-color-filter="slate" title="Filtrar: Revisar" aria-label="Filtrar pela cor Revisar" aria-pressed="false" hidden></button>
             </div>
           </div>
 
@@ -881,11 +884,14 @@
         <div class="pill-pop-row">
           <span class="pill-pop-label">Cor</span>
           <div class="annot-pop-colors" role="group" aria-label="Cor da anotação">
-            <button type="button" class="color-dot is-active" data-annot-color="yellow" style="--swatch:#eab308" aria-label="Cor 1"></button>
-            <button type="button" class="color-dot" data-annot-color="green" style="--swatch:#22c55e" aria-label="Cor 2"></button>
-            <button type="button" class="color-dot" data-annot-color="blue" style="--swatch:#3b82f6" aria-label="Cor 3"></button>
-            <button type="button" class="color-dot" data-annot-color="rose" style="--swatch:#f43f5e" aria-label="Cor 4"></button>
-            <button type="button" class="color-dot" data-annot-color="sepia" style="--swatch:#b47b44" aria-label="Cor 5"></button>
+            <button type="button" class="color-dot is-active" data-annot-color="yellow" style="--swatch:#eab308" aria-label="Essencial"></button>
+            <button type="button" class="color-dot" data-annot-color="green" style="--swatch:#22c55e" aria-label="Conceito"></button>
+            <button type="button" class="color-dot" data-annot-color="blue" style="--swatch:#3b82f6" aria-label="Citação"></button>
+            <button type="button" class="color-dot" data-annot-color="rose" style="--swatch:#f43f5e" aria-label="Dúvida"></button>
+            <button type="button" class="color-dot" data-annot-color="sepia" style="--swatch:#9b6df0" aria-label="Conexão"></button>
+            <button type="button" class="color-dot" data-annot-color="orange" style="--swatch:#f97316" aria-label="Na prática" hidden></button>
+            <button type="button" class="color-dot" data-annot-color="cyan" style="--swatch:#06b6d4" aria-label="Exemplo" hidden></button>
+            <button type="button" class="color-dot" data-annot-color="slate" style="--swatch:#64748b" aria-label="Revisar" hidden></button>
           </div>
         </div>
         <div class="pill-pop-row" id="styleInkWidthRow" hidden>
@@ -916,11 +922,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
         <span class="pill-divider" aria-hidden="true"></span>
-        <button type="button" class="color-dot" data-sel-color="yellow" style="--swatch:#eab308" title="Destacar em cor 1" aria-label="Cor 1"></button>
-        <button type="button" class="color-dot" data-sel-color="green" style="--swatch:#22c55e" title="Destacar em cor 2" aria-label="Cor 2"></button>
-        <button type="button" class="color-dot" data-sel-color="blue" style="--swatch:#3b82f6" title="Destacar em cor 3" aria-label="Cor 3"></button>
-        <button type="button" class="color-dot" data-sel-color="rose" style="--swatch:#f43f5e" title="Destacar em cor 4" aria-label="Cor 4"></button>
-        <button type="button" class="color-dot" data-sel-color="sepia" style="--swatch:#b47b44" title="Destacar em cor 5" aria-label="Cor 5"></button>
+        <button type="button" class="color-dot" data-sel-color="yellow" style="--swatch:#eab308" title="Essencial" aria-label="Essencial"></button>
+        <button type="button" class="color-dot" data-sel-color="green" style="--swatch:#22c55e" title="Conceito" aria-label="Conceito"></button>
+        <button type="button" class="color-dot" data-sel-color="blue" style="--swatch:#3b82f6" title="Citação" aria-label="Citação"></button>
+        <button type="button" class="color-dot" data-sel-color="rose" style="--swatch:#f43f5e" title="Dúvida" aria-label="Dúvida"></button>
+        <button type="button" class="color-dot" data-sel-color="sepia" style="--swatch:#9b6df0" title="Conexão" aria-label="Conexão"></button>
+        <button type="button" class="color-dot" data-sel-color="orange" style="--swatch:#f97316" title="Na prática" aria-label="Na prática" hidden></button>
+        <button type="button" class="color-dot" data-sel-color="cyan" style="--swatch:#06b6d4" title="Exemplo" aria-label="Exemplo" hidden></button>
+        <button type="button" class="color-dot" data-sel-color="slate" style="--swatch:#64748b" title="Revisar" aria-label="Revisar" hidden></button>
         <span class="pill-divider" aria-hidden="true"></span>
         <button type="button" class="btn btn-ghost sm sel-comment-btn" id="selCommentBtn" title="Comentar seleção" aria-label="Comentar seleção">
           <span class="sel-comment-dot" id="selCommentDot" aria-hidden="true"></span>
@@ -984,11 +993,14 @@
         <div class="annot-popover-head">
           <span class="eyebrow" id="annotPopoverPage">Página 1</span>
           <div class="annot-popover-colors">
-            <button type="button" class="color-dot sm" data-pop-color="yellow" style="--swatch:#eab308" aria-label="Cor 1"></button>
-            <button type="button" class="color-dot sm" data-pop-color="green" style="--swatch:#22c55e" aria-label="Cor 2"></button>
-            <button type="button" class="color-dot sm" data-pop-color="blue" style="--swatch:#3b82f6" aria-label="Cor 3"></button>
-            <button type="button" class="color-dot sm" data-pop-color="rose" style="--swatch:#f43f5e" aria-label="Cor 4"></button>
-            <button type="button" class="color-dot sm" data-pop-color="sepia" style="--swatch:#b47b44" aria-label="Cor 5"></button>
+            <button type="button" class="color-dot sm" data-pop-color="yellow" style="--swatch:#eab308" aria-label="Essencial"></button>
+            <button type="button" class="color-dot sm" data-pop-color="green" style="--swatch:#22c55e" aria-label="Conceito"></button>
+            <button type="button" class="color-dot sm" data-pop-color="blue" style="--swatch:#3b82f6" aria-label="Citação"></button>
+            <button type="button" class="color-dot sm" data-pop-color="rose" style="--swatch:#f43f5e" aria-label="Dúvida"></button>
+            <button type="button" class="color-dot sm" data-pop-color="sepia" style="--swatch:#9b6df0" aria-label="Conexão"></button>
+            <button type="button" class="color-dot sm" data-pop-color="orange" style="--swatch:#f97316" aria-label="Na prática" hidden></button>
+            <button type="button" class="color-dot sm" data-pop-color="cyan" style="--swatch:#06b6d4" aria-label="Exemplo" hidden></button>
+            <button type="button" class="color-dot sm" data-pop-color="slate" style="--swatch:#64748b" aria-label="Revisar" hidden></button>
           </div>
           <button type="button" class="icon-mini-btn" id="annotPopoverClose" aria-label="Fechar">
             <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -1188,12 +1200,43 @@
                   <button type="button" class="link-reset-btn" id="resetAnnotPrefsBtn">Restaurar</button>
                 </div>
 
-                <div class="color-pref-row" aria-label="Suas cores de destaque">
-                  <input type="color" class="color-pick-swatch" id="annotColorPick0" value="#eab308" aria-label="Cor 1">
-                  <input type="color" class="color-pick-swatch" id="annotColorPick1" value="#22c55e" aria-label="Cor 2">
-                  <input type="color" class="color-pick-swatch" id="annotColorPick2" value="#3b82f6" aria-label="Cor 3">
-                  <input type="color" class="color-pick-swatch" id="annotColorPick3" value="#f43f5e" aria-label="Cor 4">
-                  <input type="color" class="color-pick-swatch" id="annotColorPick4" value="#b47b44" aria-label="Cor 5">
+                <div class="color-pref-list" aria-label="Suas cores e nomes de destaque">
+                  <div class="color-pref-item" id="annotColorItem0">
+                    <input type="color" class="color-pick-swatch" id="annotColorPick0" value="#eab308" aria-label="Cor 1: Essencial">
+                    <input type="text" class="color-name-input" id="annotColorName0" maxlength="24" placeholder="Essencial" autocomplete="off" aria-label="Nome da cor 1">
+                  </div>
+                  <div class="color-pref-item" id="annotColorItem1">
+                    <input type="color" class="color-pick-swatch" id="annotColorPick1" value="#22c55e" aria-label="Cor 2: Conceito">
+                    <input type="text" class="color-name-input" id="annotColorName1" maxlength="24" placeholder="Conceito" autocomplete="off" aria-label="Nome da cor 2">
+                  </div>
+                  <div class="color-pref-item" id="annotColorItem2">
+                    <input type="color" class="color-pick-swatch" id="annotColorPick2" value="#3b82f6" aria-label="Cor 3: Citação">
+                    <input type="text" class="color-name-input" id="annotColorName2" maxlength="24" placeholder="Citação" autocomplete="off" aria-label="Nome da cor 3">
+                  </div>
+                  <div class="color-pref-item" id="annotColorItem3">
+                    <input type="color" class="color-pick-swatch" id="annotColorPick3" value="#f43f5e" aria-label="Cor 4: Dúvida">
+                    <input type="text" class="color-name-input" id="annotColorName3" maxlength="24" placeholder="Dúvida" autocomplete="off" aria-label="Nome da cor 4">
+                  </div>
+                  <div class="color-pref-item" id="annotColorItem4">
+                    <input type="color" class="color-pick-swatch" id="annotColorPick4" value="#9b6df0" aria-label="Cor 5: Conexão">
+                    <input type="text" class="color-name-input" id="annotColorName4" maxlength="24" placeholder="Conexão" autocomplete="off" aria-label="Nome da cor 5">
+                  </div>
+                  <div class="color-pref-item" id="annotColorItem5" hidden>
+                    <input type="color" class="color-pick-swatch" id="annotColorPick5" value="#f97316" aria-label="Cor 6: Na prática">
+                    <input type="text" class="color-name-input" id="annotColorName5" maxlength="24" placeholder="Na prática" autocomplete="off" aria-label="Nome da cor 6">
+                    <button type="button" class="color-remove-btn" data-remove-color-slot="5" title="Remover cor extra" aria-label="Remover cor 6">×</button>
+                  </div>
+                  <div class="color-pref-item" id="annotColorItem6" hidden>
+                    <input type="color" class="color-pick-swatch" id="annotColorPick6" value="#06b6d4" aria-label="Cor 7: Exemplo">
+                    <input type="text" class="color-name-input" id="annotColorName6" maxlength="24" placeholder="Exemplo" autocomplete="off" aria-label="Nome da cor 7">
+                    <button type="button" class="color-remove-btn" data-remove-color-slot="6" title="Remover cor extra" aria-label="Remover cor 7">×</button>
+                  </div>
+                  <div class="color-pref-item" id="annotColorItem7" hidden>
+                    <input type="color" class="color-pick-swatch" id="annotColorPick7" value="#64748b" aria-label="Cor 8: Revisar">
+                    <input type="text" class="color-name-input" id="annotColorName7" maxlength="24" placeholder="Revisar" autocomplete="off" aria-label="Nome da cor 8">
+                    <button type="button" class="color-remove-btn" data-remove-color-slot="7" title="Remover cor extra" aria-label="Remover cor 8">×</button>
+                  </div>
+                  <button type="button" class="add-color-btn" id="addAnnotColorBtn">+ Adicionar cor</button>
                 </div>
 
                 <label class="pref-slider-row">
@@ -1372,6 +1415,7 @@
               <div class="opt-body">
                 <ul class="shortcut-list">
                   <li><span>Buscar no documento</span><kbd>⌘F</kbd></li>
+                  <li><span>Tela cheia</span><kbd>F</kbd></li>
                   <li><span>Marcar página</span><kbd>B</kbd></li>
                   <li><span>Abrir anotações</span><kbd>A</kbd></li>
                   <li><span>Selecionar / Mover página</span><kbd>V / M</kbd></li>
@@ -1655,6 +1699,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
       <span id="pillPinTopbarLabel">Fixar barra superior</span>
     </button>
+    <button type="button" class="pill-menu-item" id="pillFullscreenBtn" role="menuitem" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+      <span id="pillFullscreenLabel">Tela cheia</span>
+    </button>
     <div class="pill-menu-divider"></div>
     <button type="button" class="pill-menu-item" id="pillAnnotsListBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
@@ -1858,11 +1906,14 @@
       <span>Editar comentário</span>
     </button>
     <div class="read-ctx-colors" role="group" aria-label="Alterar cor">
-      <button type="button" class="color-dot sm" data-read-ctx-color="yellow" style="--swatch:#eab308" aria-label="Cor 1"></button>
-      <button type="button" class="color-dot sm" data-read-ctx-color="green" style="--swatch:#22c55e" aria-label="Cor 2"></button>
-      <button type="button" class="color-dot sm" data-read-ctx-color="blue" style="--swatch:#3b82f6" aria-label="Cor 3"></button>
-      <button type="button" class="color-dot sm" data-read-ctx-color="rose" style="--swatch:#f43f5e" aria-label="Cor 4"></button>
-      <button type="button" class="color-dot sm" data-read-ctx-color="sepia" style="--swatch:#b47b44" aria-label="Cor 5"></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="yellow" style="--swatch:#eab308" aria-label="Essencial"></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="green" style="--swatch:#22c55e" aria-label="Conceito"></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="blue" style="--swatch:#3b82f6" aria-label="Citação"></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="rose" style="--swatch:#f43f5e" aria-label="Dúvida"></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="sepia" style="--swatch:#9b6df0" aria-label="Conexão"></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="orange" style="--swatch:#f97316" aria-label="Na prática" hidden></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="cyan" style="--swatch:#06b6d4" aria-label="Exemplo" hidden></button>
+      <button type="button" class="color-dot sm" data-read-ctx-color="slate" style="--swatch:#64748b" aria-label="Revisar" hidden></button>
     </div>
     <button type="button" class="pill-menu-item" id="readCtxCopyQuoteBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>

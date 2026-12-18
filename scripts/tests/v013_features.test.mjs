@@ -128,7 +128,7 @@ const storage = await import(pathToFileURL(path.join(WEB_JS, "storage.js")).href
   assert.ok(mdWithNote.includes("tags:\n  - releaf"));
   assert.ok(mdWithNote.includes("## Nota geral / Fichamento\n\nTese central do livro."));
   assert.ok(mdWithNote.includes("## Página 4"));
-  assert.ok(mdWithNote.includes("> [Amarelo] Trecho importante."));
+  assert.ok(mdWithNote.includes("> [Essencial] Trecho importante."));
 
   const mdNoAuthorNoNote = buildAnnotationsMarkdown(
     { title: "Notas", name: "notas.md", isReflow: true, kind: "md" },

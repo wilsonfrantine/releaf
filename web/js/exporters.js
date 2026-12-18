@@ -1,7 +1,7 @@
 /** Document & annotation exporters (Markdown with Obsidian/Logseq frontmatter, Anki CSV, Annotated PDF). */
 
 import { exportAnnotatedPagesOnly } from "./pdfium-editor.js";
-import { getDeviceMemoryProfile } from "./state.js";
+import { S, getDeviceMemoryProfile, getSlotColorLabel } from "./state.js";
 import { downloadBytes, downloadText, fileStem, fmtSize, toast } from "./utils.js";
 
 export const SHAPE_NAMES = {
@@ -10,14 +10,6 @@ export const SHAPE_NAMES = {
   line: "Linha reta",
   arrow: "Seta",
   triangle: "Triângulo",
-};
-
-const COLOR_LABELS = {
-  yellow: "Amarelo",
-  green: "Verde",
-  blue: "Azul",
-  rose: "Rosa",
-  sepia: "Sépia",
 };
 
 function formatExportTimestamp(ts) {
@@ -64,7 +56,7 @@ function csvCell(value) {
   return str;
 }
 
-export function buildAnnotationsMarkdown(doc, annotations, { docNote = "" } = {}) {
+export function buildAnnotationsMarkdown(doc, annotations, { docNote = "", colorNames = null } = {}) {
   const list = Array.isArray(annotations) ? annotations : [];
   const cleanNote = String(docNote || "").trim();
   const title = doc?.title || doc?.name || "Documento";
@@ -103,7 +95,10 @@ export function buildAnnotationsMarkdown(doc, annotations, { docNote = "" } = {}
       }
     }
 
-    const colorTag = COLOR_LABELS[item.color] ? `[${COLOR_LABELS[item.color]}] ` : "";
+    const resolvedColor = item.color
+      ? getSlotColorLabel(item.color, colorNames ?? S.annotPrefs?.colorNames)
+      : "";
+    const colorTag = resolvedColor ? `[${resolvedColor}] ` : "";
     if (item.quote) {
       lines.push(`> ${colorTag}${item.quote}`, "");
     }
@@ -138,10 +133,11 @@ export function exportAnnotationsMarkdown(doc, annotations, { docNote = "" } = {
   return true;
 }
 
-export function buildAnkiCsv(doc, annotations) {
+export function buildAnkiCsv(doc, annotations, { colorNames = null } = {}) {
   const list = Array.isArray(annotations) ? annotations : [];
   const docTitle = doc?.title || doc?.name || "Documento";
   const docTag = `releaf ${normalizeTagSlug(fileStem(doc?.name || docTitle))}`;
+  const activeNames = Array.isArray(colorNames) ? colorNames : S.annotPrefs?.colorNames;
   const sorted = [...list].sort((a, b) => a.page - b.page || a.createdAt - b.createdAt);
 
   const rows = [];
@@ -156,7 +152,9 @@ export function buildAnkiCsv(doc, annotations) {
         : `Pág. ${item.page}`;
     const front = `${quote}\n\n— ${docTitle} (${loc})`;
     const back = comments.map((c) => String(c.text).trim()).join("\n\n");
-    rows.push([csvCell(front), csvCell(back), csvCell(docTag)].join(","));
+    const colorLabel = item.color ? getSlotColorLabel(item.color, activeNames) : "";
+    const tags = colorLabel ? `${docTag} ${normalizeTagSlug(colorLabel)}` : docTag;
+    rows.push([csvCell(front), csvCell(back), csvCell(tags)].join(","));
   }
 
   if (!rows.length) return { csv: "", count: 0 };

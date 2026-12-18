@@ -763,7 +763,95 @@ function sanitizeLibraryMetaForBackup(entry, { includeCovers = true } = {}) {
   return rest;
 }
 
-export async function exportReleafBackupPayload(appVersion = "0.10.2", { includeCovers = true } = {}) {
+function readAnnotColorPrefsForBackup() {
+  const raw = lsReadJson("releaf-annot-prefs");
+  if (!raw || typeof raw !== "object") return null;
+  const colors = Array.isArray(raw.colors)
+    ? raw.colors.slice(0, 8).map((c) => (/^#[0-9a-f]{6}$/i.test(c || "") ? c.toLowerCase() : null))
+    : null;
+  const colorNames = Array.isArray(raw.colorNames)
+    ? raw.colorNames.slice(0, 8).map((n) => String(n ?? "").trim().replace(/\s+/g, " ").slice(0, 24))
+    : null;
+  const parsedCount = Math.round(Number(raw.colorCount));
+  const colorCount = Number.isFinite(parsedCount) ? Math.max(5, Math.min(8, parsedCount)) : null;
+  if (!colors && !colorNames && colorCount === null) return null;
+  return {
+    ...(colors ? { colors } : {}),
+    ...(colorNames ? { colorNames } : {}),
+    ...(colorCount !== null ? { colorCount } : {}),
+    updatedAt: Number(raw.updatedAt || 0),
+  };
+}
+
+function mergeIncomingAnnotColorPrefs(incoming, { replace = false } = {}) {
+  if (!incoming || typeof incoming !== "object") return false;
+  const inColors = Array.isArray(incoming.colors) ? incoming.colors : null;
+  const inNames = Array.isArray(incoming.colorNames) ? incoming.colorNames : null;
+  const inCountRaw = Math.round(Number(incoming.colorCount));
+  const inCount = Number.isFinite(inCountRaw) ? Math.max(5, Math.min(8, inCountRaw)) : null;
+  if (!inColors && !inNames && inCount === null) return false;
+
+  const cur = lsReadJson("releaf-annot-prefs") || {};
+  const curTs = Number(cur.updatedAt || 0);
+  const incTs = Number(incoming.updatedAt || 0);
+  const incomingWins = replace || incTs > curTs;
+
+  const next = { ...cur };
+  let changed = false;
+
+  if (inColors) {
+    const curColors = Array.isArray(cur.colors) ? [...cur.colors] : [];
+    const maxLen = Math.max(5, curColors.length, Math.min(8, inColors.length));
+    const mergedColors = Array.from({ length: maxLen }, (_, i) => {
+      const incHex = /^#[0-9a-f]{6}$/i.test(inColors[i] || "") ? inColors[i].toLowerCase() : null;
+      const curHex = /^#[0-9a-f]{6}$/i.test(curColors[i] || "") ? curColors[i].toLowerCase() : null;
+      if (incomingWins && incHex) return incHex;
+      return curHex || incHex;
+    });
+    if (mergedColors.slice(0, 5).every(Boolean) && stableJson(cur.colors || []) !== stableJson(mergedColors)) {
+      next.colors = mergedColors;
+      changed = true;
+    }
+  }
+
+  if (inNames) {
+    const curNames = Array.isArray(cur.colorNames) ? cur.colorNames : [];
+    const mergedNames = Array.from({ length: 8 }, (_, i) => {
+      const incName = String(inNames[i] ?? "").trim().replace(/\s+/g, " ").slice(0, 24);
+      const curName = String(curNames[i] ?? "").trim().replace(/\s+/g, " ").slice(0, 24);
+      if (incomingWins) return incName;
+      return curName || incName;
+    });
+    if (stableJson(cur.colorNames || []) !== stableJson(mergedNames)) {
+      next.colorNames = mergedNames;
+      changed = true;
+    }
+  }
+
+  if (inCount !== null) {
+    const curCount = Number.isFinite(Number(cur.colorCount)) ? Math.max(5, Math.min(8, Math.round(Number(cur.colorCount)))) : 5;
+    const mergedCount = incomingWins ? inCount : Math.max(curCount, inCount);
+    if (mergedCount !== cur.colorCount) {
+      next.colorCount = mergedCount;
+      changed = true;
+    }
+  }
+
+  if (changed) {
+    next.updatedAt = Math.max(curTs, incTs, Date.now());
+    lsWriteJson("releaf-annot-prefs", next);
+    try {
+      if (typeof window !== "undefined" && typeof CustomEvent === "function") {
+        window.dispatchEvent(new CustomEvent("releaf:annot-prefs-updated"));
+      }
+    } catch {
+      // ignore in non-DOM test environments
+    }
+  }
+  return changed;
+}
+
+export async function exportReleafBackupPayload(appVersion = "0.18.0", { includeCovers = true } = {}) {
   const [annotEntries, readingEntries, bookmarkEntries, metaRows, tombstones] = await Promise.all([
     idbGetAllEntries(STORE_ANNOTS),
     idbGetAllEntries(STORE_READING),
@@ -788,6 +876,8 @@ export async function exportReleafBackupPayload(appVersion = "0.10.2", { include
     .map((m) => sanitizeLibraryMetaForBackup(m, { includeCovers }))
     .filter(Boolean);
 
+  const annotPrefs = readAnnotColorPrefsForBackup();
+
   return {
     schema: "releaf-backup",
     schemaVersion: 2,
@@ -798,10 +888,11 @@ export async function exportReleafBackupPayload(appVersion = "0.10.2", { include
     readingState,
     bookmarks,
     tombstones,
+    ...(annotPrefs ? { annotPrefs } : {}),
   };
 }
 
-export async function exportReleafSyncIndex(appVersion = "0.10.2") {
+export async function exportReleafSyncIndex(appVersion = "0.18.0") {
   const [annotEntries, readingEntries, bookmarkEntries, metaRows, tombstones] = await Promise.all([
     idbGetAllEntries(STORE_ANNOTS),
     idbGetAllEntries(STORE_READING),
@@ -852,6 +943,8 @@ export async function exportReleafSyncIndex(appVersion = "0.10.2") {
     .map((m) => sanitizeLibraryMetaForBackup(m, { includeCovers: false }))
     .filter(Boolean);
 
+  const annotPrefs = readAnnotColorPrefsForBackup();
+
   return {
     schema: "releaf-sync-index",
     schemaVersion: 2,
@@ -861,6 +954,7 @@ export async function exportReleafSyncIndex(appVersion = "0.10.2") {
     readingState,
     tombstones,
     docStamps,
+    ...(annotPrefs ? { annotPrefs } : {}),
   };
 }
 
@@ -1289,6 +1383,8 @@ export async function importReleafBackupPayload(payload, { mode = "merge" } = {}
     await idbDelete(STORE_TOMBSTONES, tKey);
   }
 
+  const annotPrefsChanged = mergeIncomingAnnotColorPrefs(payload.annotPrefs, { replace });
+
   const changedDocs = new Set([
     ...changedAnnotsDocs,
     ...changedBookmarksDocs,
@@ -1301,7 +1397,8 @@ export async function importReleafBackupPayload(payload, { mode = "merge" } = {}
     annotsMerged,
     bookmarksMerged,
     readingMerged,
-    changed: changedDocs.size > 0,
+    annotPrefsChanged,
+    changed: changedDocs.size > 0 || annotPrefsChanged,
     changedDocs: [...changedDocs],
     changedAnnotsDocs: [...changedAnnotsDocs],
     changedBookmarksDocs: [...changedBookmarksDocs],
