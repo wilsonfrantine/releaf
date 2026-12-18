@@ -430,9 +430,14 @@
     <section class="home-card">
       <section class="home-shelf" id="homeShelfSection" aria-label="Estante local" hidden>
         <div class="shelf-toolbar">
-          <div class="lib-search-wrap">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <input type="search" id="libSearchInput" placeholder="Buscar título, autor ou arquivo…" autocomplete="off">
+          <div class="shelf-toolbar-left">
+            <div class="lib-search-wrap">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="search" id="libSearchInput" placeholder="Buscar título, autor ou arquivo…" autocomplete="off">
+            </div>
+            <button type="button" class="icon-btn shelf-view-btn" id="libViewModeBtn" aria-label="Modo de visualização: Capas" data-tip="Visualização: Capas (clique para alternar)">
+              <svg id="libViewModeIcon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+            </button>
           </div>
           <div class="shelf-toolbar-right">
             <button type="button" class="annots-bar-btn shelf-filter-btn" id="libFilterToggleBtn" aria-expanded="false" aria-controls="libFilterPanel">

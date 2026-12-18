@@ -4,7 +4,7 @@ import { getDeviceInfo, loadCloudPrefs } from "./cloud-sync.js";
 import { downloadDriveFile } from "./gdrive-source.js";
 import { downloadOneDriveFile } from "./onedrive-source.js";
 import { getFileSource, resolveHandleFile } from "./sources.js";
-import { S, getDeviceMemoryProfile, saveLibraryPrefs } from "./state.js";
+import { LIB_VIEW_MODES, S, getDeviceMemoryProfile, saveLibraryPrefs } from "./state.js";
 import {
   docKey,
   estimateStorageUsage,
@@ -31,6 +31,43 @@ import { $, clamp, debounce, el, fmtSize, hideAppLoader, showAppLoader, toast } 
 
 const DEFAULT_CACHE_MAX_BYTES = 500 * 1024 * 1024;
 const MANUAL_CACHE_CONFIRM_BYTES = 100 * 1024 * 1024;
+
+const VIEW_MODE_META = {
+  covers: {
+    label: "Capas",
+    nextLabel: "capas reduzidas",
+    iconMarkup:
+      `<rect x="3" y="3" width="8" height="8" rx="1.5"/>` +
+      `<rect x="13" y="3" width="8" height="8" rx="1.5"/>` +
+      `<rect x="3" y="13" width="8" height="8" rx="1.5"/>` +
+      `<rect x="13" y="13" width="8" height="8" rx="1.5"/>`,
+  },
+  compact: {
+    label: "Capas reduzidas",
+    nextLabel: "lista em detalhes",
+    iconMarkup:
+      `<rect x="3" y="3" width="4.5" height="4.5" rx="1"/>` +
+      `<rect x="9.75" y="3" width="4.5" height="4.5" rx="1"/>` +
+      `<rect x="16.5" y="3" width="4.5" height="4.5" rx="1"/>` +
+      `<rect x="3" y="9.75" width="4.5" height="4.5" rx="1"/>` +
+      `<rect x="9.75" y="9.75" width="4.5" height="4.5" rx="1"/>` +
+      `<rect x="16.5" y="9.75" width="4.5" height="4.5" rx="1"/>` +
+      `<rect x="3" y="16.5" width="4.5" height="4.5" rx="1"/>` +
+      `<rect x="9.75" y="16.5" width="4.5" height="4.5" rx="1"/>` +
+      `<rect x="16.5" y="16.5" width="4.5" height="4.5" rx="1"/>`,
+  },
+  list: {
+    label: "Lista em detalhes",
+    nextLabel: "capas",
+    iconMarkup:
+      `<line x1="8" y1="6" x2="21" y2="6"/>` +
+      `<line x1="8" y1="12" x2="21" y2="12"/>` +
+      `<line x1="8" y1="18" x2="21" y2="18"/>` +
+      `<circle cx="4" cy="6" r="1.25" fill="currentColor" stroke="none"/>` +
+      `<circle cx="4" cy="12" r="1.25" fill="currentColor" stroke="none"/>` +
+      `<circle cx="4" cy="18" r="1.25" fill="currentColor" stroke="none"/>`,
+  },
+};
 
 export function simulateLocalCacheImpact({
   items = [],
@@ -233,6 +270,9 @@ export class LibraryController {
     this.onlyOffline = false;
     this.onlyWithNotes = false;
     this.sortBy = S.libraryPrefs?.sortBy || "recent";
+    this.viewMode = LIB_VIEW_MODES.includes(S.libraryPrefs?.viewMode)
+      ? S.libraryPrefs.viewMode
+      : "covers";
     this.query = "";
     this.isOpen = false;
     this._currentHasFile = false;
@@ -420,6 +460,11 @@ export class LibraryController {
       this.renderShelf();
     });
 
+    $("libViewModeBtn")?.addEventListener("click", () => {
+      this.cycleViewMode();
+    });
+    this.#syncViewModeUI();
+
     document.querySelectorAll("[data-lib-filter]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this.filter = btn.dataset.libFilter || "all";
@@ -535,6 +580,37 @@ export class LibraryController {
     this.syncCurrentDocPinUI();
     await this.updateStorageBanner();
     this.#preloadHandles();
+  }
+
+  cycleViewMode() {
+    const idx = LIB_VIEW_MODES.indexOf(this.viewMode);
+    this.viewMode = LIB_VIEW_MODES[(idx + 1) % LIB_VIEW_MODES.length];
+    S.libraryPrefs.viewMode = this.viewMode;
+    saveLibraryPrefs(S.libraryPrefs);
+    this.#syncViewModeUI();
+    this.renderShelf();
+  }
+
+  #syncViewModeUI() {
+    const mode = LIB_VIEW_MODES.includes(this.viewMode) ? this.viewMode : "covers";
+    const meta = VIEW_MODE_META[mode] || VIEW_MODE_META.covers;
+    const btn = $("libViewModeBtn");
+    const icon = $("libViewModeIcon");
+    const grid = $("libGrid");
+    if (btn) {
+      btn.dataset.view = mode;
+      btn.dataset.tip = `Visualização: ${meta.label} (alternar para ${meta.nextLabel})`;
+      btn.setAttribute(
+        "aria-label",
+        `Modo de visualização: ${meta.label}. Alternar para ${meta.nextLabel}`
+      );
+    }
+    if (icon) {
+      icon.innerHTML = meta.iconMarkup;
+    }
+    if (grid) {
+      grid.dataset.view = mode;
+    }
   }
 
   #syncSortUI() {
@@ -1593,6 +1669,8 @@ export class LibraryController {
     if (clearRecentBtn) clearRecentBtn.disabled = !hasRecentCache;
     if (!grid) return;
 
+    const viewMode = LIB_VIEW_MODES.includes(this.viewMode) ? this.viewMode : "covers";
+    grid.dataset.view = viewMode;
     grid.replaceChildren();
     if (!hasItems) {
       if (empty) empty.hidden = true;
@@ -1668,23 +1746,61 @@ export class LibraryController {
       const cover = this.#buildCoverNode(item);
 
       const body = el("div", "lib-card-body");
-      body.appendChild(el("h3", "lib-card-title", docTitle));
-      if (item.author) {
-        body.appendChild(el("p", "lib-card-author", item.author));
+      if (viewMode === "list") {
+        const primary = el("div", "lib-list-primary");
+        primary.appendChild(el("h3", "lib-card-title", docTitle));
+        const subText = item.author || (item.name && item.name !== docTitle ? item.name : "");
+        if (subText) {
+          primary.appendChild(el("p", "lib-card-author", subText));
+        }
+
+        const details = el("div", "lib-list-details");
+        const fmtPill = el("span", "lib-list-fmt", item.formatLabel || "PDF");
+        fmtPill.dataset.kind = item.kind || "pdf";
+        details.appendChild(fmtPill);
+
+        const progWrap = el("div", "lib-list-progress");
+        const prog = el("div", "recent-progress");
+        const fill = el("span");
+        const pct = clamp(item.progressPct || 0, 0, 100);
+        fill.style.width = `${pct}%`;
+        prog.appendChild(fill);
+        const progText = item.progressLabel || `${Math.round(pct)}%`;
+        progWrap.append(prog, el("span", "lib-list-prog-label", progText));
+        details.appendChild(progWrap);
+
+        details.appendChild(el("span", "lib-list-size", fmtSize(item.size)));
+
+        const notesText =
+          item.annotCount > 0
+            ? `${item.annotCount} ${item.annotCount === 1 ? "nota" : "notas"}`
+            : String(item.docNote || "").trim()
+              ? "fichamento"
+              : "";
+        const notesEl = el("span", `lib-list-notes${notesText ? "" : " is-empty"}`, notesText);
+        if (!notesText) notesEl.setAttribute("aria-hidden", "true");
+        details.appendChild(notesEl);
+
+        body.append(primary, details);
+      } else {
+        body.appendChild(el("h3", "lib-card-title", docTitle));
+        if (item.author) {
+          body.appendChild(el("p", "lib-card-author", item.author));
+        }
+
+        const stats = [];
+        if (item.progressLabel) stats.push(item.progressLabel);
+        stats.push(fmtSize(item.size));
+        if (item.annotCount > 0) stats.push(`${item.annotCount} notas`);
+        else if (String(item.docNote || "").trim()) stats.push("fichamento");
+        body.appendChild(el("div", "lib-card-meta", stats.join(" · ")));
+
+        const prog = el("div", "recent-progress");
+        const fill = el("span");
+        fill.style.width = `${clamp(item.progressPct || 0, 0, 100)}%`;
+        prog.appendChild(fill);
+        body.appendChild(prog);
       }
-
-      const stats = [];
-      if (item.progressLabel) stats.push(item.progressLabel);
-      stats.push(fmtSize(item.size));
-      if (item.annotCount > 0) stats.push(`${item.annotCount} notas`);
-      else if (String(item.docNote || "").trim()) stats.push("fichamento");
-      body.appendChild(el("div", "lib-card-meta", stats.join(" · ")));
-
-      const prog = el("div", "recent-progress");
-      const fill = el("span");
-      fill.style.width = `${clamp(item.progressPct || 0, 0, 100)}%`;
-      prog.appendChild(fill);
-      body.appendChild(prog);
 
       const hasCloud = Boolean(item.cloudAppFile || item.onedriveItemId || item.driveFileId);
       const avail =

@@ -323,10 +323,12 @@ export const DEFAULT_LIBRARY_PREFS = {
   cacheMaxMb: 500, // 250 | 500 | 1024 | 2048
   recentCollapsed: false,
   sortBy: "recent", // "recent" | "title" | "progress"
+  viewMode: "covers", // "covers" | "compact" | "list"
 };
 
 const LIB_CACHE_LIMITS = [250, 500, 1024, 2048];
 const LIB_SORT_MODES = ["recent", "title", "progress"];
+export const LIB_VIEW_MODES = ["covers", "compact", "list"];
 
 export function loadLibraryPrefs() {
   try {
@@ -348,6 +350,9 @@ export function loadLibraryPrefs() {
       sortBy: LIB_SORT_MODES.includes(parsed?.sortBy)
         ? parsed.sortBy
         : DEFAULT_LIBRARY_PREFS.sortBy,
+      viewMode: LIB_VIEW_MODES.includes(parsed?.viewMode)
+        ? parsed.viewMode
+        : DEFAULT_LIBRARY_PREFS.viewMode,
     };
   } catch {
     return { ...DEFAULT_LIBRARY_PREFS };
