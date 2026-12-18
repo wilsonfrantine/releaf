@@ -21,8 +21,44 @@
       "purpose": "any"
     },
     {
+      "src": "./icons/icon-16.png",
+      "sizes": "16x16",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-32.png",
+      "sizes": "32x32",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-48.png",
+      "sizes": "48x48",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-64.png",
+      "sizes": "64x64",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-128.png",
+      "sizes": "128x128",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
       "src": "./icons/icon-192.png",
       "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-256.png",
+      "sizes": "256x256",
       "type": "image/png",
       "purpose": "any"
     },
@@ -75,12 +111,32 @@
       "launch_type": "multiple-clients",
       "icons": [
         {
-          "src": "./icons/icon-192.png",
-          "sizes": "192x192",
+          "src": "./icons/file-pdf-16.png",
+          "sizes": "16x16",
           "type": "image/png"
         },
         {
-          "src": "./icons/icon-512.png",
+          "src": "./icons/file-pdf-32.png",
+          "sizes": "32x32",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-pdf-48.png",
+          "sizes": "48x48",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-pdf-128.png",
+          "sizes": "128x128",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-pdf-256.png",
+          "sizes": "256x256",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-pdf-512.png",
           "sizes": "512x512",
           "type": "image/png"
         }
@@ -95,12 +151,32 @@
       "launch_type": "multiple-clients",
       "icons": [
         {
-          "src": "./icons/icon-192.png",
-          "sizes": "192x192",
+          "src": "./icons/file-epub-16.png",
+          "sizes": "16x16",
           "type": "image/png"
         },
         {
-          "src": "./icons/icon-512.png",
+          "src": "./icons/file-epub-32.png",
+          "sizes": "32x32",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-epub-48.png",
+          "sizes": "48x48",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-epub-128.png",
+          "sizes": "128x128",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-epub-256.png",
+          "sizes": "256x256",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-epub-512.png",
           "sizes": "512x512",
           "type": "image/png"
         }
@@ -115,12 +191,32 @@
       "launch_type": "multiple-clients",
       "icons": [
         {
-          "src": "./icons/icon-192.png",
-          "sizes": "192x192",
+          "src": "./icons/file-md-16.png",
+          "sizes": "16x16",
           "type": "image/png"
         },
         {
-          "src": "./icons/icon-512.png",
+          "src": "./icons/file-md-32.png",
+          "sizes": "32x32",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-md-48.png",
+          "sizes": "48x48",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-md-128.png",
+          "sizes": "128x128",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-md-256.png",
+          "sizes": "256x256",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-md-512.png",
           "sizes": "512x512",
           "type": "image/png"
         }
@@ -135,12 +231,32 @@
       "launch_type": "multiple-clients",
       "icons": [
         {
-          "src": "./icons/icon-192.png",
-          "sizes": "192x192",
+          "src": "./icons/file-txt-16.png",
+          "sizes": "16x16",
           "type": "image/png"
         },
         {
-          "src": "./icons/icon-512.png",
+          "src": "./icons/file-txt-32.png",
+          "sizes": "32x32",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-txt-48.png",
+          "sizes": "48x48",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-txt-128.png",
+          "sizes": "128x128",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-txt-256.png",
+          "sizes": "256x256",
+          "type": "image/png"
+        },
+        {
+          "src": "./icons/file-txt-512.png",
           "sizes": "512x512",
           "type": "image/png"
         }

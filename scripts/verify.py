@@ -149,6 +149,11 @@ def check_css_and_manifest() -> int:
         src = (icon.get("src") or "").lstrip("./")
         if src and not (WEB / src).is_file():
             raise AssertionError(f"Missing manifest icon file: web/{src}")
+    for handler in manifest.get("file_handlers", []):
+        for icon in handler.get("icons", []):
+            src = (icon.get("src") or "").lstrip("./")
+            if src and not (WEB / src).is_file():
+                raise AssertionError(f"Missing file_handler icon file: web/{src}")
     return opens
 
 
