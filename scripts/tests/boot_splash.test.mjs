@@ -7,6 +7,10 @@ import {
   hasSiblingWindow,
   pruneWindowRegistry,
 } from "../../web/js/boot-splash.js";
+import {
+  isIosSafariInstallable,
+  isRunningStandalone,
+} from "../../web/js/pwa-lifecycle.js";
 
 function makeFakeElement() {
   const classes = new Set();
@@ -139,4 +143,56 @@ test("createBootSplash supports dismissImmediate and downgradeToFast", async () 
   assert.ok(Date.now() - t0 < 200, "Downgraded splash should dismiss immediately after readyPromise");
   assert.equal(c2.dismissed, true);
   c2.dispose();
+});
+
+test("isRunningStandalone and isIosSafariInstallable detect standalone vs Safari iOS", () => {
+  assert.equal(
+    isRunningStandalone({
+      matchMediaFn: (q) => ({ matches: q === "(display-mode: standalone)" }),
+      nav: {},
+    }),
+    true
+  );
+  assert.equal(
+    isRunningStandalone({
+      matchMediaFn: () => ({ matches: false }),
+      nav: { standalone: true },
+    }),
+    true
+  );
+  assert.equal(
+    isRunningStandalone({
+      matchMediaFn: () => ({ matches: false }),
+      nav: { standalone: false },
+    }),
+    false
+  );
+
+  assert.equal(
+    isIosSafariInstallable({
+      standalone: false,
+      nav: {
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      },
+    }),
+    true
+  );
+  assert.equal(
+    isIosSafariInstallable({
+      standalone: true,
+      nav: {
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+      },
+    }),
+    false
+  );
+  assert.equal(
+    isIosSafariInstallable({
+      standalone: false,
+      nav: {
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) CriOS/120.0 Mobile/15E148 Safari/604.1",
+      },
+    }),
+    false
+  );
 });

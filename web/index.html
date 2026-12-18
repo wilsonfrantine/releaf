@@ -126,6 +126,13 @@
     </div>
     <div class="topbar-right">
       <button type="button" class="btn btn-ghost sm back-work-btn" id="backToWork" hidden><span class="back-work-dot" aria-hidden="true"></span><span class="hide-sm">Documento atual</span><span class="show-sm-only">Aberto</span></button>
+      <div class="home-install-pill" id="homeInstallWrap" hidden>
+        <button type="button" class="home-install-btn" id="homeInstallBtn" title="Instalar Releaf neste dispositivo">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="hide-sm">Instalar</span>
+        </button>
+        <button type="button" class="home-install-dismiss" id="homeInstallDismissBtn" aria-label="Dispensar atalho de instalação" title="Dispensar">✕</button>
+      </div>
       <div class="home-open-wrap" id="homeOpenWrap">
         <button type="button" class="btn btn-primary sm" id="homeOpenBtn" aria-expanded="false" aria-haspopup="menu">
           <span>+ Abrir</span>
@@ -307,6 +314,10 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
             <span>Busca rápida</span>
             <kbd class="opt-kbd">⌘K</kbd>
+          </button>
+          <button type="button" class="pill-menu-item" id="settingsInstallBtn" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Instalar aplicativo</span>
           </button>
         </div>
       </details>

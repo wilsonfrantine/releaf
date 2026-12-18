@@ -181,11 +181,34 @@ const {
 
 let bootSplash = null;
 
+const INSTALL_DISMISS_KEY = "releaf-install-dismissed";
+
+function isInstallBannerDismissed() {
+  try {
+    return localStorage.getItem(INSTALL_DISMISS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function syncInstallUI(state = pwa?.getInstallState?.()) {
+  const canInstall = Boolean(state?.canInstall);
+  const topWrap = $("homeInstallWrap");
+  if (topWrap) {
+    topWrap.hidden = !canInstall || isInstallBannerDismissed();
+  }
+  const settingsBtn = $("settingsInstallBtn");
+  if (settingsBtn) {
+    settingsBtn.hidden = !canInstall;
+  }
+}
+
 const pwa = createPwaLifecycle({
   appBaseUrl: APP_BASE_URL,
   waitForLibraryReady: () => libraryReadyPromise,
   onHandleFiles: (files, source) => handleFiles(files, source),
   onImmediateLaunch: () => bootSplash?.dismissImmediate(),
+  onInstallStateChange: (state) => syncInstallUI(state),
 });
 
 function cancelCenterTapToggle() {
@@ -932,6 +955,7 @@ function buildCommandList() {
     { group: "Navegação", label: "Abrir biblioteca local (Retomar)", keywords: "library biblioteca estante livros retomar", run: () => library.openModal() },
     ...(S.doc ? [{ group: "Navegação", label: "Marcar página / posição atual", shortcut: "B", requiresDoc: true, run: () => bookmarks.toggleCurrent() }] : []),
     ...(S.doc ? [{ group: "Navegação", label: "Alternar salvamento offline deste documento", keywords: "offline biblioteca estante fixar", run: () => library.togglePinCurrentDoc() }] : []),
+    ...(pwa.getInstallState().canInstall ? [{ group: "Navegação", label: "Instalar aplicativo neste dispositivo", keywords: "instalar pwa app atalho desktop", run: () => pwa.promptInstall() }] : []),
     { group: "Navegação", label: "Ir para tela inicial", keywords: "home inicio", run: () => showHome() },
     { group: "Navegação", label: "Sidebar: Sumário / Marcadores", requiresDoc: true, run: () => toggleSidebarTab("outline") },
     { group: "Navegação", label: "Sidebar: Páginas marcadas", requiresDoc: true, run: () => toggleSidebarTab("bookmarks") },
@@ -2871,6 +2895,18 @@ function bindEvents() {
   });
   $("libSettingsBtn")?.addEventListener("click", () => {
     closeHomePopovers();
+  });
+  syncInstallUI();
+  $("homeInstallBtn")?.addEventListener("click", () => {
+    pwa.promptInstall();
+  });
+  $("homeInstallDismissBtn")?.addEventListener("click", () => {
+    savePref(INSTALL_DISMISS_KEY, "1");
+    syncInstallUI();
+  });
+  $("settingsInstallBtn")?.addEventListener("click", () => {
+    $("libSettingsCloseBtn")?.click();
+    pwa.promptInstall();
   });
   document.addEventListener("pointerdown", (e) => {
     if (!$("homeOpenPopover")?.hidden && !e.target.closest("#homeOpenWrap")) {

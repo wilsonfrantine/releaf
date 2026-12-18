@@ -43,17 +43,84 @@ export async function sniffSharedFileType(blob, rawName, rawMime) {
   return { name: normalizeSharedFileName(base, mime), type: mime };
 }
 
+export function isRunningStandalone({
+  matchMediaFn = typeof window !== "undefined" ? window.matchMedia?.bind(window) : null,
+  nav = typeof navigator !== "undefined" ? navigator : null,
+} = {}) {
+  try {
+    if (matchMediaFn?.("(display-mode: standalone)")?.matches) return true;
+    if (matchMediaFn?.("(display-mode: window-controls-overlay)")?.matches) return true;
+    if (nav?.standalone === true) return true;
+  } catch {
+    // Ignore restricted media query environments.
+  }
+  return false;
+}
+
+export function isIosSafariInstallable({
+  nav = typeof navigator !== "undefined" ? navigator : null,
+  standalone = isRunningStandalone({ nav }),
+} = {}) {
+  if (standalone || !nav) return false;
+  const ua = String(nav.userAgent || "");
+  const isIosDevice = /iPad|iPhone|iPod/i.test(ua) || (/Macintosh/i.test(ua) && Number(nav.maxTouchPoints || 0) > 1);
+  if (!isIosDevice) return false;
+  const isOtherBrowser = /CriOS|FxiOS|EdgiOS|OPiOS|YaBrowser/i.test(ua);
+  return !isOtherBrowser && /Safari/i.test(ua);
+}
+
 export function createPwaLifecycle({
   appBaseUrl,
   shareCacheName = "releaf-share-v1",
   waitForLibraryReady,
   onHandleFiles,
   onImmediateLaunch,
+  onInstallStateChange,
 }) {
   let pendingSwReload = false;
   let pendingSwWorker = null;
   let swReloadTriggered = false;
   let consumingShare = false;
+  let deferredInstallPrompt = null;
+  let appInstalled = isRunningStandalone();
+
+  function getInstallState() {
+    const iosSafari = isIosSafariInstallable({ standalone: appInstalled });
+    return {
+      canInstall: !appInstalled && (Boolean(deferredInstallPrompt) || iosSafari),
+      isIosSafari: iosSafari,
+      isInstalled: appInstalled,
+    };
+  }
+
+  function notifyInstallState() {
+    onInstallStateChange?.(getInstallState());
+  }
+
+  async function promptInstall() {
+    if (appInstalled) return { outcome: "already-installed" };
+    if (deferredInstallPrompt) {
+      const ev = deferredInstallPrompt;
+      deferredInstallPrompt = null;
+      try {
+        await ev.prompt();
+        const choice = await ev.userChoice;
+        if (choice?.outcome === "accepted") {
+          appInstalled = true;
+        }
+        notifyInstallState();
+        return { outcome: choice?.outcome || "dismissed" };
+      } catch {
+        notifyInstallState();
+        return { outcome: "error" };
+      }
+    }
+    if (isIosSafariInstallable({ standalone: appInstalled })) {
+      toast("No Safari, toque em Compartilhar e depois em “Adicionar à Tela de Início”.", 5200);
+      return { outcome: "ios-instructions" };
+    }
+    return { outcome: "unavailable" };
+  }
 
   async function consumeSharedFiles() {
     if (location.search.includes("share-target")) {
@@ -242,6 +309,31 @@ export function createPwaLifecycle({
       }
     }
 
+    if (typeof window !== "undefined") {
+      window.addEventListener("beforeinstallprompt", (ev) => {
+        ev.preventDefault();
+        deferredInstallPrompt = ev;
+        notifyInstallState();
+      });
+      window.addEventListener("appinstalled", () => {
+        deferredInstallPrompt = null;
+        appInstalled = true;
+        notifyInstallState();
+      });
+      try {
+        window.matchMedia?.("(display-mode: standalone)")?.addEventListener?.("change", (ev) => {
+          if (ev.matches) {
+            appInstalled = true;
+            deferredInstallPrompt = null;
+            notifyInstallState();
+          }
+        });
+      } catch {
+        // Ignore older browsers without MediaQueryList.addEventListener.
+      }
+      notifyInstallState();
+    }
+
     if (window.launchQueue?.setConsumer) {
       window.launchQueue.setConsumer(async (launchParams) => {
         const handles = launchParams?.files || [];
@@ -283,6 +375,8 @@ export function createPwaLifecycle({
   return {
     consumeSharedFiles,
     registerPwaFeatures,
+    getInstallState,
+    promptInstall,
     applyPendingUpdateIfIdle() {
       if (pendingSwReload && !S.doc && !S.join.length && !S.isRunning) {
         activatePendingSw();

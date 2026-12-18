@@ -1694,6 +1694,61 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   background: var(--accent);
   flex: none;
 }
+.home-install-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border-radius: var(--r-full);
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, var(--border));
+  background: color-mix(in srgb, var(--accent) 10%, var(--bg-surface));
+  overflow: hidden;
+  flex: none;
+}
+.home-install-pill[hidden] {
+  display: none !important;
+}
+.home-install-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 100%;
+  padding: 0 9px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease);
+}
+.home-install-btn:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.home-install-btn svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.home-install-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 100%;
+  border: 0;
+  border-left: 1px solid color-mix(in srgb, var(--accent) 20%, var(--border));
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), color 0.15s var(--ease);
+}
+.home-install-dismiss:hover {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
 .paper-preview-strip {
   display: flex;
   align-items: center;
