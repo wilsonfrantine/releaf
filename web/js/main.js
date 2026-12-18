@@ -4,6 +4,7 @@ import { EbookDocumentAdapter } from "./adapters/ebook-adapter.js";
 import { PdfDocumentAdapter, PdfPasswordCancelledError } from "./adapters/pdf-adapter.js";
 import { AnnotationsController } from "./annotations.js";
 import { BookmarksController } from "./bookmarks.js";
+import { createBootSplash, decideSplashMode, startWindowPresence } from "./boot-splash.js";
 import { initCloudUI } from "./cloud-ui.js";
 import { CommandPalette } from "./command-palette.js";
 import {
@@ -72,6 +73,7 @@ import {
   showAppLoader,
   toast,
 } from "./utils.js";
+import { ensureJsZip, ensurePdfJs } from "./vendor-loader.js";
 
 const CUTTING = (m) => m === "ranges" || m === "chapters";
 const THEME_ORDER = ["auto", "dark", "light", "sepia"];
@@ -177,10 +179,13 @@ const {
   initPanelResizers,
 } = sidebarNav;
 
+let bootSplash = null;
+
 const pwa = createPwaLifecycle({
   appBaseUrl: APP_BASE_URL,
   waitForLibraryReady: () => libraryReadyPromise,
   onHandleFiles: (files, source) => handleFiles(files, source),
+  onImmediateLaunch: () => bootSplash?.dismissImmediate(),
 });
 
 function cancelCenterTapToggle() {
@@ -3866,18 +3871,36 @@ function bootstrap() {
   document.querySelectorAll("[data-app-version]").forEach((node) => {
     node.textContent = `v${APP_VERSION}`;
   });
-  const splash = $("appSplash");
-  let splashDismissed = false;
-  const dismissAppSplash = () => {
-    if (splashDismissed) return;
-    splashDismissed = true;
-    if (!splash) return;
-    splash.classList.add("is-hidden");
-    setTimeout(() => {
-      splash.hidden = true;
-    }, 220);
-  };
-  setTimeout(dismissAppSplash, 1600);
+  const presence = startWindowPresence();
+  let hasSessionBooted = false;
+  try {
+    hasSessionBooted = sessionStorage.getItem("releaf-booted") === "1";
+  } catch {
+    hasSessionBooted = false;
+  }
+  const splashMode = decideSplashMode({
+    search: window.location.search,
+    hasSessionBooted,
+    hasActiveSibling: presence.hadSibling,
+    prefersReducedMotion: Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches),
+  });
+  bootSplash = createBootSplash({
+    element: $("appSplash"),
+    mode: splashMode,
+    minCinematicMs: 1420,
+    maxWaitMs: 2600,
+    onWarmup: () => {
+      ensurePdfJs().catch(() => {});
+      if (getDeviceMemoryProfile().tier === "desktop") {
+        ensureJsZip().catch(() => {});
+      }
+    },
+  });
+  if (splashMode === "cinematic") {
+    presence.probeSibling(70).then((found) => {
+      if (found) bootSplash?.downgradeToFast();
+    });
+  }
 
   initTooltips();
   reader.init();
@@ -3889,14 +3912,15 @@ function bootstrap() {
   organizer.init();
   joiner.init();
   palette.init();
-  libraryReadyPromise = Promise.resolve(library.init()).finally(() => {
-    dismissAppSplash();
+  const readyChain = Promise.resolve(library.init());
+  libraryReadyPromise = readyChain.finally(() => {
     pwa.consumeSharedFiles();
     scheduleCloudAutoSync?.();
     try {
       const params = new URLSearchParams(window.location.search);
       const openKey = params.get("openKey");
       if (openKey) {
+        bootSplash?.dismissImmediate();
         params.delete("openKey");
         const cleanQs = params.toString();
         const cleanUrl = `${window.location.pathname}${cleanQs ? `?${cleanQs}` : ""}${window.location.hash}`;
@@ -3907,6 +3931,7 @@ function bootstrap() {
       // Ignore URL openKey query parsing failures.
     }
   });
+  bootSplash.waitAndDismiss(libraryReadyPromise);
   bindEvents();
   initPanelResizers();
   pwa.registerPwaFeatures();

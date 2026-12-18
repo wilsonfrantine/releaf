@@ -1663,22 +1663,25 @@ export class LibraryController {
       const svgNs = "http://www.w3.org/2000/svg";
       const brandSvg = document.createElementNS(svgNs, "svg");
       brandSvg.setAttribute("class", "brand-glyph cover-ph-brand");
-      brandSvg.setAttribute("viewBox", "0 0 24 24");
+      brandSvg.setAttribute("viewBox", "24 82 143 143");
       brandSvg.setAttribute("aria-hidden", "true");
-      const pBack = document.createElementNS(svgNs, "path");
-      pBack.setAttribute("class", "logo-plane-back");
-      pBack.setAttribute("d", "M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z");
       const pFront = document.createElementNS(svgNs, "path");
       pFront.setAttribute("class", "logo-plane-front");
-      pFront.setAttribute("d", "M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z");
+      pFront.setAttribute("d", "M 162.15151,87.384024 43.798318,205.73722 l 48.311349,-0.007 c 40.553123,0 69.927573,-29.94601 69.927643,-70.47572 z");
+      const pBack = document.createElementNS(svgNs, "path");
+      pBack.setAttribute("class", "logo-plane-back");
+      pBack.setAttribute("d", "M 43.798728,205.73722 162.15192,87.384024 l -48.31135,0.0067 c -40.553122,1.5e-5 -69.927569,29.946036 -69.927549,70.475826 z");
       const pVein = document.createElementNS(svgNs, "path");
-      pVein.setAttribute("class", "logo-vein");
-      pVein.setAttribute("d", "M4.5 19.5L15.2 8.8");
-      brandSvg.append(pBack, pFront, pVein);
+      pVein.setAttribute("class", "logo-vein-nib");
+      pVein.setAttribute("d", "m 145.38787,104.14766 -88.70468,80.77574 -12.8842,17.83999 -11.398151,6.44236 -3.468692,11.39764 c 0,0 7.974849,-2.35545 11.397635,-3.46869 l 6.442627,-11.39789 17.839724,-12.88447 z");
+      brandSvg.append(pFront, pBack, pVein);
 
       const fmtTag = el("span", "cover-ph-tag", item.formatLabel || iconFmt.toUpperCase());
       fmtTag.dataset.kind = iconFmt;
-      ph.append(brandSvg, fmtTag);
+      const lines = el("div", "cover-ph-lines");
+      lines.setAttribute("aria-hidden", "true");
+      lines.append(el("span"), el("span"), el("span"), el("span"));
+      ph.append(lines, brandSvg, fmtTag);
       wrap.appendChild(ph);
     }
     const badge = el("span", "lib-fmt-badge", item.formatLabel || "PDF");

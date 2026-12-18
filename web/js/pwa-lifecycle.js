@@ -48,6 +48,7 @@ export function createPwaLifecycle({
   shareCacheName = "releaf-share-v1",
   waitForLibraryReady,
   onHandleFiles,
+  onImmediateLaunch,
 }) {
   let pendingSwReload = false;
   let pendingSwWorker = null;
@@ -56,6 +57,7 @@ export function createPwaLifecycle({
 
   async function consumeSharedFiles() {
     if (location.search.includes("share-target")) {
+      onImmediateLaunch?.();
       try {
         const url = new URL(location.href);
         url.searchParams.delete("share-target");
@@ -242,8 +244,11 @@ export function createPwaLifecycle({
 
     if (window.launchQueue?.setConsumer) {
       window.launchQueue.setConsumer(async (launchParams) => {
-        await waitForLibraryReady?.();
         const handles = launchParams?.files || [];
+        if (handles.length || launchParams?.targetURL?.includes("share-target")) {
+          onImmediateLaunch?.();
+        }
+        await waitForLibraryReady?.();
         if (handles.length) {
           const files = [];
           for (const h of handles) {

@@ -23,16 +23,42 @@
 </head>
 <body>
 
+<!-- Shared SVG gradient for the Releaf quill/nib vein (adapts automatically to Light/Dark/Sepia/Indigo) -->
+<svg aria-hidden="true" width="0" height="0" style="position:absolute;pointer-events:none;overflow:hidden">
+  <defs>
+    <linearGradient id="releafVeinGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="var(--brand-vein-tip)"/>
+      <stop offset="17%" stop-color="var(--brand-vein-tip)"/>
+      <stop offset="28%" stop-color="var(--brand-vein-mid)"/>
+      <stop offset="100%" stop-color="var(--brand-vein-mid)"/>
+    </linearGradient>
+  </defs>
+</svg>
+
 <!-- ── App Boot Splash ─────────────────────────────────────────────── -->
 <div class="app-splash" id="appSplash" role="status" aria-live="polite" aria-label="Carregando Releaf">
-  <div class="app-splash-inner">
-    <svg class="brand-glyph is-animated is-lg" viewBox="0 0 24 24" aria-hidden="true">
-      <path class="logo-plane-back" d="M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z"/>
-      <path class="logo-plane-front" d="M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z"/>
-      <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
-    </svg>
-    <span class="app-splash-brand">Releaf</span>
-    <span class="app-splash-sub">Preparando sua estante…</span>
+  <div class="app-splash-stage">
+    <div class="splash-aura" aria-hidden="true"></div>
+    <div class="splash-ring" aria-hidden="true"></div>
+    <div class="splash-emblem">
+      <div class="splash-page-layer" aria-hidden="true">
+        <div class="splash-page-card">
+          <div class="splash-page-lines">
+            <span></span><span></span><span></span><span></span><span></span>
+          </div>
+        </div>
+      </div>
+      <div class="splash-svg-layer">
+        <svg class="brand-glyph splash-glyph" viewBox="24 82 143 143" aria-hidden="true">
+          <path class="logo-plane-front splash-plane-lower" d="M 162.15151,87.384024 43.798318,205.73722 l 48.311349,-0.007 c 40.553123,0 69.927573,-29.94601 69.927643,-70.47572 z"/>
+          <path class="logo-plane-back splash-plane-upper" d="M 43.798728,205.73722 162.15192,87.384024 l -48.31135,0.0067 c -40.553122,1.5e-5 -69.927569,29.946036 -69.927549,70.475826 z"/>
+          <path class="logo-vein-nib splash-vein-nib" d="m 145.38787,104.14766 -88.70468,80.77574 -12.8842,17.83999 -11.398151,6.44236 -3.468692,11.39764 c 0,0 7.974849,-2.35545 11.397635,-3.46869 l 6.442627,-11.39789 17.839724,-12.88447 z"/>
+        </svg>
+      </div>
+    </div>
+    <div class="app-splash-wordmark">
+      <span class="app-splash-brand">Releaf</span>
+    </div>
   </div>
 </div>
 
@@ -90,10 +116,10 @@
 
   <header class="topbar home-topbar">
     <div class="brand">
-      <svg class="brand-glyph" viewBox="0 0 24 24" aria-hidden="true">
-        <path class="logo-plane-back" d="M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z"/>
-        <path class="logo-plane-front" d="M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z"/>
-        <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
+      <svg class="brand-glyph" viewBox="24 82 143 143" aria-hidden="true">
+        <path class="logo-plane-front" d="M 162.15151,87.384024 43.798318,205.73722 l 48.311349,-0.007 c 40.553123,0 69.927573,-29.94601 69.927643,-70.47572 z"/>
+        <path class="logo-plane-back" d="M 43.798728,205.73722 162.15192,87.384024 l -48.31135,0.0067 c -40.553122,1.5e-5 -69.927569,29.946036 -69.927549,70.475826 z"/>
+        <path class="logo-vein-nib" d="m 145.38787,104.14766 -88.70468,80.77574 -12.8842,17.83999 -11.398151,6.44236 -3.468692,11.39764 c 0,0 7.974849,-2.35545 11.397635,-3.46869 l 6.442627,-11.39789 17.839724,-12.88447 z"/>
       </svg>
       <span class="brand-name">Releaf</span>
       <span class="brand-badge">Local</span>
@@ -484,10 +510,10 @@
         </div>
 
         <div class="lib-loading" id="libLoading" role="status" aria-live="polite" hidden>
-          <svg class="brand-glyph is-animated" viewBox="0 0 24 24" aria-hidden="true">
-            <path class="logo-plane-back" d="M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z"/>
-            <path class="logo-plane-front" d="M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z"/>
-            <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
+          <svg class="brand-glyph is-animated" viewBox="24 82 143 143" aria-hidden="true">
+            <path class="logo-plane-front" d="M 162.15151,87.384024 43.798318,205.73722 l 48.311349,-0.007 c 40.553123,0 69.927573,-29.94601 69.927643,-70.47572 z"/>
+            <path class="logo-plane-back" d="M 43.798728,205.73722 162.15192,87.384024 l -48.31135,0.0067 c -40.553122,1.5e-5 -69.927569,29.946036 -69.927549,70.475826 z"/>
+            <path class="logo-vein-nib" d="m 145.38787,104.14766 -88.70468,80.77574 -12.8842,17.83999 -11.398151,6.44236 -3.468692,11.39764 c 0,0 7.974849,-2.35545 11.397635,-3.46869 l 6.442627,-11.39789 17.839724,-12.88447 z"/>
           </svg>
           <span>Carregando estante…</span>
         </div>
@@ -529,10 +555,10 @@
   <header class="topbar ws-topbar" id="workspaceTopbar">
     <div class="topbar-left">
       <button type="button" class="brand-home-btn" id="wsHomeBtn" aria-label="Voltar à estante" title="Releaf · Estante">
-        <svg class="brand-glyph" viewBox="0 0 24 24" aria-hidden="true">
-          <path class="logo-plane-back" d="M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z"/>
-          <path class="logo-plane-front" d="M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z"/>
-          <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
+        <svg class="brand-glyph" viewBox="24 82 143 143" aria-hidden="true">
+          <path class="logo-plane-front" d="M 162.15151,87.384024 43.798318,205.73722 l 48.311349,-0.007 c 40.553123,0 69.927573,-29.94601 69.927643,-70.47572 z"/>
+          <path class="logo-plane-back" d="M 43.798728,205.73722 162.15192,87.384024 l -48.31135,0.0067 c -40.553122,1.5e-5 -69.927569,29.946036 -69.927549,70.475826 z"/>
+          <path class="logo-vein-nib" d="m 145.38787,104.14766 -88.70468,80.77574 -12.8842,17.83999 -11.398151,6.44236 -3.468692,11.39764 c 0,0 7.974849,-2.35545 11.397635,-3.46869 l 6.442627,-11.39789 17.839724,-12.88447 z"/>
         </svg>
       </button>
 
@@ -2175,10 +2201,10 @@
 
 <div class="app-loader-backdrop" id="appLoader" role="status" aria-live="polite" hidden>
   <div class="releaf-loader-card">
-    <svg class="brand-glyph is-animated" viewBox="0 0 24 24" aria-hidden="true">
-      <path class="logo-plane-back" d="M4.5 19.5V11.8C4.5 6.8 8.3 3.5 13.3 3.5H19.5L4.5 19.5Z"/>
-      <path class="logo-plane-front" d="M19.5 3.5V11.2C19.5 16.2 15.7 19.5 10.7 19.5H4.5L19.5 3.5Z"/>
-      <path class="logo-vein" d="M4.5 19.5L15.2 8.8"/>
+    <svg class="brand-glyph is-animated" viewBox="24 82 143 143" aria-hidden="true">
+      <path class="logo-plane-front" d="M 162.15151,87.384024 43.798318,205.73722 l 48.311349,-0.007 c 40.553123,0 69.927573,-29.94601 69.927643,-70.47572 z"/>
+      <path class="logo-plane-back" d="M 43.798728,205.73722 162.15192,87.384024 l -48.31135,0.0067 c -40.553122,1.5e-5 -69.927569,29.946036 -69.927549,70.475826 z"/>
+      <path class="logo-vein-nib" d="m 145.38787,104.14766 -88.70468,80.77574 -12.8842,17.83999 -11.398151,6.44236 -3.468692,11.39764 c 0,0 7.974849,-2.35545 11.397635,-3.46869 l 6.442627,-11.39789 17.839724,-12.88447 z"/>
     </svg>
     <span class="releaf-loader-text" id="appLoaderText">Carregando…</span>
   </div>
