@@ -51,8 +51,11 @@ test("pickHomeGreeting selects curated Releaf phrases for shelf and empty states
   assert.equal(pickHomeGreeting({ hasItems: false, rng: () => 0.99 }), HOME_GREETINGS_EMPTY[2]);
 });
 
-test("WELCOME_GUIDE_MARKDOWN is non-empty and explains core reading features", () => {
+test("WELCOME_GUIDE_MARKDOWN is non-empty and includes interactive guide actions", () => {
   assert.ok(WELCOME_GUIDE_MARKDOWN.includes("# Bem-vindo ao Releaf"));
   assert.ok(WELCOME_GUIDE_MARKDOWN.includes("Essencial"));
-  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("Exportar e compartilhar"));
+  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("#releaf-action-topbar"));
+  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("#releaf-action-sidebar"));
+  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("#releaf-action-appearance"));
+  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("#releaf-action-more"));
 });

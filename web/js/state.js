@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.21.0";
+export const APP_VERSION = "0.21.1";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -302,8 +302,6 @@ export const DEFAULT_EBOOK_PREFS = {
   lineHeight: 1.7, // 1.3..2.2
   width: "comfort", // "narrow" | "comfort" | "wide"
   align: "left", // "left" | "justify"
-  virtualBreaks: true,
-  virtualBreakHeight: 900, // 550..1400
 };
 
 const EBOOK_FONTS = ["serif", "sans", "dyslexic", "mono"];
@@ -331,12 +329,6 @@ export function loadEbookPrefs() {
         : DEFAULT_EBOOK_PREFS.lineHeight,
       width: EBOOK_WIDTHS.includes(parsed?.width) ? parsed.width : DEFAULT_EBOOK_PREFS.width,
       align: EBOOK_ALIGNS.includes(parsed?.align) ? parsed.align : DEFAULT_EBOOK_PREFS.align,
-      virtualBreaks: typeof parsed?.virtualBreaks === "boolean"
-        ? parsed.virtualBreaks
-        : DEFAULT_EBOOK_PREFS.virtualBreaks,
-      virtualBreakHeight: typeof parsed?.virtualBreakHeight === "number"
-        ? Math.min(1400, Math.max(550, Math.round(parsed.virtualBreakHeight / 50) * 50))
-        : DEFAULT_EBOOK_PREFS.virtualBreakHeight,
     };
   } catch {
     return { ...DEFAULT_EBOOK_PREFS };

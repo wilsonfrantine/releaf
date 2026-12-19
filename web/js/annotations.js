@@ -2830,6 +2830,14 @@ export class AnnotationsController {
     }
     pop.hidden = false;
     $("viewWorkspace")?.classList.add("has-selection-popover");
+    if (!this._pulsedSelPopoverOnce && S.doc?.isReflow) {
+      this._pulsedSelPopoverOnce = true;
+      pop.classList.remove("is-guide-pulse");
+      void pop.offsetWidth;
+      pop.classList.add("is-guide-pulse");
+      clearTimeout(this._selPulseTimer);
+      this._selPulseTimer = setTimeout(() => pop.classList.remove("is-guide-pulse"), 1800);
+    }
 
     if (isMobileViewport()) {
       pop.classList.add("is-mobile-pos");

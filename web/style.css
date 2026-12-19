@@ -13,21 +13,21 @@
 
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* Light (Warm Editorial) */
+  /* Light (Warm Stone — Papel Fosco) */
   color-scheme: light;
-  --bg-app: #f6f6f4;
-  --bg-canvas: #efefe9;
-  --bg-surface: #ffffff;
-  --bg-elevated: #ffffff;
-  --bg-hover: rgba(15, 23, 42, 0.05);
+  --bg-app: #ecebe5;
+  --bg-canvas: #e3e2db;
+  --bg-surface: #f7f6f2;
+  --bg-elevated: #faf9f6;
+  --bg-hover: rgba(35, 37, 40, 0.055);
   --bg-active: rgba(29, 134, 90, 0.12);
 
-  --border: rgba(15, 23, 42, 0.065);
-  --border-strong: rgba(15, 23, 42, 0.13);
+  --border: rgba(35, 37, 40, 0.10);
+  --border-strong: rgba(35, 37, 40, 0.18);
 
-  --ink: #16181d;
-  --ink-secondary: #4a505c;
-  --ink-muted: #78808e;
+  --ink: #232528;
+  --ink-secondary: #525760;
+  --ink-muted: #767b84;
 
   --accent: #1d865a;
   --accent-hover: #17704b;
@@ -6874,7 +6874,10 @@ mark.search-hit.is-current {
 .reflow-view[data-rotation="180"] .reflow-viewport.is-paged .reflow-article {
   padding-top: 24px;
 }
-.reflow-viewport.is-paged .reflow-chapter-meta {
+.reflow-viewport.is-paged:not(.is-spread) .reflow-chapter-meta {
+  display: none;
+}
+.reflow-viewport.is-paged.is-spread .reflow-chapter-meta {
   height: calc(100cqh - 64px);
   display: flex;
   flex-direction: column;
@@ -6939,34 +6942,6 @@ mark.search-hit.is-current {
   width: 1px;
   height: 1px;
   pointer-events: none;
-}
-
-/* Virtual page break markers in Scroll mode */
-.reflow-page-breaks {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: 4;
-}
-.rf-vpage-break {
-  position: absolute;
-  left: 24px;
-  right: 24px;
-  border-top: 1px dashed var(--rf-border);
-  display: flex;
-  justify-content: flex-end;
-  transform: translateY(-50%);
-}
-.rf-vpage-label {
-  transform: translateY(-50%);
-  padding: 1px 8px;
-  border-radius: var(--r-full);
-  background: var(--rf-bg);
-  border: 1px solid var(--rf-border);
-  font-family: var(--mono);
-  font-size: 10px;
-  letter-spacing: 0.04em;
-  color: var(--rf-muted);
 }
 
 /* Side click navigation cues in Paged mode */
@@ -8929,7 +8904,6 @@ button.lib-status-badge.is-notes-only:hover {
   .reflow-metrics-bar,
   .reflow-margin-comments,
   .reflow-pins-layer,
-  .reflow-page-breaks,
   .rf-paged-edge,
   .reflow-chapter-footer,
   .md-code-copy-btn,
@@ -9368,4 +9342,44 @@ button.lib-status-badge.is-notes-only:hover {
     width: calc(100vw - 24px);
     justify-content: space-between;
   }
+}
+
+/* ── Interactive Welcome Guide Action Links & Target Pulse ── */
+.reflow-content a[data-rf-anchor^="releaf-action-"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  margin: 4px 0;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 42%, var(--border));
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-family: var(--font);
+  font-size: 0.84em;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.reflow-content a[data-rf-anchor^="releaf-action-"]:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  transform: translateY(-1px);
+}
+.reflow-content a[data-rf-anchor^="releaf-action-"] svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@keyframes guideTargetPulse {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 65%, transparent); }
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 25%, transparent); }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+.is-guide-pulse {
+  animation: guideTargetPulse 0.85s ease 2;
 }

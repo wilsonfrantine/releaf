@@ -91,7 +91,7 @@ const THEME_ICONS = {
   auto: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none"/></svg>`,
   dark: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`,
   light: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>`,
-  sepia: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+  sepia: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v3M5.6 10.6l2.1 2.1M18.4 10.6l-2.1 2.1M3 18h18M7 18a5 5 0 0 1 10 0"/></svg>`,
 };
 const PAPER_ORDER = ["original", "sepia", "dark", "night"];
 const PAPER_LABELS = {
@@ -1195,7 +1195,7 @@ function syncBrowserChromeColor() {
       ? "#efe8d8"
       : S.theme === "dark" || (S.theme === "auto" && prefersDark)
         ? "#141517"
-        : "#f6f6f4";
+        : "#ecebe5";
   meta.setAttribute("content", color);
 }
 
@@ -1905,14 +1905,6 @@ function syncEbookPrefsUI() {
     rotBtn.textContent = `${S.ebookRotation || 0}°`;
     rotBtn.classList.toggle("is-active", Boolean(S.ebookRotation));
   }
-  if ($("rfVirtualBreaksGroup")) $("rfVirtualBreaksGroup").hidden = isEbookPaged(p);
-  if ($("rfVirtualBreaksCheck")) $("rfVirtualBreaksCheck").checked = Boolean(p.virtualBreaks);
-  if ($("rfVirtualBreakHeight")) {
-    $("rfVirtualBreakHeight").value = String(p.virtualBreakHeight);
-    $("rfVirtualBreakHeight").disabled = !p.virtualBreaks;
-  }
-  if ($("rfVirtualBreakHeightVal")) $("rfVirtualBreakHeightVal").textContent = `${p.virtualBreakHeight}px`;
-  if ($("rfVirtualBreakHeightWrap")) $("rfVirtualBreakHeightWrap").classList.toggle("is-disabled", !p.virtualBreaks);
 }
 
 function syncDocumentKindUI() {
@@ -3283,7 +3275,42 @@ function bindEvents() {
     const file = new File([WELCOME_GUIDE_MARKDOWN], "Guia-Rapido-Releaf.md", {
       type: "text/markdown",
     });
-    openMainDocument(file, "read");
+    openPrimaryFile(file, { forceRead: true });
+  });
+  const pulseGuideTarget = (node) => {
+    if (!node) return;
+    node.classList.remove("is-guide-pulse");
+    void node.offsetWidth;
+    node.classList.add("is-guide-pulse");
+    clearTimeout(node._guidePulseTimer);
+    node._guidePulseTimer = setTimeout(() => node.classList.remove("is-guide-pulse"), 1800);
+  };
+  window.addEventListener("releaf:guide-action", (e) => {
+    const action = e?.detail?.action;
+    if (!action) return;
+    setTopbarHidden(false);
+    if (action === "topbar") {
+      pulseGuideTarget($("workspaceTopbar"));
+      pulseGuideTarget($("topbarPinBtn"));
+      toast("Esta é a barra superior — toque no alfinete ou em ⋮ para fixá-la.", 3600);
+    } else if (action === "sidebar") {
+      setSidebarOpen(true);
+      pulseGuideTarget($("wsSidebarBtn"));
+    } else if (action === "appearance") {
+      setPillPopover("view");
+      pulseGuideTarget($("desktopViewBtn"));
+    } else if (action === "more") {
+      setPillPopover("more");
+      pulseGuideTarget($("desktopMoreBtn"));
+    } else if (action === "bookmark") {
+      bookmarks.toggleCurrentPage();
+    } else if (action === "cmdk") {
+      palette.open();
+    } else if (action === "export") {
+      openExportHubModal();
+    } else if (action === "home") {
+      showHome();
+    }
   });
   $("jumpBackBtn")?.addEventListener("click", () => reader.jumpBack());
   $("pdfNativeNoteClose")?.addEventListener("click", () => closeNativePdfNotePopover());
@@ -3596,12 +3623,6 @@ async function runExtractPdfText() {
     $("pillFontIncBtn").onclick = () => {
       updateEbookPref("fontSize", clamp(S.ebookPrefs.fontSize + 1, 14, 28));
     };
-  }
-  if ($("rfVirtualBreaksCheck")) {
-    $("rfVirtualBreaksCheck").onchange = (e) => updateEbookPref("virtualBreaks", e.target.checked);
-  }
-  if ($("rfVirtualBreakHeight")) {
-    $("rfVirtualBreakHeight").oninput = (e) => updateEbookPref("virtualBreakHeight", Number(e.target.value));
   }
   if ($("rfLineDecBtn")) {
     $("rfLineDecBtn").onclick = () =>

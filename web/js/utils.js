@@ -365,29 +365,48 @@ export function pickHomeGreeting({ hasItems = false, rng = Math.random } = {}) {
 
 export const WELCOME_GUIDE_MARKDOWN = `# Bem-vindo ao Releaf
 
-Que bom ter você por aqui. Este é um guia rápido para experimentar como o **Releaf** transforma qualquer tela em um espaço calmo de leitura e estudo — tudo rodando **100% no seu aparelho**, sem conta obrigatória.
+Um espaço calmo para ler no seu ritmo — **100% no seu aparelho**, offline e sem conta obrigatória.
 
-## 1. Experimente destacar este trecho
-
-Selecione qualquer frase deste parágrafo para abrir o menu rápido de leitura. Você pode destacar usando a paleta semântica de cores:
-
-- **Essencial** (amarelo): ideias centrais que você quer lembrar.
-- **Conceito** (verde): definições e termos importantes.
-- **Citação** (azul): frases marcantes para reutilizar.
-- **Dúvida** (rosa): pontos para revisar depois.
-- **Conexão** (violeta): ligações com outras leituras.
-
-> *Dica:* ao selecionar um trecho, você também pode adicionar um comentário pessoal ou traduzir/definir a palavra na hora.
-
-## 2. Ajuste o conforto visual
-
-Toque no botão **Aa** na barra superior para escolher a aparência da página (**Original**, **Sépia**, **Escuro** ou **Noturno**), trocar a fonte, ajustar o tamanho da letra e o espaçamento das linhas.
-
-## 3. Leve suas notas para onde quiser
-
-Quando terminar uma leitura, abra o menu **⋮ → Exportar e compartilhar…** para gerar um resumo organizado em Markdown (pronto para Obsidian ou Notion), cartões de revisão para o Anki ou um PDF com suas marcações.
+Toque nos botões abaixo para ver onde cada painel mora.
 
 ---
 
-Pronto! Quando quiser abrir seus próprios livros, artigos ou PDFs do dia a dia, volte para a **Estante** clicando no ícone da folha no canto superior esquerdo. Boa leitura!
+## 1. Barra superior e painel lateral
+
+- A **barra superior** some ao rolar para baixo e volta ao rolar um pouco para cima. Quer deixá-la fixa? Use \`Fixar barra\` no topo ou no menu \`⋮\`.
+  - [Mostrar barra superior](#releaf-action-topbar)
+- O **painel lateral** guarda **Sumário**, **Anotações** e **Favoritos**. Abra pelo ícone no canto superior esquerdo ou pela tecla \`[\`.
+  - [Abrir painel lateral](#releaf-action-sidebar)
+
+---
+
+## 2. Aparência e conforto (\`Aa\`)
+
+Em \`Aa\` você escolhe o tema da página (*Original*, *Sépia*, *Escuro*, *Noturno*) e o contraste da letra. Em **EPUB, MD e TXT** também ajusta fonte, tamanho e paginação; em **PDF**, zoom, disposição e rotação.
+
+[Abrir painel Aa](#releaf-action-appearance)
+
+---
+
+## 3. Selecionar e destacar por cor
+
+Experimente **selecionar esta frase agora**: a barra rápida de seleção aparece com as cores de destaque, comentário, tradução e busca.
+
+🟡 **Essencial** · 🟢 **Conceito** · 🔵 **Citação** · 🔴 **Dúvida** · 🟣 **Conexão**
+
+> Em **PDF**, o botão \`Anotar\` (\`A\`) libera ainda caneta livre e formas geométricas.
+
+---
+
+## 4. Mais ações no menu \`⋮\`
+
+O menu \`⋮\` reúne \`Tela cheia\` (\`F\`), \`Marcar página\` (\`B\`), \`Imprimir\`, \`Exportar e compartilhar…\` e, quando você abre um **PDF**, ferramentas de páginas (*Extrair*, *Dividir* e *Juntar*). No computador, \`⌘K\` também abre qualquer comando na hora.
+
+[Abrir menu ⋮](#releaf-action-more)
+
+---
+
+Pronto para seus próprios arquivos? Volte à **Estante** — e, se quiser sincronizar notas entre aparelhos, use o ícone da nuvem no topo.
+
+[Voltar para a Estante](#releaf-action-home)
 `;

@@ -32,7 +32,7 @@
       (resolved === "auto" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
     const meta = document.getElementById("themeColorMeta");
     if (meta) {
-      meta.setAttribute("content", resolved === "sepia" ? "#efe8d8" : isDark ? "#141517" : "#f6f6f4");
+      meta.setAttribute("content", resolved === "sepia" ? "#efe8d8" : isDark ? "#141517" : "#ecebe5");
     }
     const inkRaw = localStorage.getItem("releaf-paper-ink");
     const ink =

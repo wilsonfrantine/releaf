@@ -100,7 +100,6 @@ export class ReflowReaderController {
     this.article = $("reflowArticle");
     this.chapterMeta = $("reflowChapterMeta");
     this.content = $("reflowContent");
-    this.pageBreaksLayer = $("reflowPageBreaks");
     this.marginComments = $("reflowMarginComments");
     this.pinsLayer = $("reflowPinsLayer");
     this.pagedSentinel = $("reflowPagedSentinel");
@@ -139,6 +138,14 @@ export class ReflowReaderController {
         e.preventDefault();
         const chAttr = link.getAttribute("data-rf-chapter");
         const anchorId = link.getAttribute("data-rf-anchor") || "";
+        if (anchorId.startsWith("releaf-action-") && S.doc?.name === "Guia-Rapido-Releaf.md") {
+          window.dispatchEvent(
+            new CustomEvent("releaf:guide-action", {
+              detail: { action: anchorId.slice("releaf-action-".length) },
+            }),
+          );
+          return;
+        }
         const targetCh = chAttr != null && chAttr !== "" ? Number(chAttr) : S.chapterIndex;
         if (Number.isFinite(targetCh)) {
           if (anchorId && (await this.#tryOpenFootnote(link, targetCh, anchorId))) {
@@ -235,7 +242,6 @@ export class ReflowReaderController {
             }
             this.#syncEdgeButtons();
           } else {
-            this.renderVirtualPageBreaks();
             this.renderMarginComments();
           }
           this.updateMetricsUI();
@@ -433,8 +439,6 @@ export class ReflowReaderController {
         if (this.isPaged()) {
           this.measurePagedColumns();
           this.#syncEdgeButtons();
-        } else {
-          this.renderVirtualPageBreaks();
         }
         this.updateMetricsUI();
         this.renderMarginComments();
@@ -479,7 +483,6 @@ export class ReflowReaderController {
       this.chapterMeta.replaceChildren();
       this.chapterMeta.hidden = false;
     }
-    if (this.pageBreaksLayer) this.pageBreaksLayer.replaceChildren();
     if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
     if (this.marginComments) {
       this.marginComments.innerHTML = "";
@@ -523,14 +526,12 @@ export class ReflowReaderController {
       requestAnimationFrame(() => {
         this.#syncSpreadClass();
         if (isPaged) {
-          if (this.pageBreaksLayer) this.pageBreaksLayer.replaceChildren();
           this.measurePagedColumns();
         } else {
           this.pagedIndex = 0;
           this.pagedTotal = 1;
           if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
           if (this.viewport) this.viewport.scrollLeft = 0;
-          this.renderVirtualPageBreaks();
         }
         this.#syncEdgeButtons();
         this.renderMarginComments();
@@ -559,8 +560,10 @@ export class ReflowReaderController {
     const chapter = loaded || chapters[chIdx];
     this.#renderChapterMeta(chapter, chIdx, chapters.length);
     this.content.innerHTML = chapter?.html || "";
+    if (S.doc?.name === "Guia-Rapido-Releaf.md") {
+      this.#decorateGuideActionLinks();
+    }
     if (this.pinsLayer) this.pinsLayer.innerHTML = "";
-    if (this.pageBreaksLayer) this.pageBreaksLayer.replaceChildren();
 
     this.#syncFooterButtons(chIdx, chapters.length);
     this.renderChapterAnnotations();
@@ -593,7 +596,6 @@ export class ReflowReaderController {
         } else {
           this.viewport.scrollTop = 0;
         }
-        this.renderVirtualPageBreaks();
         this.renderMarginComments();
       }
       this.#syncEdgeButtons();
@@ -765,55 +767,20 @@ export class ReflowReaderController {
     this.chapterMeta.append(el("span", "rf-meta-count", `Capítulo ${chIdx + 1} de ${total}`));
   }
 
-  renderVirtualPageBreaks() {
-    if (!this.pageBreaksLayer) return;
-    this.pageBreaksLayer.replaceChildren();
-    if (
-      !S.doc?.isReflow ||
-      this.isPaged() ||
-      !S.ebookPrefs.virtualBreaks ||
-      !this.content ||
-      !this.article
-    ) {
-      return;
-    }
-
-    const step = clamp(Number(S.ebookPrefs.virtualBreakHeight) || 900, 550, 1400);
-    const contentTop = this.content.offsetTop;
-    const contentBottom = contentTop + this.content.offsetHeight;
-    if (contentBottom - contentTop < step * 1.15) return;
-
-    const artRect = this.article.getBoundingClientRect();
-    const blockBottoms = [];
-    for (const blk of this.content.querySelectorAll("p, h1, h2, h3, h4, blockquote, pre, ul, ol, table, hr, figure")) {
-      const bRect = blk.getBoundingClientRect();
-      if (!bRect.height) continue;
-      blockBottoms.push(bRect.bottom - artRect.top);
-    }
-
-    let cursorY = contentTop;
-    let pageNum = 2;
-    const tolerance = 140;
-    const tailMargin = 120;
-
-    while (cursorY + step < contentBottom - tailMargin) {
-      const target = cursorY + step;
-      let bestY = null;
-      let bestDist = Infinity;
-      for (const b of blockBottoms) {
-        if (b <= cursorY + step * 0.55 || b >= contentBottom - tailMargin) continue;
-        const d = Math.abs(b - target);
-        if (d <= tolerance && d < bestDist) {
-          bestDist = d;
-          bestY = b;
-        }
-      }
-      const breakY = bestY ?? target;
-      const line = el("div", "rf-vpage-break");
-      line.style.top = `${Math.round(breakY)}px`;
-      line.appendChild(el("span", "rf-vpage-label", `Pág. ${pageNum++}`));
-      this.pageBreaksLayer.appendChild(line);
-      cursorY = breakY;
+  #decorateGuideActionLinks() {
+    if (!this.content) return;
+    const ICONS = {
+      topbar: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>`,
+      sidebar: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>`,
+      appearance: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h6M7 4l-4 16M7 4l4 16M4.5 14h5M15 20v-7a3 3 0 0 1 6 0v7M15 16h6"/></svg>`,
+      more: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg>`,
+      home: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+    };
+    for (const a of this.content.querySelectorAll('a[data-rf-anchor^="releaf-action-"]')) {
+      const action = (a.getAttribute("data-rf-anchor") || "").slice("releaf-action-".length);
+      const markup = ICONS[action];
+      if (!markup || a.querySelector("svg")) continue;
+      a.insertAdjacentHTML("afterbegin", markup);
     }
   }
 
