@@ -1035,6 +1035,25 @@ export class AnnotationsController {
       this.onLookupSelection?.("translate", { ...this.pendingSelection }, text);
     });
 
+    $("selSearchBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!this.pendingSelection) return;
+      const text = extractCleanSelection();
+      if (!text) return;
+      this.onLookupSelection?.("doc", { ...this.pendingSelection }, text);
+    });
+
+    $("selHighlightBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      if (!this.pendingSelection) return;
+      this.createHighlightFromSelection(S.annotColor, false);
+    });
+
+    $("selMoreBtn")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.setSelectionPopoverExpanded(!$("selectionPopover")?.classList.contains("is-expanded"));
+    });
+
     $("selLookupBtn")?.addEventListener("click", (e) => {
       e.stopPropagation();
       if (!this.pendingSelection) return;
@@ -2877,11 +2896,20 @@ export class AnnotationsController {
     pop.style.top = `${Math.round(top)}px`;
   }
 
+  /** Mobile only: swap the compact quick-actions row for the colors/comment row. */
+  setSelectionPopoverExpanded(expanded) {
+    const pop = $("selectionPopover");
+    if (!pop) return;
+    pop.classList.toggle("is-expanded", Boolean(expanded));
+    $("selMoreBtn")?.setAttribute("aria-expanded", expanded ? "true" : "false");
+  }
+
   hideSelectionPopover() {
     const pop = $("selectionPopover");
     if (pop) {
       pop.hidden = true;
       pop.classList.remove("is-top-dock");
+      this.setSelectionPopoverExpanded(false);
     }
     $("viewWorkspace")?.classList.remove("has-selection-popover");
     this._mobileTopDock = false;

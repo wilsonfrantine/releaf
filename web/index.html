@@ -996,30 +996,40 @@
 
       <!-- Selection Highlight & Copy Popover -->
       <div class="selection-popover" id="selectionPopover" hidden>
-        <button type="button" class="icon-btn sm" id="selCopyBtn" title="Copiar texto selecionado" aria-label="Copiar texto selecionado">
+        <button type="button" class="icon-btn sm sel-core" id="selCopyBtn" title="Copiar texto selecionado" aria-label="Copiar texto selecionado">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         </button>
-        <span class="pill-divider" aria-hidden="true"></span>
-        <button type="button" class="color-dot" data-sel-color="yellow" style="--swatch:#eab308" title="Essencial" aria-label="Essencial"></button>
-        <button type="button" class="color-dot" data-sel-color="green" style="--swatch:#22c55e" title="Conceito" aria-label="Conceito"></button>
-        <button type="button" class="color-dot" data-sel-color="blue" style="--swatch:#3b82f6" title="Citação" aria-label="Citação"></button>
-        <button type="button" class="color-dot" data-sel-color="rose" style="--swatch:#f43f5e" title="Dúvida" aria-label="Dúvida"></button>
-        <button type="button" class="color-dot" data-sel-color="sepia" style="--swatch:#9b6df0" title="Conexão" aria-label="Conexão"></button>
-        <button type="button" class="color-dot" data-sel-color="orange" style="--swatch:#f97316" title="Na prática" aria-label="Na prática" hidden></button>
-        <button type="button" class="color-dot" data-sel-color="cyan" style="--swatch:#06b6d4" title="Exemplo" aria-label="Exemplo" hidden></button>
-        <button type="button" class="color-dot" data-sel-color="slate" style="--swatch:#64748b" title="Revisar" aria-label="Revisar" hidden></button>
-        <span class="pill-divider" aria-hidden="true"></span>
-        <button type="button" class="btn btn-ghost sm sel-comment-btn" id="selCommentBtn" title="Comentar seleção" aria-label="Comentar seleção">
+        <button type="button" class="icon-btn sm sel-mobile-only sel-core" id="selHighlightBtn" title="Destacar com a cor atual" aria-label="Destacar com a cor atual">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l-6 6v3h9l3-3"/><path d="M22 12l-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+        </button>
+        <span class="pill-divider sel-extra sel-div-lead" aria-hidden="true"></span>
+        <button type="button" class="color-dot sel-extra" data-sel-color="yellow" style="--swatch:#eab308" title="Essencial" aria-label="Essencial"></button>
+        <button type="button" class="color-dot sel-extra" data-sel-color="green" style="--swatch:#22c55e" title="Conceito" aria-label="Conceito"></button>
+        <button type="button" class="color-dot sel-extra" data-sel-color="blue" style="--swatch:#3b82f6" title="Citação" aria-label="Citação"></button>
+        <button type="button" class="color-dot sel-extra" data-sel-color="rose" style="--swatch:#f43f5e" title="Dúvida" aria-label="Dúvida"></button>
+        <button type="button" class="color-dot sel-extra" data-sel-color="sepia" style="--swatch:#9b6df0" title="Conexão" aria-label="Conexão"></button>
+        <button type="button" class="color-dot sel-extra" data-sel-color="orange" style="--swatch:#f97316" title="Na prática" aria-label="Na prática" hidden></button>
+        <button type="button" class="color-dot sel-extra" data-sel-color="cyan" style="--swatch:#06b6d4" title="Exemplo" aria-label="Exemplo" hidden></button>
+        <button type="button" class="color-dot sel-extra" data-sel-color="slate" style="--swatch:#64748b" title="Revisar" aria-label="Revisar" hidden></button>
+        <span class="pill-divider sel-extra" aria-hidden="true"></span>
+        <button type="button" class="btn btn-ghost sm sel-comment-btn sel-extra" id="selCommentBtn" title="Comentar seleção" aria-label="Comentar seleção">
           <span class="sel-comment-dot" id="selCommentDot" aria-hidden="true"></span>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
           <span class="sel-comment-label">Comentar</span>
         </button>
-        <span class="pill-divider" aria-hidden="true"></span>
-        <button type="button" class="icon-btn sm" id="selTranslateBtn" title="Traduzir seleção" aria-label="Traduzir seleção">
+        <span class="pill-divider sel-core" aria-hidden="true"></span>
+        <button type="button" class="icon-btn sm sel-core" id="selTranslateBtn" title="Traduzir seleção" aria-label="Traduzir seleção">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8l6 6"/><path d="M4 14l6-6 2-3"/><path d="M2 5h12"/><path d="M7 2h1"/><path d="M22 22l-5-10-5 10"/><path d="M14 18h6"/></svg>
         </button>
-        <button type="button" class="icon-btn sm" id="selLookupBtn" title="Definir e pesquisar" aria-label="Definir e pesquisar">
+        <button type="button" class="icon-btn sm sel-core" id="selLookupBtn" title="Definir e pesquisar" aria-label="Definir e pesquisar">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        </button>
+        <button type="button" class="icon-btn sm sel-core" id="selSearchBtn" title="Buscar no documento" aria-label="Buscar no documento">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="11.5" cy="14" r="2.5"/><path d="M13.3 15.8L15.5 18"/></svg>
+        </button>
+        <button type="button" class="icon-btn sm sel-mobile-only" id="selMoreBtn" title="Mais opções" aria-label="Mais opções" aria-expanded="false">
+          <svg class="sel-more-open" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
+          <svg class="sel-more-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
         </button>
       </div>
 

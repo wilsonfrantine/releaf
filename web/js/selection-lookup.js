@@ -428,7 +428,10 @@ export class SelectionLookupController {
     const saveBtn = $("lookupSaveNoteBtn");
     const extLink = $("lookupExtLink");
     const hasResult = Boolean(this.resultText);
-    if (copyBtn) copyBtn.hidden = !hasResult;
+    if (copyBtn) {
+      copyBtn.hidden = !hasResult;
+      copyBtn.textContent = this.activeTab === "translate" ? "Copiar tradução" : "Copiar";
+    }
     if (saveBtn) saveBtn.hidden = !hasResult || !this.selSnapshot;
 
     if (extLink) {
