@@ -1342,6 +1342,21 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .home-cloud-popover[hidden] {
   display: none !important;
 }
+.cloud-summary-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  background: var(--bg-soft, rgba(128, 128, 128, 0.08));
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  line-height: 1.35;
+}
+.cloud-summary-text {
+  min-width: 0;
+}
 .cloud-pop-head {
   display: flex;
   align-items: center;
@@ -8387,11 +8402,34 @@ button.lib-status-badge.is-notes-only:hover {
   font-size: 10px;
   color: var(--ink-muted);
 }
+.lib-storage-info.is-warning {
+  color: #d97706;
+}
 .lib-empty {
   padding: 36px 16px;
   text-align: center;
   color: var(--ink-muted);
   font-size: 13px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.lib-empty[hidden] {
+  display: none !important;
+}
+.lib-empty-msg {
+  margin: 0;
+}
+.outline-empty-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.45;
 }
 
 .lib-foot {
@@ -9035,3 +9073,299 @@ button.lib-status-badge.is-notes-only:hover {
 
 
 
+
+/* ── Bloco 2: Unified Home Greeting, Continue Reading, Read Badge, Welcome Guide, Export Hub & Finish Cards ── */
+.home-hero-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 2px 2px 0;
+}
+.home-card:not(.has-books) .home-hero-head {
+  align-items: center;
+  text-align: center;
+  padding-bottom: 2px;
+}
+.home-greeting {
+  margin: 0;
+  font-family: "Literata", Georgia, serif;
+  font-size: clamp(22px, 2.8vw, 28px);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+.home-greeting-sub {
+  margin: 0;
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  line-height: 1.45;
+}
+
+.home-resume-row {
+  margin-top: 6px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.home-resume-row[hidden] {
+  display: none !important;
+}
+.home-resume-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  padding: 6px 14px 6px 8px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
+  background: var(--accent-soft);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease), transform 0.12s var(--ease);
+}
+.home-resume-pill:hover {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+  transform: translateY(-1px);
+}
+.home-resume-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font-size: 10px;
+  flex: none;
+}
+.home-resume-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.home-resume-label strong {
+  font-weight: 600;
+}
+.home-resume-meta {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.home-welcome-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-app) 45%, transparent);
+  font-size: 12.5px;
+}
+.home-welcome-hint {
+  color: var(--ink-muted);
+}
+.home-welcome-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: opacity 0.14s ease, background-color 0.14s ease;
+}
+.home-welcome-link:hover {
+  background: var(--accent-soft);
+}
+
+.lib-done-badge {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
+  pointer-events: none;
+  z-index: 2;
+}
+.lib-list-done-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.export-hub-dialog {
+  max-width: 440px;
+  width: calc(100vw - 32px);
+}
+.export-hub-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.export-hub-sub {
+  margin: 3px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+.export-hub-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.export-hub-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-app);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.export-hub-item:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--bg-surface);
+}
+.export-hub-item:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.export-hub-item[hidden] {
+  display: none !important;
+}
+.export-hub-item svg {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  flex: none;
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.export-hub-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.export-hub-copy strong {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.export-hub-copy span {
+  font-size: 12px;
+  color: var(--ink-muted);
+  line-height: 1.38;
+}
+
+.reflow-finish-card {
+  margin: 40px 0 18px;
+  padding: 20px 22px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+.reflow-finish-card[hidden] {
+  display: none !important;
+}
+.finish-card-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--accent);
+}
+.finish-card-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.finish-card-meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.finish-card-actions {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pdf-finish-banner {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 42;
+  max-width: min(560px, calc(100vw - 24px));
+  width: max-content;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.pdf-finish-banner[hidden] {
+  display: none !important;
+}
+.pdf-finish-banner .finish-card-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pdf-finish-banner .finish-card-actions {
+  margin-top: 0;
+}
+
+@media (max-width: 600px) {
+  .pdf-finish-banner {
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    width: calc(100vw - 24px);
+    justify-content: space-between;
+  }
+}

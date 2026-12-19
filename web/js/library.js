@@ -28,7 +28,19 @@ import {
   requestPersistentStorage,
   wipeAllReleafData,
 } from "./storage.js";
-import { $, clamp, debounce, el, fmtSize, hideAppLoader, showAppLoader, toast } from "./utils.js";
+import {
+  $,
+  clamp,
+  classifyDocumentProfile,
+  debounce,
+  el,
+  fmtSize,
+  hideAppLoader,
+  pickHomeGreeting,
+  resolveDocumentProfile,
+  showAppLoader,
+  toast,
+} from "./utils.js";
 
 const DEFAULT_CACHE_MAX_BYTES = 500 * 1024 * 1024;
 const MANUAL_CACHE_CONFIRM_BYTES = 100 * 1024 * 1024;
@@ -404,6 +416,29 @@ export class LibraryController {
         e.currentTarget.scrollIntoView?.({ block: "nearest" });
       }
     });
+    $("bookCtxToggleCategoryBtn")?.addEventListener("click", async () => {
+      const item = this._contextMenuItem;
+      this.closeContextMenu();
+      if (!item?.key) return;
+      const curProfile = resolveDocumentProfile(item);
+      const nextCategory = curProfile === "reading" ? "document" : "reading";
+      const updated = {
+        ...item,
+        docCategory: nextCategory,
+        docCategorySource: "user",
+      };
+      await idbSaveLibraryMeta(updated);
+      const idx = S.libraryItems.findIndex((x) => x.key === item.key);
+      if (idx >= 0) S.libraryItems[idx] = updated;
+      this.renderShelf();
+      this.onLibraryMutated?.();
+      toast(
+        nextCategory === "reading"
+          ? "Marcado como leitura longa."
+          : "Marcado como documento rápido.",
+        2200,
+      );
+    });
     $("bookCtxGuideBtn")?.addEventListener("click", () => {
       this.closeContextMenu();
       this.onOpenStorageGuide?.();
@@ -439,6 +474,7 @@ export class LibraryController {
         btn.classList.toggle("is-active", next);
       }
     };
+    this._setSettingsDrawerOpen = setSettingsDrawerOpen;
     $("libSettingsBtn")?.addEventListener("click", () => {
       const panel = $("libSettingsPanel");
       setSettingsDrawerOpen(panel ? panel.hidden : false);
@@ -557,19 +593,47 @@ export class LibraryController {
     });
 
     const resetAllBtn = $("libResetAllDataBtn");
-    resetAllBtn?.addEventListener("click", async () => {
-      const ok = window.confirm(
-        "Apagar TODOS os dados do Releaf neste dispositivo?\n\nIsso removerá a estante, arquivos offline, anotações, favoritos, progresso, preferências e cache local. Exporte um backup .json antes se quiser preservar suas notas."
-      );
-      if (!ok) return;
+    const resetModal = $("resetAllDataModal");
+    const closeResetModal = () => {
+      if (resetModal) resetModal.hidden = true;
+    };
+    resetAllBtn?.addEventListener("click", () => {
+      if (!resetModal) return;
+      const totalFiles = S.libraryItems.length;
+      const totalAnnots = S.libraryItems.reduce((acc, it) => acc + (Number(it.annotCount) || 0), 0);
+      const summaryEl = $("resetAllDataSummary");
+      if (summaryEl) {
+        const parts = [];
+        if (totalFiles > 0) parts.push(`${totalFiles} ${totalFiles === 1 ? "arquivo na estante" : "arquivos na estante"}`);
+        if (totalAnnots > 0) parts.push(`${totalAnnots} ${totalAnnots === 1 ? "anotação" : "anotações"}`);
+        summaryEl.textContent = parts.length
+          ? `Isso vai remover ${parts.join(" e ")}, além das cópias offline e preferências deste aparelho.`
+          : "Isso vai limpar suas preferências e dados locais deste aparelho.";
+      }
+      resetModal.hidden = false;
+      $("resetAllCancelBtn")?.focus();
+    });
+    $("resetAllCancelBtn")?.addEventListener("click", closeResetModal);
+    resetModal?.addEventListener("click", (e) => {
+      if (e.target === resetModal) closeResetModal();
+    });
+    $("resetAllBackupBtn")?.addEventListener("click", () => {
+      $("libExportBackupBtn")?.click();
+    });
+    $("resetAllConfirmBtn")?.addEventListener("click", async () => {
+      closeResetModal();
       showAppLoader("Apagando dados locais…");
       try {
         await wipeAllReleafData();
       } finally {
         hideAppLoader();
       }
-      toast("Todos os dados locais foram apagados. Recarregando…", 2000);
+      toast("Tudo limpo neste aparelho. Recarregando…", 2000);
       setTimeout(() => location.reload(), 350);
+    });
+
+    $("libClearFiltersBtn")?.addEventListener("click", () => {
+      this.clearFilters();
     });
 
     $("pinDocOfflineBtn")?.addEventListener("click", () => this.togglePinCurrentDoc());
@@ -697,9 +761,45 @@ export class LibraryController {
     btn.classList.toggle("is-active", isPinned);
   }
 
+  clearFilters() {
+    this.query = "";
+    this.filter = "all";
+    this.onlyOffline = false;
+    this.onlyWithNotes = false;
+    const searchInput = $("libSearchInput");
+    if (searchInput) searchInput.value = "";
+    document.querySelectorAll("[data-lib-filter]").forEach((b) => {
+      const active = b.dataset.libFilter === "all";
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    const offBtn = $("libFilterOfflineBtn");
+    if (offBtn) {
+      offBtn.classList.remove("is-active");
+      offBtn.setAttribute("aria-pressed", "false");
+    }
+    const notesBtn = $("libFilterNotesBtn");
+    if (notesBtn) {
+      notesBtn.classList.remove("is-active");
+      notesBtn.setAttribute("aria-pressed", "false");
+    }
+    this.#syncFilterToggleBadge();
+    this.renderShelf();
+  }
+
+  openStorageSettings() {
+    if (!S.showingHome) {
+      this.onRequestShelf?.();
+    }
+    this._setSettingsDrawerOpen?.(true);
+    const details = $("libStorageDetails");
+    if (details) details.open = true;
+    $("libCacheLimitSelect")?.focus();
+  }
+
   async updateStorageBanner() {
     const elInfo = $("libStorageInfo");
-    if (!elInfo) return;
+    const elSettingsSummary = $("libSettingsStorageSummary");
     const est = await estimateStorageUsage();
     const cachedBytes = S.libraryItems.reduce((acc, it) => acc + (it.hasFile ? it.size || 0 : 0), 0);
     const pointerCount = S.libraryItems.filter((it) => it.hasHandle && !it.hasFile).length;
@@ -710,20 +810,31 @@ export class LibraryController {
         Boolean(it.cloudAppFile || it.onedriveItemId || it.driveFileId),
     ).length;
     const budgetBytes = (Number(S.libraryPrefs.cacheMaxMb) || 500) * 1024 * 1024;
-    const parts = [`${S.libraryItems.length} ${S.libraryItems.length === 1 ? "livro" : "livros"}`];
-    if (pointerCount > 0) {
-      parts.push(`${pointerCount} direto da sua pasta`);
+    const nearLimit = budgetBytes > 0 && cachedBytes / budgetBytes >= 0.85;
+
+    if (elInfo) {
+      const countLabel = `${S.libraryItems.length} ${S.libraryItems.length === 1 ? "arquivo" : "arquivos"}`;
+      elInfo.textContent = nearLimit ? `${countLabel} · espaço quase cheio` : countLabel;
+      elInfo.classList.toggle("is-warning", nearLimit);
     }
-    if (cloudCount > 0) {
-      parts.push(`${cloudCount} na nuvem`);
+
+    if (elSettingsSummary) {
+      const detailParts = [];
+      if (cachedBytes > 0) {
+        detailParts.push(`${fmtSize(cachedBytes)} de ${fmtSize(budgetBytes)} usados offline`);
+      } else if (est.usage > 0 && pointerCount === 0) {
+        detailParts.push(`${fmtSize(est.usage)} usados por notas e capas`);
+      }
+      if (pointerCount > 0) {
+        detailParts.push(`${pointerCount} ${pointerCount === 1 ? "aberto direto da pasta" : "abertos direto da pasta"}`);
+      }
+      if (cloudCount > 0) {
+        detailParts.push(`${cloudCount} na nuvem`);
+      }
+      elSettingsSummary.textContent = detailParts.length
+        ? detailParts.join(" · ")
+        : "Nenhum arquivo salvo offline ainda.";
     }
-    if (cachedBytes > 0) {
-      parts.push(`${fmtSize(cachedBytes)} de ${fmtSize(budgetBytes)} usados`);
-    } else if (est.usage > 0 && pointerCount === 0) {
-      parts.push(`${fmtSize(est.usage)} em uso`);
-    }
-    if (est.persisted) parts.push("protegido");
-    elInfo.textContent = parts.join(" · ");
   }
 
   async openModal() {
@@ -940,6 +1051,21 @@ export class LibraryController {
       driveFileId,
     });
 
+    const hasOutline = Boolean(doc.outline?.length || existing?.hasOutline);
+    const keepUserCategory =
+      existing?.docCategorySource === "user" &&
+      (existing?.docCategory === "reading" || existing?.docCategory === "document");
+    const docCategory = keepUserCategory
+      ? existing.docCategory
+      : classifyDocumentProfile({
+          kind: doc.isReflow ? doc.kind : "pdf",
+          name: doc.name,
+          title: doc.title || doc.name,
+          pageCount: doc.pageCount || 1,
+          hasOutline,
+        });
+    const docCategorySource = keepUserCategory ? "user" : "auto";
+
     const entry = {
       key,
       name: doc.name,
@@ -949,6 +1075,9 @@ export class LibraryController {
       formatLabel: doc.formatLabel || (doc.isReflow ? doc.kind.toUpperCase() : "PDF"),
       size: doc.size || 0,
       pageCount: doc.pageCount || 1,
+      hasOutline,
+      docCategory,
+      docCategorySource,
       coverDataUrl,
       coverVersion: coverDataUrl ? coverVersion : 0,
       hasCloudCover: coverUpgraded ? false : Boolean(existing?.hasCloudCover),
@@ -1075,7 +1204,10 @@ export class LibraryController {
     const file = S.doc.file;
     const impact = await this.simulateEntryCacheImpact(file.size || 0, key, { useAutoCap: false });
     if (!impact.fitsInCap) {
-      toast(`Arquivo excede o limite de cache local disponível (${fmtSize(impact.capBytes)}). Ajuste o orçamento nas configurações da estante.`);
+      toast(`Esse arquivo é maior que o espaço reservado (${fmtSize(impact.capBytes)}).`, 5500, {
+        actionLabel: "Ajustar limite",
+        onAction: () => this.openStorageSettings(),
+      });
       return;
     }
     if (
@@ -1092,7 +1224,10 @@ export class LibraryController {
     }
     const saved = await this.saveEntryFileCache(key, file, { pinned: true });
     if (!saved.ok) {
-      toast("Não foi possível salvar no armazenamento local (espaço insuficiente).");
+      toast("Faltou espaço neste aparelho para salvar a cópia offline.", 4800, {
+        actionLabel: "Ajustar limite",
+        onAction: () => this.openStorageSettings(),
+      });
       return;
     }
     toast("Salvo como sempre disponível ✓", 2400);
@@ -1237,15 +1372,15 @@ export class LibraryController {
       }
       this.closeModal();
       if (res?.reason === "offline") {
-        toast(`Sem internet para baixar "${meta.name}" do ${providerLabel}.`, 3600);
+        toast(`Sem conexão para baixar "${meta.name}" do ${providerLabel} agora.`, 3600);
       } else if (res?.reason === "session-expired") {
-        toast(`Sessão do ${providerLabel} expirada. Reconecte no botão da nuvem para baixar "${meta.name}".`, 3800);
+        toast(`Por segurança, o ${providerLabel} pede para confirmar seu acesso novamente. Suas notas aqui continuam seguras.`, 4600);
       } else if (res?.reason === "unconfigured") {
-        toast(`Configure o ${providerLabel} nas opções da estante para abrir "${meta.name}".`, 3600);
+        toast(`Conecte o ${providerLabel} no botão da nuvem para abrir "${meta.name}".`, 3600);
       } else if (res?.reason === "not-found") {
-        toast(`"${meta.name}" não foi encontrado no ${providerLabel}.`, 3600);
+        toast(`Não encontramos "${meta.name}" no ${providerLabel}.`, 3600);
       } else {
-        toast(`Não foi possível abrir "${meta.name}" do ${providerLabel} — tente novamente.`, 3600);
+        toast(`Não conseguimos abrir "${meta.name}" do ${providerLabel} agora. Tente novamente em instantes.`, 3600);
       }
       return;
     }
@@ -1296,7 +1431,10 @@ export class LibraryController {
             useAutoCap: false,
           });
           if (!impact.fitsInCap) {
-            toast(`Arquivo excede o limite de cache local disponível (${fmtSize(impact.capBytes)}). Ajuste o orçamento nas configurações da estante.`);
+            toast(`Esse arquivo é maior que o espaço reservado (${fmtSize(impact.capBytes)}).`, 5500, {
+              actionLabel: "Ajustar limite",
+              onAction: () => this.openStorageSettings(),
+            });
             return;
           }
           if (
@@ -1328,7 +1466,10 @@ export class LibraryController {
           useAutoCap: false,
         });
         if (!impact.fitsInCap) {
-          toast(`Arquivo excede o limite de cache local disponível (${fmtSize(impact.capBytes)}).`);
+          toast(`Esse arquivo é maior que o espaço reservado (${fmtSize(impact.capBytes)}).`, 5500, {
+            actionLabel: "Ajustar limite",
+            onAction: () => this.openStorageSettings(),
+          });
           return;
         }
         if (
@@ -1348,7 +1489,10 @@ export class LibraryController {
           toast("Salvo como sempre disponível ✓", 2400);
           return;
         }
-        toast("Não foi possível salvar no armazenamento local (espaço insuficiente).");
+        toast("Faltou espaço neste aparelho para salvar a cópia offline.", 4800, {
+          actionLabel: "Ajustar limite",
+          onAction: () => this.openStorageSettings(),
+        });
         return;
       }
       toast(
@@ -1431,7 +1575,12 @@ export class LibraryController {
     if ($("bookCtxTitle")) $("bookCtxTitle").textContent = item.title || item.name || "";
     if ($("bookCtxStatus")) $("bookCtxStatus").textContent = this.#describeItemLocation(item);
     if ($("bookCtxOpenLabel")) {
-      $("bookCtxOpenLabel").textContent = !item.hasFile && !item.hasHandle && hasCloud ? "Baixar e abrir" : "Abrir livro";
+      $("bookCtxOpenLabel").textContent = !item.hasFile && !item.hasHandle && hasCloud ? "Baixar e abrir" : "Abrir";
+    }
+    if ($("bookCtxToggleCategoryLabel")) {
+      const profile = resolveDocumentProfile(item);
+      $("bookCtxToggleCategoryLabel").textContent =
+        profile === "reading" ? "Marcar como documento rápido" : "Marcar como leitura";
     }
     const pinBtn = $("bookCtxPinBtn");
     if (pinBtn) {
@@ -1690,6 +1839,52 @@ export class LibraryController {
     return wrap;
   }
 
+  #renderHomeGreeting({ hasItems = false, ongoingItem = null } = {}) {
+    const titleEl = $("homeGreeting");
+    const subEl = $("homeGreetingSub");
+    const resumeRow = $("homeResumeRow");
+    if (titleEl) {
+      if (hasItems) {
+        if (!this._sessionGreetingShelf) {
+          this._sessionGreetingShelf = pickHomeGreeting({ hasItems: true });
+        }
+        titleEl.textContent = this._sessionGreetingShelf;
+      } else {
+        if (!this._sessionGreetingEmpty) {
+          this._sessionGreetingEmpty = pickHomeGreeting({ hasItems: false });
+        }
+        titleEl.textContent = this._sessionGreetingEmpty;
+      }
+    }
+    if (subEl) {
+      if (!hasItems) {
+        subEl.textContent = "Traga um livro, artigo ou documento para ler com calma, sem distrações.";
+        subEl.hidden = false;
+      } else if (ongoingItem) {
+        subEl.hidden = true;
+      } else {
+        subEl.textContent = "Seus arquivos e leituras, prontos neste aparelho.";
+        subEl.hidden = false;
+      }
+    }
+    if (resumeRow) {
+      if (!ongoingItem) {
+        resumeRow.hidden = true;
+      } else {
+        const docTitle = ongoingItem.title || ongoingItem.name || "";
+        const pct = clamp(Math.round(ongoingItem.progressPct || 0), 0, 100);
+        const metaParts = [];
+        if (ongoingItem.progressLabel) metaParts.push(ongoingItem.progressLabel);
+        if (pct > 0) metaParts.push(`${pct}%`);
+        if ($("homeResumeTitle")) $("homeResumeTitle").textContent = docTitle;
+        if ($("homeResumeMeta")) $("homeResumeMeta").textContent = metaParts.join(" · ");
+        const pill = $("homeResumePill");
+        if (pill) pill.onclick = () => this.openLibraryEntry(ongoingItem.key);
+        resumeRow.hidden = false;
+      }
+    }
+  }
+
   renderShelf() {
     const shelfSec = $("homeShelfSection");
     const emptyHome = $("homeEmptyState");
@@ -1713,6 +1908,7 @@ export class LibraryController {
     grid.replaceChildren();
     if (!hasItems) {
       if (empty) empty.hidden = true;
+      this.#renderHomeGreeting({ hasItems: false, ongoingItem: null });
       return;
     }
 
@@ -1724,9 +1920,24 @@ export class LibraryController {
       sortBy: this.sortBy,
     });
 
+    const isFiltering = Boolean(
+      this.query || this.filter !== "all" || this.onlyOffline || this.onlyWithNotes,
+    );
+    const ongoingItem = !isFiltering
+      ? [...S.libraryItems]
+          .sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0))
+          .find((it) => resolveDocumentProfile(it) === "reading" && (it.progressPct || 0) < 100)
+      : null;
+
+    this.#renderHomeGreeting({
+      hasItems: true,
+      ongoingItem: ongoingItem || null,
+    });
+
     if (empty) {
       empty.hidden = filtered.length > 0;
-      empty.textContent = "Nenhum livro corresponde a este filtro.";
+      const msgEl = $("libEmptyMsg");
+      if (msgEl) msgEl.textContent = "Não encontramos nada com esses filtros.";
     }
 
     const currentKey = docKey(S.doc);
@@ -1783,6 +1994,10 @@ export class LibraryController {
       });
 
       const cover = this.#buildCoverNode(item);
+      const isReadingDone = resolveDocumentProfile(item) === "reading" && (item.progressPct || 0) >= 100;
+      if (isReadingDone && viewMode !== "list") {
+        cover.appendChild(el("span", "lib-done-badge", "Lido ✓"));
+      }
 
       const body = el("div", "lib-card-body");
       if (viewMode === "list") {
@@ -1797,6 +2012,9 @@ export class LibraryController {
         const fmtPill = el("span", "lib-list-fmt", item.formatLabel || "PDF");
         fmtPill.dataset.kind = item.kind || "pdf";
         details.appendChild(fmtPill);
+        if (isReadingDone) {
+          details.appendChild(el("span", "lib-list-done-badge", "Lido ✓"));
+        }
 
         const progWrap = el("div", "lib-list-progress");
         const prog = el("div", "recent-progress");

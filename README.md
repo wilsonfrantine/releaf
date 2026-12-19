@@ -78,7 +78,7 @@ O cache da casca (`SHELL_CACHE`) segue numeração SemVer (`releaf-shell-vMAJOR.
 | Correção de bug, ajuste de estilo, texto ou ícone | `PATCH` (`v0.1.x`) | Correção de zoom, ajuste de rótulo ou layout |
 | Nova funcionalidade, novo controle ou redesenho de fluxo | `MINOR` (`v0.x.0`) | Novo leitor, reorganização da UI mobile, alteração em `SHELL_ASSETS` |
 | Lançamento ou quebra de compatibilidade de cache/storage | `MAJOR` (`vx.0.0`) | Release `v1.0.0` ou migração incompatível no `sw.js` |
-| Apenas documentação, roadmap ou scripts de verificação | Sem bump | Edições somente em `README.md`, `ROADMAP.md`, `scripts/` |
+| Apenas documentação, roadmap ou scripts de verificação | Sem bump | Edições somente em `README.md`, `docs/`, `scripts/` |
 
 Incrementa-se `SHELL_CACHE` uma única vez por entrega que altere arquivos em `web/`, e `VENDOR_CACHE` somente quando houver alteração em `web/vendor/`.
 

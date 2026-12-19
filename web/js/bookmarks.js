@@ -361,7 +361,7 @@ export class BookmarksController {
     list.replaceChildren();
     if (!S.doc || !S.bookmarks.length) {
       list.appendChild(
-        el("li", "outline-empty", "Nenhuma página marcada ainda. Use 'Marcar página' no menu ou pressione B.")
+        el("li", "outline-empty", "Guarde pontos importantes para voltar depois. Use “Marcar página” no menu ou pressione B.")
       );
       return;
     }

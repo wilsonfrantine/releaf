@@ -3,7 +3,7 @@
 import { exportAnnotatedPagesOnly } from "./pdfium-editor.js";
 import { renderStructuredBlocks, stitchStructuredPages } from "./pdf-text-layout.js";
 import { S, getDeviceMemoryProfile, getSlotColorLabel } from "./state.js";
-import { cleanPdfText, downloadBytes, downloadText, fileStem, fmtSize, toast } from "./utils.js";
+import { cleanPdfText, downloadBytes, downloadText, fileStem, fmtSize, reportFriendlyError, toast } from "./utils.js";
 
 export const SHAPE_NAMES = {
   rect: "Retângulo",
@@ -309,7 +309,7 @@ export async function exportAnnotatedPdf(doc, annotations, { confirmAnnotatedPag
       downloadBytes(result.bytes, result.name);
       toast(`PDF leve com páginas anotadas salvo (${result.pages} págs.).`);
     } catch (err) {
-      toast(`Erro ao exportar páginas anotadas: ${err.message}`);
+      toast(reportFriendlyError("export", err));
     }
     return;
   }
@@ -322,6 +322,6 @@ export async function exportAnnotatedPdf(doc, annotations, { confirmAnnotatedPag
     downloadBytes(result.bytes, result.name);
     toast(`PDF anotado salvo (${result.pages} págs.).`);
   } catch (err) {
-    toast(`Erro ao exportar PDF anotado: ${err.message}`);
+    toast(reportFriendlyError("export", err));
   }
 }

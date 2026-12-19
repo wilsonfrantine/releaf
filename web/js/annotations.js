@@ -2586,7 +2586,7 @@ export class AnnotationsController {
     const mobileSelBtn = $("mobileSelPopoverBtn");
     if (mobileSelBtn) {
       const on = S.annotPrefs.selectionPopover;
-      mobileSelBtn.textContent = on ? "Menu seleção: On" : "Menu seleção: Off";
+      mobileSelBtn.textContent = on ? "Ações ao selecionar: Ativadas" : "Ações ao selecionar: Desativadas";
       mobileSelBtn.classList.toggle("is-active", on);
       mobileSelBtn.setAttribute("aria-pressed", String(on));
     }
@@ -2948,7 +2948,7 @@ export class AnnotationsController {
     if (copyQuoteBtn) copyQuoteBtn.hidden = !item.quote;
     if (saveBtn) {
       const isTouch = window.matchMedia("(max-width: 768px), (pointer: coarse)").matches;
-      const baseLabel = this.editingCommentId ? "Salvar" : "Postar";
+      const baseLabel = this.editingCommentId ? "Salvar" : "Salvar nota";
       saveBtn.textContent = isTouch ? baseLabel : `${baseLabel} (⌘↵)`;
     }
   }
@@ -3263,15 +3263,38 @@ export class AnnotationsController {
       .sort((a, b) => a.page - b.page || a.createdAt - b.createdAt);
 
     if (!filtered.length) {
-      list.appendChild(
-        el(
-          "li",
-          "empty-row",
-          persistedAnnots.length
-            ? "Nenhuma anotação corresponde a este filtro."
-            : "Selecione texto no leitor ou clique em Anotar para destacar, comentar ou desenhar."
-        )
-      );
+      if (persistedAnnots.length) {
+        const li = el("li", "empty-row");
+        const wrap = el("div", "outline-empty-wrap");
+        wrap.appendChild(el("span", "", "Não encontramos anotações com esses filtros."));
+        const clearBtn = el("button", "btn btn-ghost sm", "Limpar filtros");
+        clearBtn.type = "button";
+        clearBtn.addEventListener("click", () => {
+          S.annotFilter = "all";
+          S.annotColorFilter = "all";
+          S.annotSearchQuery = "";
+          const searchEl = $("annotSearchInput");
+          if (searchEl) searchEl.value = "";
+          document.querySelectorAll("[data-annot-filter]").forEach((b) => {
+            b.classList.toggle("is-active", b.dataset.annotFilter === "all");
+          });
+          document.querySelectorAll("[data-annot-color-filter]").forEach((b) => {
+            b.classList.toggle("is-active", b.dataset.annotColorFilter === "all");
+          });
+          this.renderAnnotationList();
+        });
+        wrap.appendChild(clearBtn);
+        li.appendChild(wrap);
+        list.appendChild(li);
+      } else {
+        list.appendChild(
+          el(
+            "li",
+            "empty-row",
+            "Suas ideias ficam aqui. Selecione qualquer trecho durante a leitura para destacar, comentar ou guardar uma dúvida."
+          )
+        );
+      }
       return;
     }
 

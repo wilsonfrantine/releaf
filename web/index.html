@@ -160,6 +160,11 @@
           <span class="cloud-status-badge" id="homeCloudDot" aria-hidden="true" hidden></span>
         </button>
         <div class="home-cloud-popover" id="homeCloudPopover" role="dialog" aria-label="Nuvem e sincronização" hidden>
+          <div class="cloud-summary-banner" id="cloudSummaryBanner">
+            <span class="cloud-state-dot is-linked" id="cloudSummaryDot" aria-hidden="true"></span>
+            <span class="cloud-summary-text" id="cloudSummaryText">Tudo salvo neste aparelho</span>
+          </div>
+          <div class="pill-menu-divider"></div>
           <div class="cloud-pop-head">
             <span class="cloud-state-dot" id="cloudOneDriveDot"></span>
             <div class="cloud-pop-titles">
@@ -167,10 +172,10 @@
                 <strong id="cloudOneDriveStatus">OneDrive</strong>
                 <span class="cloud-badge-rec">Principal</span>
               </div>
-              <span class="cloud-pop-sub" id="cloudOneDriveMeta">Não vinculado</span>
+              <span class="cloud-pop-sub" id="cloudOneDriveMeta">Não conectado</span>
             </div>
           </div>
-          <p class="cloud-pop-hint" id="cloudOneDriveHint">Notas, capas e biblioteca opcional em Apps/Releaf (sessão de até 24h).</p>
+          <p class="cloud-pop-hint" id="cloudOneDriveHint">Leve suas notas, capas e arquivos entre aparelhos na pasta Apps/Releaf.</p>
           <div class="cloud-pop-actions">
             <button type="button" class="btn btn-primary sm" id="cloudOneDriveConnectBtn">Conectar OneDrive</button>
             <button type="button" class="pill-menu-item" id="cloudOneDriveOpenBtn" hidden>
@@ -191,10 +196,10 @@
             <span class="cloud-state-dot" id="cloudDriveDot"></span>
             <div class="cloud-pop-titles">
               <strong id="cloudDriveStatus">Google Drive</strong>
-              <span class="cloud-pop-sub" id="cloudDriveMeta">Não vinculado</span>
+              <span class="cloud-pop-sub" id="cloudDriveMeta">Não conectado</span>
             </div>
           </div>
-          <p class="cloud-pop-hint" id="cloudDriveHint">Notas em Releaf/ e arquivos escolhidos (sessão de ~1h).</p>
+          <p class="cloud-pop-hint" id="cloudDriveHint">Salva suas notas na pasta Releaf/ e abre arquivos escolhidos do seu Drive.</p>
           <div class="cloud-pop-actions">
             <button type="button" class="btn btn-ghost sm" id="cloudDriveConnectBtn">Conectar Google Drive</button>
             <button type="button" class="pill-menu-item" id="cloudDriveOpenBtn" hidden>
@@ -372,8 +377,9 @@
             <span>Armazenamento</span>
           </summary>
           <div class="opt-body">
+            <p class="opt-hint" id="libSettingsStorageSummary">Nenhum arquivo salvo offline ainda.</p>
             <label class="pref-toggle">
-              <span>Neste dispositivo</span>
+              <span>Espaço neste aparelho</span>
               <select id="libCacheLimitSelect" class="select-input compact-select" aria-label="Espaço reservado neste dispositivo">
                 <option value="250">250 MB</option>
                 <option value="500" selected>500 MB</option>
@@ -382,7 +388,7 @@
               </select>
             </label>
             <label class="pref-toggle">
-              <span>Na nuvem</span>
+              <span>Espaço na nuvem</span>
               <select id="cloudBudgetSelect" class="select-input compact-select" aria-label="Espaço reservado na nuvem">
                 <option value="512">512 MB</option>
                 <option value="1024">1 GB</option>
@@ -394,7 +400,7 @@
             <div class="pill-menu-divider"></div>
             <button type="button" class="pill-menu-item" id="libPrecacheHeavyEditorBtn">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-              <span>Motor p/ PDFs grandes (~4,8 MB)</span>
+              <span>Preparar edição offline de PDFs grandes (4,8 MB)</span>
             </button>
             <button type="button" class="pill-menu-item" id="libClearRecentBtn">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
@@ -418,7 +424,7 @@
           <span>Backup</span>
         </summary>
         <div class="opt-body">
-          <p class="opt-hint">O .json salva estante e notas; o .zip inclui os arquivos offline.</p>
+          <p class="opt-hint">O backup leve (.json) salva suas notas e a lista de arquivos; o completo (.zip) leva também as cópias offline.</p>
           <button type="button" class="pill-menu-item" id="libExportBackupBtn">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
             <span>Exportar notas (.json)</span>
@@ -478,6 +484,18 @@
 
   <main class="home-main">
     <section class="home-card">
+      <header class="home-hero-head" id="homeHeroHead">
+        <h1 class="home-greeting" id="homeGreeting">Olá.</h1>
+        <p class="home-greeting-sub" id="homeGreetingSub">Traga um livro, artigo ou documento para ler com calma.</p>
+        <div class="home-resume-row" id="homeResumeRow" hidden>
+          <button type="button" class="home-resume-pill" id="homeResumePill">
+            <span class="home-resume-dot" aria-hidden="true">▸</span>
+            <span class="home-resume-label">Continuar <strong id="homeResumeTitle"></strong></span>
+            <span class="home-resume-meta" id="homeResumeMeta"></span>
+          </button>
+        </div>
+      </header>
+
       <section class="home-shelf" id="homeShelfSection" aria-label="Estante local" hidden>
         <div class="shelf-toolbar">
           <div class="shelf-toolbar-left">
@@ -494,7 +512,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
               <span id="libFilterBtnLabel">Filtros</span>
             </button>
-            <span class="lib-storage-info" id="libStorageInfo">0 itens</span>
+            <span class="lib-storage-info" id="libStorageInfo">0 arquivos</span>
           </div>
         </div>
 
@@ -529,7 +547,10 @@
           <span>Carregando estante…</span>
         </div>
         <div class="lib-grid" id="libGrid"></div>
-        <p class="lib-empty" id="libEmptyState" hidden></p>
+        <div class="lib-empty" id="libEmptyState" hidden>
+          <p class="lib-empty-msg" id="libEmptyMsg">Não encontramos nada com esses filtros.</p>
+          <button type="button" class="btn btn-ghost sm" id="libClearFiltersBtn">Limpar filtros</button>
+        </div>
       </section>
 
       <div class="home-launchpad" id="homeEmptyState">
@@ -537,13 +558,20 @@
           <span class="drop-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
           </span>
-          <strong class="drop-title" id="dropTitle">Arraste um EPUB, PDF, MD ou TXT ou toque para ler</strong>
-          <span class="drop-sub" id="dropSub">Leitura confortável, anotações de estudo e estante offline no navegador.</span>
+          <strong class="drop-title" id="dropTitle">Arraste um arquivo ou toque para escolher</strong>
+          <span class="drop-sub" id="dropSub">Leitura confortável, anotações por cor e estante offline no navegador.</span>
           <span class="drop-meta-row" aria-hidden="true">
             <span class="drop-formats" id="dropFormats"><span>EPUB</span><span>PDF</span><span>MD</span><span>TXT</span></span>
-            <span class="drop-cta" id="dropCta">Abrir livro ou documento</span>
+            <span class="drop-cta" id="dropCta">Abrir arquivo</span>
           </span>
         </label>
+        <div class="home-welcome-bar">
+          <span class="home-welcome-hint">Quer experimentar o leitor antes?</span>
+          <button type="button" class="home-welcome-link" id="homeWelcomeGuideBtn">
+            <span>Abrir guia rápido</span>
+            <span aria-hidden="true">→</span>
+          </button>
+        </div>
       </div>
 
       <footer class="home-foot">
@@ -961,7 +989,7 @@
           </div>
         </div>
         <div class="pill-pop-row annot-style-actions">
-          <button type="button" class="btn btn-ghost sm" id="mobileSelPopoverBtn" aria-pressed="true">Menu seleção: On</button>
+          <button type="button" class="btn btn-ghost sm" id="mobileSelPopoverBtn" aria-pressed="true">Ações ao selecionar: Ativadas</button>
           <button type="button" class="btn btn-ghost sm" id="mobileAnnotPrefsBtn">Ajustes…</button>
         </div>
       </div>
@@ -1068,7 +1096,7 @@
           <textarea id="annotNoteInput" rows="3" placeholder="Escreva seu comentário ou nota de estudo…"></textarea>
           <div class="annot-composer-actions">
             <button type="button" class="btn btn-ghost sm" id="annotCancelEditBtn" hidden>Cancelar</button>
-            <button type="button" class="btn btn-primary sm" id="annotSaveBtn">Postar</button>
+            <button type="button" class="btn btn-primary sm" id="annotSaveBtn">Salvar nota</button>
           </div>
         </div>
         <div class="annot-popover-foot">
@@ -1139,6 +1167,18 @@
             </button>
           </div>
         </div>
+        <div class="pdf-finish-banner" id="pdfFinishBanner" role="region" aria-label="Leitura concluída" hidden>
+          <div class="finish-card-copy">
+            <span class="finish-card-eyebrow">Leitura concluída</span>
+            <strong class="finish-card-title" id="pdfFinishTitle">Você chegou ao final!</strong>
+            <span class="finish-card-meta" id="pdfFinishMeta"></span>
+          </div>
+          <div class="finish-card-actions">
+            <button type="button" class="btn btn-primary sm" id="pdfFinishExportBtn" hidden>Exportar minhas notas</button>
+            <button type="button" class="btn btn-ghost sm" id="pdfFinishHomeBtn">Voltar à estante</button>
+            <button type="button" class="icon-btn sm" id="pdfFinishDismissBtn" aria-label="Fechar aviso" title="Fechar">✕</button>
+          </div>
+        </div>
       </section>
 
       <!-- Reflowable Ebook Reader View (EPUB / MD / TXT) -->
@@ -1153,6 +1193,15 @@
             <div class="reflow-page-breaks" id="reflowPageBreaks" aria-hidden="true"></div>
             <div class="reflow-margin-comments" id="reflowMarginComments" hidden></div>
             <div class="reflow-pins-layer" id="reflowPinsLayer"></div>
+            <div class="reflow-finish-card" id="reflowFinishCard" role="region" aria-label="Leitura concluída" hidden>
+              <span class="finish-card-eyebrow">Leitura concluída</span>
+              <strong class="finish-card-title" id="reflowFinishTitle">Você chegou ao final!</strong>
+              <p class="finish-card-meta" id="reflowFinishMeta"></p>
+              <div class="finish-card-actions">
+                <button type="button" class="btn btn-primary sm" id="reflowFinishExportBtn" hidden>Exportar minhas notas</button>
+                <button type="button" class="btn btn-ghost sm" id="reflowFinishHomeBtn">Voltar à estante</button>
+              </div>
+            </div>
             <footer class="reflow-footer-nav" id="reflowFooterNav">
               <button type="button" class="btn btn-ghost sm" id="rfPrevChapterBtn">← Capítulo anterior</button>
               <span class="rf-chapter-pos" id="rfChapterPosLabel">Capítulo 1 de 1</span>
@@ -1780,17 +1829,9 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
       <span>Imprimir</span>
     </button>
-    <button type="button" class="pill-menu-item" id="pillExportPdfBtn" role="menuitem">
+    <button type="button" class="pill-menu-item" id="pillExportHubBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      <span>Exportar PDF com anotações</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillExportMdBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
-      <span>Exportar notas (.md)</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillExportAnkiBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/></svg>
-      <span>Exportar Anki (.csv)</span>
+      <span>Exportar e compartilhar…</span>
     </button>
     <div id="pillRecentDocsGroup" hidden>
       <div class="pill-menu-divider"></div>
@@ -1803,10 +1844,6 @@
       <button type="button" class="pill-menu-item" id="pillModeExtractBtn" role="menuitem">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 14l2 2 4-4"/></svg>
         <span>Extrair páginas</span>
-      </button>
-      <button type="button" class="pill-menu-item" id="pillExtractTextBtn" role="menuitem">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
-        <span>Extrair texto…</span>
       </button>
       <button type="button" class="pill-menu-item" id="pillModeSplitBtn" role="menuitem">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg>
@@ -1923,6 +1960,10 @@
     </div>
   </details>
   <div class="pill-menu-divider"></div>
+  <button type="button" class="pill-menu-item" id="bookCtxToggleCategoryBtn" role="menuitem">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+    <span id="bookCtxToggleCategoryLabel">Marcar como documento rápido</span>
+  </button>
   <button type="button" class="pill-menu-item" id="bookCtxGuideBtn" role="menuitem">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5.5M12 7.5h.01"/></svg>
     <span>Onde ficam seus arquivos?</span>
@@ -2179,6 +2220,65 @@
       <button type="button" class="btn btn-ghost" id="pdfPasswordCancelBtn">Cancelar</button>
     </div>
   </form>
+</div>
+
+<!-- ── Export & Share Hub Modal ──────────────────────────────────────── -->
+<div class="large-warning-backdrop" id="exportHubModal" role="dialog" aria-modal="true" aria-labelledby="exportHubTitle" hidden>
+  <div class="large-warning-dialog export-hub-dialog">
+    <div class="export-hub-head">
+      <div>
+        <strong id="exportHubTitle">Exportar e compartilhar</strong>
+        <p class="export-hub-sub" id="exportHubSub">Escolha o formato ideal para o que você precisa.</p>
+      </div>
+      <button type="button" class="icon-btn sm" id="exportHubCloseBtn" aria-label="Fechar" title="Fechar">✕</button>
+    </div>
+    <div class="export-hub-list">
+      <button type="button" class="export-hub-item" id="pillExportMdBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+        <div class="export-hub-copy">
+          <strong>Resumo das notas (.md)</strong>
+          <span id="exportHubMdHint">Pronto para Obsidian, Notion ou Logseq com seus destaques e comentários.</span>
+        </div>
+      </button>
+      <button type="button" class="export-hub-item" id="pillExportAnkiBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/></svg>
+        <div class="export-hub-copy">
+          <strong>Cartões de revisão — Anki (.csv)</strong>
+          <span id="exportHubAnkiHint">Transforma trechos destacados + comentários em flashcards.</span>
+        </div>
+      </button>
+      <button type="button" class="export-hub-item" id="pillExportPdfBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <div class="export-hub-copy">
+          <strong>PDF com suas marcações</strong>
+          <span id="exportHubPdfHint">Salva uma cópia do PDF mantendo destaques, traços e notas.</span>
+        </div>
+      </button>
+      <button type="button" class="export-hub-item" id="pillExtractTextBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+        <div class="export-hub-copy">
+          <strong>Extrair texto limpo do PDF</strong>
+          <span>Gera um arquivo .md estruturado ou .txt sem quebras de linha quebradas.</span>
+        </div>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Reset All Local Data Confirmation Modal ──────────────────────── -->
+<div class="large-warning-backdrop" id="resetAllDataModal" role="dialog" aria-modal="true" aria-labelledby="resetAllDataTitle" hidden>
+  <div class="large-warning-dialog recent-remove-dialog">
+    <div class="large-warning-copy">
+      <strong id="resetAllDataTitle">Apagar todos os dados deste aparelho?</strong>
+      <p class="recent-remove-doc" id="resetAllDataSummary"></p>
+      <p id="resetAllDataHint">Essa ação não pode ser desfeita. Se quiser guardar suas notas e progresso, faça um backup antes.</p>
+    </div>
+    <div class="recent-remove-actions">
+      <button type="button" class="btn btn-ghost" id="resetAllBackupBtn">Fazer backup antes</button>
+      <button type="button" class="btn btn-danger" id="resetAllConfirmBtn">Apagar tudo</button>
+      <button type="button" class="btn btn-ghost" id="resetAllCancelBtn">Cancelar</button>
+    </div>
+  </div>
 </div>
 
 <!-- ── OneDrive File Browser Modal ──────────────────────────────────── -->

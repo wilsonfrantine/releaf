@@ -1,0 +1,78 @@
+# Roadmap & Backlog — Releaf Reader
+
+> **Único ponto de verdade para o futuro do projeto.**
+> Para o estado técnico atual e decisões consolidadas, veja [ARCHITECTURE.md](ARCHITECTURE.md). Para diretrizes de UX e linguagem, veja [UX_PHILOSOPHY.md](UX_PHILOSOPHY.md).
+
+---
+
+## Princípios de Evolução
+
+1. **Confiabilidade antes de expansão**: polir o núcleo antes de abrir novos módulos.
+2. **Necessidade real antes de especulação**: recursos nascem do uso cotidiano.
+3. **Respeito ao formato e ao contexto**: PDF, EPUB, Markdown e TXT — bem como livros longos vs. documentos utilitários — têm naturezas distintas.
+4. **Local-first e interoperável**: sem conta obrigatória, preferindo formatos abertos (`.md`, `.csv`, `.json`, `.pdf`).
+5. **Complexidade progressiva**: recursos avançados nunca podem atrapalhar a leitura simples.
+
+---
+
+## 1. Próximos Ciclos (Priorizados)
+
+### Ciclo A — Humanização da Experiência (`v0.20.2`–`v0.21.0`, concluído)
+- [x] **Revisão de microcopy e erros**: `friendlyErrorMessage` / `reportFriendlyError` em `utils.js`, eliminação de jargões técnicos e `err.message` cru.
+- [x] **Modal próprio de reset total**: substituição de `window.confirm` por modal com resumo real de impacto + botão *"Fazer backup antes"*.
+- [x] **Estados vazios acionáveis**: botão *"Limpar filtros"* (Estante e Anotações), convites acolhedores e **Guia rápido interativo** na primeira visita.
+- [x] **Continuidade, transparência e enxugamento de menus**: banner de status na Nuvem, barra da Estante limpa, card *"Continuar lendo"* com saudação, modal **"Exportar e compartilhar…"**, cartão/banner discreto de conclusão (100%) e selo *"Lido ✓"*.
+
+### Ciclo B — Sondagem e Categorização Leve de Documentos (`v0.21.0` — base entregue)
+- [x] **Classificação 100% local e editável (`reading` / `document`)**: heurística `classifyDocumentProfile` + override manual no menu do card na Estante (`docCategory` / `docCategorySource`), protegendo boletos, recibos e PDFs curtos de rituais de leitura longa.
+- [ ] **Evolução opcional**: distinguir também `article` (Artigo/Estudo) e adicionar filtro por categoria na barra da Estante.
+
+### Ciclo C — Leitor Dedicado de Markdown
+- [ ] **Descolar `.md` do molde de EPUB (`reflow-reader.js`)**:
+  - Suporte fiel a frontmatter YAML estilizado, callouts/admonitions, notas de rodapé Markdown, syntax highlighting leve, matemática (KaTeX sob demanda), tabelas mais ricas e layout técnico próprio (sinergia direta com a extração `PDF → .md`).
+
+### Ciclo D — Conversor Assistido `PDF → MD / EPUB` (Human-in-the-Loop)
+- [ ] **Evolução sobre [`web/js/pdf-text-layout.js`](../web/js/pdf-text-layout.js)**:
+  - **Inferência cross-page**: amostrar páginas para detectar cabeçalhos/rodapés repetidos, margens espelhadas (par/ímpar), colunas (1 vs. 2), fonte de corpo e zona de notas de rodapé.
+  - **Sinalização de páginas atípicas**: destacar apenas páginas fora do padrão (capas, tabelas, quadros, figuras) para reduzir fadiga de revisão (regra 80/20).
+  - **GUI de demarcação assistida**: zonas globais + caixas pontuais (*Figura*, *Quadro*, *Tabela*, *Ignorar*); regiões complexas recortadas em PNG/WebP e inseridas na posição exata do fluxo.
+  - **Empacotamento**: saída `.md` ou `.epub` via `JSZip` pronto para abrir no leitor refluxível.
+
+### Ciclo E — Estudo & Acessibilidade
+- [ ] **Leitura em voz alta (TTS nativo via Web Speech API)**: controle de velocidade (`0.8x–2.0x`), play/pause na pílula do Modo Foco e destaque do parágrafo sendo lido, sem dependências externas.
+- [ ] **Tema de alto contraste & auditoria WCAG**: focus-trap em modais/drawers, skip-links e anúncios contextuais para leitores de tela.
+
+---
+
+## 2. Backlog Exploratório (Ideias Futuras)
+
+> Inclusão aqui não significa compromisso de implementação; serve como reservatório enxuto para necessidades futuras.
+
+### Leitura & Formatos
+- [ ] Importação de fontes customizadas e ajuste independente de margens/espaçamento entre parágrafos.
+- [ ] Tempo restante estimado também para PDFs.
+- [ ] Seleção de texto entre páginas contíguas e melhor leitura de artigos científicos em múltiplas colunas.
+- [ ] Lightbox/zoom em imagens de EPUB/Markdown e resolução de imagens locais relativas em `.md`.
+- [ ] Filtro e expandir/recolher seções diretamente no Sumário da sidebar.
+
+### Estudo & Estante
+- [ ] Tags simples e status de leitura (`não lido` / `lendo` / `lido`).
+- [ ] Edição de metadados do documento (título, autor, capa customizada) e extração de autor em PDFs.
+- [ ] Reconhecimento opcional de **DOI** com busca de metadados acadêmicos (Crossref/OpenAlex, opt-in).
+- [ ] Borracha parcial e sensibilidade à pressão/stylus na caneta livre em PDF.
+- [ ] Documento interativo de boas-vindas embutido na primeira abertura (estante vazia).
+
+### Confiabilidade & Transparência
+- [ ] Diagnóstico de instalação/atualização e detalhamento transparente de uso (IndexedDB vs. Cache SW vs. `localStorage`).
+- [ ] Documentação explícita de requisições de rede (Google Fonts, Wiktionary/tradução opt-in, nuvem opt-in).
+- [ ] Recuperação graciosa de páginas isoladamente corrompidas em PDFs.
+
+---
+
+## 3. Fora de Escopo Consciente
+
+Decisões estratégicas para manter o Releaf leve, focado e sustentável (sem backend nem build step):
+- **Sem conta própria ou servidor de aplicação** — privacidade local-first sempre; nuvem apenas via conta do próprio usuário.
+- **Sem replicar um PKM completo (grafo/backlinks)** — interoperar com Obsidian/Logseq/Anki via exportação rica.
+- **Sem wrapper de IA ou OCR pesado embutido** — evita chaves de API, custos externos e payloads de dezenas de MB; usar avisos honestos (ex.: detector de PDF escaneado).
+- **Sem catálogos públicos/lojas de livros integrados** — manter o foco em leitura e estudo dos documentos do usuário.

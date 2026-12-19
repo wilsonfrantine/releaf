@@ -231,3 +231,163 @@ export function cleanPdfText(raw) {
     .join("\n")
     .trim();
 }
+
+const FRIENDLY_ERROR_DEFAULTS = {
+  open: "Não conseguimos abrir este arquivo. Ele pode estar danificado ou em um formato que ainda não suportamos.",
+  export: "Não conseguimos gerar o arquivo agora. Tente novamente em instantes.",
+  "process-pdf": "Não conseguimos concluir a edição deste PDF agora. Tente novamente em instantes.",
+  "backup-export": "Não conseguimos gerar o backup agora. Tente novamente em instantes.",
+  "backup-import": "Não conseguimos ler este backup. Verifique se o arquivo .json ou .zip está íntegro.",
+  "cloud-download": "Não conseguimos baixar este arquivo da nuvem agora. Tente novamente em instantes.",
+  "engine-download": "Não conseguimos baixar o recurso de edição offline agora. Verifique sua conexão e tente novamente.",
+  translate: "Não conseguimos traduzir este trecho agora. Verifique sua conexão e tente novamente.",
+  define: "Não conseguimos consultar a definição agora. Verifique sua conexão e tente novamente.",
+  generic: "Algo não saiu como esperado. Tente novamente em instantes.",
+};
+
+/** Translate raw technical errors into calm, human-friendly Portuguese copy. */
+export function friendlyErrorMessage(err, context = "generic") {
+  const name = String(err?.name || "");
+  const raw = String(err?.message || err || "");
+  const lower = `${name} ${raw}`.toLowerCase();
+
+  if (err?.isUserFriendly && raw.trim()) {
+    return raw.trim();
+  }
+  if (/quotaexceeded|out of memory|memory access out of bounds|insufficient|espaço insuficiente/.test(lower)) {
+    return "Faltou espaço ou memória neste aparelho para concluir a ação. Tente liberar espaço nas configurações.";
+  }
+  if (/notallowederror|permission|permissão/.test(lower)) {
+    return "O navegador não liberou acesso ao arquivo. Tente novamente e confirme a permissão.";
+  }
+  if (/password|senha/.test(lower) && context === "open") {
+    return "Este arquivo está protegido por senha. Informe a senha para abri-lo.";
+  }
+  if (/failed to fetch|networkerror|load failed|err_internet|offline|network/.test(lower)) {
+    if (context === "translate") return "Parece que você está sem internet para traduzir agora.";
+    if (context === "define") return "Parece que você está sem internet para consultar definições agora.";
+    if (context === "engine-download") return "Sem conexão com a internet para baixar o recurso offline agora.";
+    return "Parece que você está sem conexão no momento. Tente novamente quando voltar online.";
+  }
+  if (/timeout|timed out|aborterror/.test(lower)) {
+    return "A operação demorou mais do que o esperado. Tente novamente em instantes.";
+  }
+  if (
+    context === "open" &&
+    /invalidpdf|corrupt|not a valid|end of data|bad zip|central directory|unexpected|missing pdf/.test(lower)
+  ) {
+    return "Não conseguimos ler este arquivo — ele parece estar incompleto ou danificado.";
+  }
+  if (context === "backup-import" && /json|zip|corrupt|invalid|inválid|unexpected token/.test(lower)) {
+    return "Este arquivo não parece ser um backup válido do Releaf.";
+  }
+  return FRIENDLY_ERROR_DEFAULTS[context] || FRIENDLY_ERROR_DEFAULTS.generic;
+}
+
+/** Log the full technical error to console and return a calm user-facing message. */
+export function reportFriendlyError(context, err) {
+  console.error(`[Releaf:${context}]`, err);
+  return friendlyErrorMessage(err, context);
+}
+
+const UTILITY_DOC_RE =
+  /\b(boleto|fatura|nota[_\s-]?fiscal|nf-?e|nfs-?e|danfe|holerite|contracheque|recibo|comprovante|extrato|darf|guia|protocolo|declaracao|declara[cç][aã]o|certidao|certid[aã]o|procuracao|procura[cç][aã]o|rg|cpf|cnh|passaporte|passagem|voucher|embarque|ingresso|atestado|laudo|exame|receita)\b/i;
+
+/**
+ * Lightweight 100% local heuristic to distinguish long-form reading ("reading")
+ * from short everyday/utility documents ("document").
+ */
+export function classifyDocumentProfile({
+  kind = "pdf",
+  name = "",
+  title = "",
+  pageCount = 1,
+  hasOutline = false,
+} = {}) {
+  const k = String(kind || "pdf").toLowerCase();
+  const label = `${title || ""} ${name || ""}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[_\-.]+/g, " ")
+    .toLowerCase();
+
+  if (k === "epub") return "reading";
+  if (UTILITY_DOC_RE.test(label) && Number(pageCount || 1) < 20) {
+    return "document";
+  }
+  const pages = Number(pageCount) || 1;
+  if (pages >= 8) return "reading";
+  if (hasOutline && pages >= 4) return "reading";
+  if ((k === "md" || k === "txt") && pages >= 2) return "reading";
+  return "document";
+}
+
+/** Resolve effective profile honoring user manual override when present. */
+export function resolveDocumentProfile(item) {
+  if (!item) return "document";
+  if (item.docCategory === "reading" || item.docCategory === "document") {
+    return item.docCategory;
+  }
+  return classifyDocumentProfile({
+    kind: item.kind,
+    name: item.name,
+    title: item.title,
+    pageCount: item.pageCount,
+    hasOutline: Boolean(item.hasOutline),
+  });
+}
+
+/** Curated Releaf-voiced greetings for the Home screen. */
+export const HOME_GREETINGS_SHELF = [
+  "Que bom te ver de novo. Qual folha vamos virar hoje?",
+  "Um respiro do barulho lá fora.",
+  "Sua estante guardou o lugar.",
+  "Entre uma coisa e outra, uma boa página.",
+  "Menos telas gritando, mais tempo para ler.",
+  "Seu ritmo, suas notas, sem pressa.",
+  "De volta às suas páginas.",
+  "Abra uma página e respire.",
+];
+
+export const HOME_GREETINGS_EMPTY = [
+  "Um lugar mais calmo para ler na tela.",
+  "Menos ruído, mais leitura.",
+  "Sua primeira folha começa aqui.",
+];
+
+/** Pick an editorial greeting phrase for the Home screen. */
+export function pickHomeGreeting({ hasItems = false, rng = Math.random } = {}) {
+  const pool = hasItems ? HOME_GREETINGS_SHELF : HOME_GREETINGS_EMPTY;
+  const r = Number(rng());
+  const idx = Number.isFinite(r) ? Math.floor(clamp(r, 0, 0.999999) * pool.length) : 0;
+  return pool[idx] || pool[0];
+}
+
+export const WELCOME_GUIDE_MARKDOWN = `# Bem-vindo ao Releaf
+
+Que bom ter você por aqui. Este é um guia rápido para experimentar como o **Releaf** transforma qualquer tela em um espaço calmo de leitura e estudo — tudo rodando **100% no seu aparelho**, sem conta obrigatória.
+
+## 1. Experimente destacar este trecho
+
+Selecione qualquer frase deste parágrafo para abrir o menu rápido de leitura. Você pode destacar usando a paleta semântica de cores:
+
+- **Essencial** (amarelo): ideias centrais que você quer lembrar.
+- **Conceito** (verde): definições e termos importantes.
+- **Citação** (azul): frases marcantes para reutilizar.
+- **Dúvida** (rosa): pontos para revisar depois.
+- **Conexão** (violeta): ligações com outras leituras.
+
+> *Dica:* ao selecionar um trecho, você também pode adicionar um comentário pessoal ou traduzir/definir a palavra na hora.
+
+## 2. Ajuste o conforto visual
+
+Toque no botão **Aa** na barra superior para escolher a aparência da página (**Original**, **Sépia**, **Escuro** ou **Noturno**), trocar a fonte, ajustar o tamanho da letra e o espaçamento das linhas.
+
+## 3. Leve suas notas para onde quiser
+
+Quando terminar uma leitura, abra o menu **⋮ → Exportar e compartilhar…** para gerar um resumo organizado em Markdown (pronto para Obsidian ou Notion), cartões de revisão para o Anki ou um PDF com suas marcações.
+
+---
+
+Pronto! Quando quiser abrir seus próprios livros, artigos ou PDFs do dia a dia, volte para a **Estante** clicando no ícone da folha no canto superior esquerdo. Boa leitura!
+`;

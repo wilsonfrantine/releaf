@@ -61,7 +61,9 @@ import {
 import { initTooltips } from "./tooltip.js";
 import {
   $,
+  WELCOME_GUIDE_MARKDOWN,
   clamp,
+  classifyDocumentProfile,
   debounce,
   downloadBytes,
   downloadText,
@@ -70,6 +72,8 @@ import {
   fmtSize,
   hideAppLoader,
   hideToast,
+  reportFriendlyError,
+  resolveDocumentProfile,
   showAppLoader,
   toast,
 } from "./utils.js";
@@ -687,7 +691,7 @@ async function exportAnnotatedPdfFromLibrary(file, expectedMeta) {
     if (err instanceof PdfPasswordCancelledError || err?.name === "PdfPasswordCancelledError") {
       return;
     }
-    toast(`Não foi possível exportar "${expectedMeta?.name || file.name}": ${err.message}`);
+    toast(reportFriendlyError("export", err));
   } finally {
     adapter?.dispose?.();
     hideAppLoader();
@@ -1385,6 +1389,7 @@ function syncReaderStatus(page, total) {
     if (S.annotFilter === "page") {
       annotations.renderInspectorList();
     }
+    syncFinishFeedback(page, total);
     return;
   }
 
@@ -1417,6 +1422,122 @@ function syncReaderStatus(page, total) {
   if (S.annotFilter === "page") {
     annotations.renderInspectorList();
   }
+  syncFinishFeedback(page, total);
+}
+
+let dismissedPdfFinishKey = null;
+
+function getCurrentDocProfile() {
+  if (!S.doc) return "document";
+  const key = docKey(S.doc);
+  const meta = key ? S.libraryItems.find((it) => it.key === key) : null;
+  if (meta) return resolveDocumentProfile(meta);
+  return classifyDocumentProfile({
+    kind: S.doc.isReflow ? S.doc.kind : "pdf",
+    name: S.doc.name,
+    title: S.doc.title || S.doc.name,
+    pageCount: S.doc.pageCount || 1,
+    hasOutline: Boolean(S.doc.outline?.length),
+  });
+}
+
+function hideFinishFeedback() {
+  const rf = $("reflowFinishCard");
+  if (rf) rf.hidden = true;
+  const pdf = $("pdfFinishBanner");
+  if (pdf) pdf.hidden = true;
+}
+
+function syncFinishFeedback(page, total) {
+  const rfCard = $("reflowFinishCard");
+  const pdfBanner = $("pdfFinishBanner");
+  if (!S.doc || S.mode !== "read" || S.showingHome) {
+    hideFinishFeedback();
+    return;
+  }
+  const isReading = getCurrentDocProfile() === "reading";
+  const atEnd = Number(total) > 0 && Number(page) >= Number(total);
+  const annotCount = S.annotations.filter((a) => !a._isDraft).length;
+  const hasNotes = annotCount > 0 || Boolean(String(S.docNote || "").trim());
+  const title = S.doc.title || fileStem(S.doc.name) || "esta leitura";
+  const metaCopy = annotCount > 0
+    ? `${annotCount} ${annotCount === 1 ? "anotação guardada" : "anotações guardadas"} durante a leitura.`
+    : "Que bom acompanhar essa leitura com você.";
+
+  if (S.doc.isReflow) {
+    if (pdfBanner) pdfBanner.hidden = true;
+    if (!rfCard) return;
+    const show = isReading && atEnd;
+    rfCard.hidden = !show;
+    if (show) {
+      if ($("reflowFinishTitle")) $("reflowFinishTitle").textContent = `Você concluiu ${title}!`;
+      if ($("reflowFinishMeta")) $("reflowFinishMeta").textContent = metaCopy;
+      if ($("reflowFinishExportBtn")) $("reflowFinishExportBtn").hidden = !hasNotes;
+    }
+    return;
+  }
+
+  if (rfCard) rfCard.hidden = true;
+  if (!pdfBanner) return;
+  const curKey = docKey(S.doc);
+  const show = isReading && atEnd && dismissedPdfFinishKey !== curKey;
+  pdfBanner.hidden = !show;
+  if (show) {
+    if ($("pdfFinishTitle")) $("pdfFinishTitle").textContent = `Você concluiu ${title}!`;
+    if ($("pdfFinishMeta")) $("pdfFinishMeta").textContent = metaCopy;
+    if ($("pdfFinishExportBtn")) $("pdfFinishExportBtn").hidden = !hasNotes;
+  }
+}
+
+function closeExportHubModal() {
+  const modal = $("exportHubModal");
+  if (modal) modal.hidden = true;
+}
+
+function openExportHubModal() {
+  const modal = $("exportHubModal");
+  if (!modal || !S.doc) return;
+  const isReflow = Boolean(S.doc.isReflow);
+  const annotCount = S.annotations.filter((a) => !a._isDraft).length;
+  const hasDocNote = Boolean(String(S.docNote || "").trim());
+  const hasAnyNotes = annotCount > 0 || hasDocNote;
+
+  const expPdf = $("pillExportPdfBtn");
+  if (expPdf) {
+    expPdf.hidden = isReflow;
+    expPdf.disabled = annotCount === 0;
+  }
+  const expText = $("pillExtractTextBtn");
+  if (expText) {
+    expText.hidden = isReflow;
+  }
+  const expMd = $("pillExportMdBtn");
+  if (expMd) {
+    expMd.disabled = !hasAnyNotes;
+  }
+  const expAnki = $("pillExportAnkiBtn");
+  if (expAnki) {
+    expAnki.disabled = annotCount === 0;
+  }
+
+  if ($("exportHubMdHint")) {
+    $("exportHubMdHint").textContent = hasAnyNotes
+      ? `${annotCount > 0 ? `${annotCount} ${annotCount === 1 ? "anotação pronta" : "anotações prontas"}` : "Fichamento pronto"} para Obsidian, Notion ou Logseq.`
+      : "Nenhuma anotação neste documento ainda.";
+  }
+  if ($("exportHubAnkiHint")) {
+    $("exportHubAnkiHint").textContent = annotCount > 0
+      ? "Transforma trechos destacados + comentários em flashcards."
+      : "Destaque e comente um trecho para gerar flashcards.";
+  }
+  if ($("exportHubPdfHint")) {
+    $("exportHubPdfHint").textContent = annotCount > 0
+      ? "Salva uma cópia do PDF mantendo destaques, traços e notas."
+      : "Adicione pelo menos uma marcação no PDF para exportar.";
+  }
+
+  modal.hidden = false;
+  requestAnimationFrame(() => $("exportHubCloseBtn")?.focus());
 }
 
 function setPillPopover(which) {
@@ -1470,22 +1591,6 @@ function setPillPopover(which) {
   }
   if (showMore) {
     renderPillRecentDocs();
-    const isReflow = Boolean(S.doc?.isReflow);
-    const hasAnnots = S.annotations.some((a) => !a._isDraft);
-    const hasDocNote = Boolean(String(S.docNote || "").trim());
-    const expPdf = $("pillExportPdfBtn");
-    if (expPdf) {
-      expPdf.hidden = isReflow;
-      expPdf.disabled = !hasAnnots;
-    }
-    const expMd = $("pillExportMdBtn");
-    if (expMd) {
-      expMd.disabled = !(hasAnnots || hasDocNote);
-    }
-    const expAnki = $("pillExportAnkiBtn");
-    if (expAnki) {
-      expAnki.disabled = !hasAnnots;
-    }
   }
 }
 
@@ -2099,6 +2204,8 @@ function showHome({ fromHistory = false } = {}) {
   setModeMenuOpen(false);
   setHomeAppearanceOpen(false);
   setPillPopover(null);
+  closeExportHubModal();
+  hideFinishFeedback();
   setSidebarOpen(false);
   setInspectorOpen(false);
   setTopbarHidden(false);
@@ -2313,7 +2420,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
     if (err instanceof PdfPasswordCancelledError || err?.name === "PdfPasswordCancelledError") {
       return false;
     }
-    toast(`Não foi possível abrir o arquivo: ${err.message}`);
+    toast(reportFriendlyError("open", err));
     return false;
   } finally {
     hideAppLoader();
@@ -2341,7 +2448,7 @@ async function queueJoinPdf(file) {
     if (err instanceof PdfPasswordCancelledError || err?.name === "PdfPasswordCancelledError") {
       return false;
     }
-    toast(err.message);
+    toast(reportFriendlyError("open", err));
     return false;
   } finally {
     hideAppLoader();
@@ -2537,7 +2644,7 @@ async function executeJob() {
     toast(`Pronto: ${outputs.length} PDF${outputs.length === 1 ? "" : "s"} gerado${outputs.length === 1 ? "" : "s"}.`);
   } catch (err) {
     clearProgress();
-    toast(`Erro ao processar PDF: ${err.message}`);
+    toast(reportFriendlyError("process-pdf", err));
   } finally {
     hideAppLoader();
     S.isRunning = false;
@@ -3141,17 +3248,42 @@ function bindEvents() {
     setPillPopover(null);
     printCurrentDocument();
   });
+  $("pillExportHubBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    openExportHubModal();
+  });
+  $("exportHubCloseBtn")?.addEventListener("click", closeExportHubModal);
+  $("exportHubModal")?.addEventListener("click", (e) => {
+    if (e.target === $("exportHubModal")) closeExportHubModal();
+  });
   $("pillExportPdfBtn")?.addEventListener("click", () => {
+    closeExportHubModal();
     setPillPopover(null);
     annotations.exportAnnotatedPdf();
   });
   $("pillExportMdBtn")?.addEventListener("click", () => {
+    closeExportHubModal();
     setPillPopover(null);
     annotations.exportMarkdown();
   });
   $("pillExportAnkiBtn")?.addEventListener("click", () => {
+    closeExportHubModal();
     setPillPopover(null);
     annotations.exportAnkiCsv();
+  });
+  $("reflowFinishExportBtn")?.addEventListener("click", () => openExportHubModal());
+  $("reflowFinishHomeBtn")?.addEventListener("click", () => showHome());
+  $("pdfFinishExportBtn")?.addEventListener("click", () => openExportHubModal());
+  $("pdfFinishHomeBtn")?.addEventListener("click", () => showHome());
+  $("pdfFinishDismissBtn")?.addEventListener("click", () => {
+    dismissedPdfFinishKey = docKey(S.doc);
+    hideFinishFeedback();
+  });
+  $("homeWelcomeGuideBtn")?.addEventListener("click", () => {
+    const file = new File([WELCOME_GUIDE_MARKDOWN], "Guia-Rapido-Releaf.md", {
+      type: "text/markdown",
+    });
+    openMainDocument(file, "read");
   });
   $("jumpBackBtn")?.addEventListener("click", () => reader.jumpBack());
   $("pdfNativeNoteClose")?.addEventListener("click", () => closeNativePdfNotePopover());
@@ -3288,6 +3420,7 @@ async function runExtractPdfText() {
     setMode("extract");
   });
   $("pillExtractTextBtn")?.addEventListener("click", () => {
+    closeExportHubModal();
     setPillPopover(null);
     openExtractTextModal();
   });
@@ -3436,15 +3569,15 @@ async function runExtractPdfText() {
     btn.disabled = true;
     const labelEl = btn.querySelector("span") || btn;
     const prevText = labelEl.textContent;
-    labelEl.textContent = "Baixando motor pesado…";
+    labelEl.textContent = "Baixando recurso offline…";
     try {
       await precacheHeavyEditorAssets();
-      labelEl.textContent = "Motor para PDFs grandes pronto offline ✓";
-      toast("Motor PDFium salvo para uso offline ✓", 2600);
+      labelEl.textContent = "Edição offline de PDFs grandes pronta ✓";
+      toast("Tudo pronto para editar PDFs grandes offline ✓", 2600);
     } catch (err) {
       btn.disabled = false;
       labelEl.textContent = prevText;
-      toast(`Não foi possível baixar o motor: ${err.message}`, 3400);
+      toast(reportFriendlyError("engine-download", err), 3600);
     }
   });
 
@@ -3636,6 +3769,14 @@ async function runExtractPdfText() {
     }
 
     if (e.key === "Escape") {
+      if ($("exportHubModal") && !$("exportHubModal").hidden) {
+        closeExportHubModal();
+        return;
+      }
+      if ($("resetAllDataModal") && !$("resetAllDataModal").hidden) {
+        $("resetAllCancelBtn")?.click();
+        return;
+      }
       if ($("bookContextMenu") && !$("bookContextMenu").hidden) {
         library.closeContextMenu();
         return;

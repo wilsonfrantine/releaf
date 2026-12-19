@@ -11,7 +11,7 @@ import {
   setDocSourceLang,
 } from "./state.js";
 import { docKey } from "./storage.js";
-import { $, clamp, el, toast } from "./utils.js";
+import { $, clamp, el, reportFriendlyError, toast } from "./utils.js";
 
 const NON_TEXT_INPUT_TYPES = new Set([
   "button",
@@ -651,7 +651,7 @@ export class SelectionLookupController {
     } catch (err) {
       if (signal.aborted || seq !== this.requestSeq) return;
       this.#renderFallbackMessage(
-        `Não foi possível traduzir inline agora (${err.message || "erro de rede"}).`,
+        reportFriendlyError("translate", err),
         buildGoogleTranslateUrl(text, targetLang, configuredSource),
         "Abrir no Google Tradutor ↗"
       );
@@ -782,7 +782,7 @@ export class SelectionLookupController {
     } catch (err) {
       if (signal.aborted || seq !== this.requestSeq) return;
       this.#renderFallbackMessage(
-        `Erro ao consultar definição (${err.message || "rede"}).`,
+        reportFriendlyError("define", err),
         buildGoogleSearchUrl(query),
         "Pesquisar no Google ↗"
       );

@@ -49,7 +49,7 @@ import {
   inspectReleafZip,
   isValidReleafBackup,
 } from "./storage.js";
-import { $, debounce, downloadText, el, fmtSize, hideAppLoader, showAppLoader, toast } from "./utils.js";
+import { $, debounce, downloadText, el, fmtSize, hideAppLoader, reportFriendlyError, showAppLoader, toast } from "./utils.js";
 import { ensureJsZip } from "./vendor-loader.js";
 
 const LAST_CLOUD_ACCOUNT_KEY = "releaf-last-cloud-account";
@@ -199,6 +199,31 @@ export function initCloudUI({
           dot.innerHTML = nextSvg;
           dot.dataset.icon = isErr || isWarning ? "alert" : "check";
         }
+      }
+    }
+    const summaryDot = $("cloudSummaryDot");
+    const summaryText = $("cloudSummaryText");
+    if (summaryDot && summaryText) {
+      const providerName =
+        active === "onedrive" ? "OneDrive" : active === "gdrive" ? "Google Drive" : "pasta local";
+      summaryDot.classList.toggle("is-linked", !isErr && !isWarning);
+      summaryDot.classList.toggle("is-warning", !isErr && isWarning);
+      summaryDot.classList.toggle("is-error", isErr);
+      if (!anyLinked) {
+        summaryText.textContent = "Tudo salvo neste aparelho";
+      } else if (hasExpired) {
+        summaryText.textContent = `Confirme seu acesso no ${providerName} — suas notas aqui estão seguras`;
+      } else if (isErr) {
+        summaryText.textContent = `Não conseguimos sincronizar com ${providerName} agora`;
+      } else if (hasPending) {
+        summaryText.textContent = `Salvando alterações em ${providerName}…`;
+      } else if (active === "local-folder") {
+        summaryText.textContent = "Notas salvas na pasta local";
+      } else {
+        const when = activeState?.lastSyncedAt ? formatSyncTime(activeState.lastSyncedAt) : "";
+        summaryText.textContent = when
+          ? `${providerName}: ${when}`
+          : `Conectado ao ${providerName}`;
       }
     }
     const btn = $("homeCloudBtn");
@@ -403,7 +428,7 @@ export function initCloudUI({
         3800,
       );
     } catch (err) {
-      toast(`Não foi possível gerar o .zip: ${err.message}`);
+      toast(reportFriendlyError("backup-export", err));
     } finally {
       hideAppLoader();
     }
@@ -459,7 +484,7 @@ export function initCloudUI({
       if (modal) modal.hidden = false;
       requestAnimationFrame(() => $("backupMergeBtn")?.focus());
     } catch (err) {
-      toast(err?.message || "Não foi possível ler o arquivo de backup (.json ou .zip).");
+      toast(reportFriendlyError("backup-import", err));
     }
   });
   const applyBackupImport = async (mode) => {
@@ -484,7 +509,7 @@ export function initCloudUI({
         3200,
       );
     } catch (err) {
-      toast(`Erro ao importar backup: ${err.message}`);
+      toast(reportFriendlyError("backup-import", err));
     } finally {
       hideAppLoader();
     }
@@ -560,17 +585,17 @@ export function initCloudUI({
     }
     if ($("cloudDriveMeta")) {
       if (!linked) {
-        $("cloudDriveMeta").textContent = "Não vinculado";
+        $("cloudDriveMeta").textContent = "Não conectado";
       } else if (expired) {
-        $("cloudDriveMeta").textContent = "Releaf/ · sessão (~1h) expirada";
+        $("cloudDriveMeta").textContent = "Confirme seu acesso novamente";
       } else if (lastError) {
-        $("cloudDriveMeta").textContent = lastError;
+        $("cloudDriveMeta").textContent = "Não conseguimos sincronizar agora";
       } else {
         const who = accountEmail ? `${accountEmail} · ` : "";
         const where = active ? "Releaf/ · " : "só abrir · ";
         $("cloudDriveMeta").textContent = lastSyncedAt
           ? `${who}${where}${formatSyncTime(lastSyncedAt)}`
-          : `${who}${where}vinculado`;
+          : `${who}${where}conectado`;
       }
     }
     if ($("cloudDriveHint")) $("cloudDriveHint").hidden = linked;
@@ -892,17 +917,17 @@ export function initCloudUI({
     }
     if ($("cloudOneDriveMeta")) {
       if (!linked) {
-        $("cloudOneDriveMeta").textContent = "Não vinculado";
+        $("cloudOneDriveMeta").textContent = "Não conectado";
       } else if (expired) {
-        $("cloudOneDriveMeta").textContent = "Apps/Releaf · sessão (24h) expirada";
+        $("cloudOneDriveMeta").textContent = "Confirme seu acesso novamente";
       } else if (lastError) {
-        $("cloudOneDriveMeta").textContent = lastError;
+        $("cloudOneDriveMeta").textContent = "Não conseguimos sincronizar agora";
       } else {
         const who = accountEmail ? `${accountEmail} · ` : "";
         const where = active ? "Apps/Releaf · " : "só abrir · ";
         $("cloudOneDriveMeta").textContent = lastSyncedAt
           ? `${who}${where}${formatSyncTime(lastSyncedAt)}`
-          : `${who}${where}vinculado`;
+          : `${who}${where}conectado`;
       }
     }
     if ($("cloudOneDriveHint")) $("cloudOneDriveHint").hidden = linked;
@@ -997,8 +1022,7 @@ export function initCloudUI({
               cloudSync.runSync({ silent: true, providerOverride: "onedrive" });
             }
           } else {
-            const detail = dl.error?.message ? ` (${dl.error.message})` : "";
-            toast(`Não foi possível baixar "${item.name}" do OneDrive${detail}.`);
+            toast(reportFriendlyError("cloud-download", dl.error));
           }
         } finally {
           hideAppLoader();
