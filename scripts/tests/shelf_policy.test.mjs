@@ -19,6 +19,8 @@ const {
   mergeUserCategory,
   selectRecentsStripItems,
   partitionShelfAndRecents,
+  scoreShelfCandidate,
+  pickShelfSuggestionCandidate,
 } = mod;
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -110,5 +112,44 @@ assert.deepEqual(partOn.recentsOnly.map((x) => x.key), ["recent"]);
 const partOff = partitionShelfAndRecents(mixed, { showRecents: false });
 assert.deepEqual(partOff.shelfItems.map((x) => x.key), ["legacy", "saved", "recent"]);
 assert.deepEqual(partOff.recentsOnly, []);
+
+// Layer-1 suggestion scoring (pure local heuristic)
+const epubScore = scoreShelfCandidate({ kind: "epub", name: "ensaio.epub", pageCount: 1 });
+assert.equal(epubScore.suggest, true);
+assert.ok(epubScore.confidence >= 0.55);
+
+const longPdfScore = scoreShelfCandidate({
+  kind: "pdf",
+  name: "manual_arquitetura.pdf",
+  pageCount: 42,
+  hasOutline: true,
+  size: 3 * 1024 * 1024,
+});
+assert.equal(longPdfScore.suggest, true);
+assert.ok(longPdfScore.reasons.length >= 2);
+
+const boletoScore = scoreShelfCandidate({
+  kind: "pdf",
+  name: "boleto_energia_dezembro.pdf",
+  pageCount: 2,
+  size: 60 * 1024,
+});
+assert.equal(boletoScore.suggest, false);
+assert.equal(boletoScore.confidence, 0);
+
+const shortMdScore = scoreShelfCandidate({ kind: "md", name: "rascunho.md", pageCount: 1 });
+assert.equal(shortMdScore.suggest, false);
+
+// Single-item suggestion picker respects shelf state, dismissal, and preferredKey
+const sugItems = [
+  { key: "inShelfBook", kind: "epub", inShelf: true, lastOpenedAt: 900 },
+  { key: "dismissedBook", kind: "epub", inShelf: false, shelfSuggestionDismissed: true, lastOpenedAt: 850 },
+  { key: "boleto", kind: "pdf", name: "recibo_aluguel.pdf", pageCount: 1, inShelf: false, lastOpenedAt: 800 },
+  { key: "olderBook", kind: "pdf", pageCount: 50, hasOutline: true, inShelf: false, lastOpenedAt: 200 },
+  { key: "newerBook", kind: "epub", inShelf: false, lastOpenedAt: 500 },
+];
+assert.equal(pickShelfSuggestionCandidate(sugItems)?.item.key, "newerBook");
+assert.equal(pickShelfSuggestionCandidate(sugItems, { preferredKey: "olderBook" })?.item.key, "olderBook");
+assert.equal(pickShelfSuggestionCandidate(sugItems.slice(0, 3)), null);
 
 console.log("shelf_policy.test.mjs: ok");

@@ -165,3 +165,105 @@ export function partitionShelfAndRecents(items = [], { showRecents = true } = {}
   return { shelfItems, recentsOnly };
 }
 
+const SHELF_UTILITY_NAME_RE =
+  /\b(boleto|fatura|nota[_\s-]?fiscal|nf-?e|nfs-?e|danfe|holerite|contracheque|recibo|comprovante|extrato|darf|guia|protocolo|declaracao|certidao|procuracao|rg|cpf|cnh|passaporte|passagem|voucher|embarque|ingresso|atestado|laudo|exame|receita)\b/i;
+
+const SHELF_READING_NAME_RE =
+  /\b(livro|book|manual|apostila|artigo|paper|tese|dissertacao|thesis|dissertation|capitulo|chapter|handbook|ensaio|essay|revista|edicao|edition|isbn|doi|monografia|romance)\b/i;
+
+export const SHELF_SUGGEST_THRESHOLD = 0.55;
+
+/**
+ * Pontuação leve 100% local (Camada 1) para sugerir se um arquivo recente
+ * merece ser guardado na estante. Não lê o conteúdo do documento.
+ */
+export function scoreShelfCandidate(item) {
+  if (!item) return { suggest: false, confidence: 0, reasons: [] };
+
+  const kind = String(item.kind || "pdf").toLowerCase();
+  const pages = Math.max(1, Number(item.pageCount || 1));
+  const size = Math.max(0, Number(item.size || 0));
+  const hasOutline = Boolean(item.hasOutline);
+  const label = `${item.title || ""} ${item.name || ""}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[_\-.]+/g, " ")
+    .toLowerCase();
+
+  let score = 0;
+  const reasons = [];
+
+  if (kind === "epub") {
+    score += 0.6;
+    reasons.push("formato de livro (EPUB)");
+  } else if ((kind === "md" || kind === "txt") && pages >= 2) {
+    score += 0.35;
+    reasons.push("texto estruturado com várias páginas");
+  }
+
+  if (pages >= 30) {
+    score += 0.48;
+    reasons.push("leitura longa (30+ páginas)");
+  } else if (pages >= 12) {
+    score += 0.35;
+    reasons.push("múltiplas páginas (12+)");
+  } else if (pages >= 8) {
+    score += 0.25;
+    reasons.push("8+ páginas");
+  } else if (pages >= 4) {
+    score += 0.1;
+  } else if (kind === "pdf" && pages === 1) {
+    score -= 0.25;
+    reasons.push("PDF de 1 página");
+  }
+
+  if (hasOutline) {
+    score += 0.25;
+    reasons.push("possui sumário");
+  }
+
+  if (size >= 2 * 1024 * 1024) {
+    score += 0.1;
+  } else if (kind === "pdf" && size > 0 && size < 80 * 1024 && pages <= 2) {
+    score -= 0.1;
+  }
+
+  if (SHELF_UTILITY_NAME_RE.test(label) && pages < 20) {
+    score -= 0.65;
+    reasons.push("parece documento utilitário");
+  } else if (SHELF_READING_NAME_RE.test(label)) {
+    score += 0.25;
+    reasons.push("título sugere leitura ou estudo");
+  }
+
+  const confidence = Math.max(0, Math.min(1, Number(score.toFixed(2))));
+  return {
+    suggest: confidence >= SHELF_SUGGEST_THRESHOLD,
+    confidence,
+    reasons,
+  };
+}
+
+/**
+ * Escolhe no máximo UM item recente fora da estante para sugerir discretamente na Home.
+ * Prioriza o último arquivo aberto (`preferredKey`) quando ele também for elegível.
+ */
+export function pickShelfSuggestionCandidate(items = [], { preferredKey = null } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  const eligible = [];
+  for (const item of list) {
+    if (!item?.key || isInShelf(item) || item.shelfSuggestionDismissed) continue;
+    const score = scoreShelfCandidate(item);
+    if (score.suggest) {
+      eligible.push({ item, score });
+    }
+  }
+  if (!eligible.length) return null;
+  if (preferredKey) {
+    const match = eligible.find((entry) => entry.item.key === preferredKey);
+    if (match) return match;
+  }
+  eligible.sort((a, b) => Number(b.item.lastOpenedAt || 0) - Number(a.item.lastOpenedAt || 0));
+  return eligible[0];
+}
+

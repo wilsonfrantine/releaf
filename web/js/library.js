@@ -9,6 +9,7 @@ import {
   initialShelfState,
   isInShelf,
   partitionShelfAndRecents,
+  pickShelfSuggestionCandidate,
   selectRecentsMaintenance,
   selectRecentsStripItems,
   sortEvictionCandidates,
@@ -693,7 +694,20 @@ export class LibraryController {
       this.clearFilters();
     });
 
+    $("toggleDocShelfBtn")?.addEventListener("click", () => this.toggleCurrentDocInShelf());
     $("pinDocOfflineBtn")?.addEventListener("click", () => this.togglePinCurrentDoc());
+    $("homeShelfSuggestAcceptBtn")?.addEventListener("click", async () => {
+      const key = this._suggestedKey;
+      if (!key) return;
+      this._suggestedKey = null;
+      await this.setInShelf(key, true);
+    });
+    $("homeShelfSuggestDismissBtn")?.addEventListener("click", async () => {
+      const key = this._suggestedKey;
+      if (!key) return;
+      this._suggestedKey = null;
+      await this.dismissShelfSuggestion(key);
+    });
   }
 
   syncPrefsUI() {
@@ -803,6 +817,7 @@ export class LibraryController {
   }
 
   syncCurrentDocPinUI() {
+    this.syncCurrentDocShelfUI();
     const btn = $("pinDocOfflineBtn");
     const lbl = $("pinDocOfflineLabel");
     if (!btn) return;
@@ -818,6 +833,44 @@ export class LibraryController {
     if (lbl) lbl.textContent = text;
     else btn.textContent = text;
     btn.classList.toggle("is-active", isPinned);
+  }
+
+  syncCurrentDocShelfUI() {
+    const btn = $("toggleDocShelfBtn");
+    const lbl = $("toggleDocShelfLabel");
+    if (!btn) return;
+    const show = Boolean(S.doc && S.libraryPrefs.showRecents);
+    btn.hidden = !show;
+    if (!show) return;
+    const key = docKey(S.doc);
+    const meta = key ? S.libraryItems.find((x) => x.key === key) : null;
+    const inShelf = meta ? isInShelf(meta) : false;
+    const text = inShelf ? "Na estante ✓" : "Guardar na estante";
+    if (lbl) lbl.textContent = text;
+    else btn.textContent = text;
+    btn.classList.toggle("is-active", inShelf);
+  }
+
+  async toggleCurrentDocInShelf() {
+    if (!S.doc) return;
+    const key = docKey(S.doc);
+    if (!key) return;
+    const meta = (await idbGetLibraryMeta(key)) || S.libraryItems.find((x) => x.key === key);
+    if (!meta) return;
+    await this.setInShelf(key, !isInShelf(meta));
+    this.syncCurrentDocShelfUI();
+  }
+
+  async dismissShelfSuggestion(key) {
+    if (!key) return;
+    const meta = (await idbGetLibraryMeta(key)) || S.libraryItems.find((x) => x.key === key);
+    if (!meta) return;
+    const updated = { ...meta, shelfSuggestionDismissed: true };
+    await idbSaveLibraryMeta(updated);
+    const idx = S.libraryItems.findIndex((x) => x.key === key);
+    if (idx >= 0) S.libraryItems[idx] = updated;
+    this.renderShelf();
+    this.onLibraryMutated?.();
   }
 
   clearFilters() {
@@ -1173,6 +1226,8 @@ export class LibraryController {
       mimeType: fileSource?.mimeType || doc.file?.type || existing?.mimeType || "",
       pinned,
       ...shelfBase,
+      ...(existing?.shelfPromoteDeclined ? { shelfPromoteDeclined: true } : {}),
+      ...(existing?.shelfSuggestionDismissed ? { shelfSuggestionDismissed: true } : {}),
       ...(existing?.docCategoryUpdatedAt
         ? { docCategoryUpdatedAt: Number(existing.docCategoryUpdatedAt) }
         : {}),
@@ -1191,6 +1246,7 @@ export class LibraryController {
     const promoted = applyAutoPromotion(entry);
     if (promoted) entry = promoted;
     await idbSaveLibraryMeta(entry);
+    this._lastOpenedKey = key;
     await this.refresh();
     this.onLibraryMutated?.();
     if (promoted) this.#announceAutoPromotion(entry);
@@ -1250,6 +1306,7 @@ export class LibraryController {
     const idx = S.libraryItems.findIndex((x) => x.key === key);
     if (idx >= 0) S.libraryItems[idx] = updated;
     this.renderShelf();
+    this.syncCurrentDocShelfUI();
     this.onLibraryMutated?.();
     if (!silent) {
       toast(inShelf ? "Guardado na estante ✓" : "Tirado da estante — continua em Recentes.", 2400);
@@ -2057,6 +2114,30 @@ export class LibraryController {
     }
   }
 
+  #renderShelfSuggestion(items) {
+    const banner = $("homeShelfSuggestBanner");
+    const titleEl = $("homeShelfSuggestTitle");
+    if (!banner) return;
+    if (!items?.length) {
+      this._suggestedKey = null;
+      banner.hidden = true;
+      return;
+    }
+    const candidate = pickShelfSuggestionCandidate(items, {
+      preferredKey: this._lastOpenedKey || null,
+    });
+    if (!candidate) {
+      this._suggestedKey = null;
+      banner.hidden = true;
+      return;
+    }
+    this._suggestedKey = candidate.item.key;
+    if (titleEl) {
+      titleEl.textContent = `“${candidate.item.title || candidate.item.name || ""}”`;
+    }
+    banner.hidden = false;
+  }
+
   #renderRecentsStrip(items) {
     const toggleBtn = $("libRecentsToggleBtn");
     const dotEl = $("libRecentsDot");
@@ -2359,6 +2440,7 @@ export class LibraryController {
 
     if (!hasItems) {
       if (empty) empty.hidden = true;
+      this.#renderShelfSuggestion([]);
       this.#renderRecentsStrip([]);
       this.#renderHomeGreeting({ hasItems: false, ongoingItem: null });
       return;
@@ -2397,6 +2479,7 @@ export class LibraryController {
       hasItems: true,
       ongoingItem: ongoingItem || null,
     });
+    this.#renderShelfSuggestion(showRecents && !isFiltering ? S.libraryItems : []);
     this.#renderRecentsStrip(S.libraryItems);
 
     if (empty) {
