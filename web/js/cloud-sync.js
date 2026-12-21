@@ -14,6 +14,7 @@ import {
   syncBackupWithOneDrive,
   uploadOneDriveAppFile,
 } from "./onedrive-source.js";
+import { allowsAutoCloudUpload } from "./shelf-policy.js";
 import { getSyncFolderRecord, syncBackupWithLinkedFolder } from "./sources.js";
 import {
   idbGetLibraryMeta,
@@ -525,6 +526,8 @@ export class CloudSyncController {
 
   async maybeAutoUploadBook(meta, file) {
     if (!meta?.key || !file) return { ok: false, skipped: true };
+    // Recentes fora da estante nunca sobem sozinhos (envio manual continua disponível).
+    if (!allowsAutoCloudUpload(meta)) return { ok: false, skipped: true, reason: "not-in-shelf" };
     const prefs = loadCloudPrefs();
     if (prefs.cloudBooksMode !== "auto") return { ok: false, skipped: true };
     const provider = this.resolveActiveProvider();

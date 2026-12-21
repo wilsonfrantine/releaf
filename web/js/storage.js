@@ -1,5 +1,7 @@
 /** IndexedDB persistence for Releaf annotations & reading state (with localStorage migration & fallback). */
 
+import { mergeShelfState, mergeUserCategory } from "./shelf-policy.js";
+
 const DB_NAME = "releaf-db";
 const DB_VERSION = 5;
 const STORE_ANNOTS = "annotations";
@@ -1386,6 +1388,8 @@ export async function importReleafBackupPayload(payload, { mode = "merge" } = {}
           annotCount: realAnnotCount,
           lastOpenedAt: Math.max(Number(cur.lastOpenedAt || 0), Number(inc.lastOpenedAt || 0)),
           ...noteFields,
+          ...mergeShelfState(cur, inc),
+          ...mergeUserCategory(cur, inc),
         }
       : {
           ...inc,

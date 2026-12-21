@@ -27,6 +27,13 @@
 - [x] **Classificação 100% local e editável (`reading` / `document`)**: heurística `classifyDocumentProfile` + override manual no menu do card na Estante (`docCategory` / `docCategorySource`), protegendo boletos, recibos e PDFs curtos de rituais de leitura longa.
 - [ ] **Evolução opcional**: distinguir também `article` (Artigo/Estudo) e adicionar filtro por categoria na barra da Estante.
 
+### Ciclo F — Estante Ativa, Recentes e Sugestão (`v0.23.0`–`v0.25.0`)
+Recentes é uma lista de memória (por `lastOpenedAt`); a Estante guarda só o que o usuário escolheu (`inShelf`). Um item pode estar nos dois lugares.
+- [x] **Etapa 1 — Dados (`v0.23.0`)**: política pura em `web/js/shelf-policy.js` (`inShelf` + `inShelfUpdatedAt`, registros legados = guardados), sincronização pela mudança mais recente (inclui `docCategory` escolhida pelo usuário), envio automático à nuvem só para a estante, despejo de cópias offline priorizando itens fora da estante (com aviso), promoção automática ao anotar/fichar/fixar offline (com *Desfazer*) e expiração de Recentes (30 itens / 60 dias, sem tombstone). Preferência `showRecents` **desligada por padrão** até a Etapa 2.
+- [ ] **Etapa 2 — Interface (`v0.24.0`)**: faixa compacta de Recentes (~10 miniaturas) acima da Estante, absorvendo a pílula *Continuar*; Estante só com itens guardados; busca em duas seções; *Tirar da estante* devolve aos Recentes (apagar é ação separada); opção nas configurações para ocultar Recentes; liga `showRecents` por padrão.
+- [ ] **Etapa 3 — Sugestão Camada 1 (`v0.25.0`)**: `scoreShelfCandidate` (nome, tamanho, páginas, sumário, formato) com nota e motivos; aviso de um item por vez ao voltar à home (*Guardar* / *Agora não*) e ação no menu ⋮ do leitor.
+- [ ] **Futuro — Camada 2**: inspeção local de trechos do texto (~4 mil caracteres, em ociosidade, uma vez por item, ignorando EPUB e PDF escaneado). A Camada 3 (online/micro-LLM) foi **descartada** por ora.
+
 ### Ciclo C — Leitor Dedicado de Markdown
 - [ ] **Descolar `.md` do molde de EPUB (`reflow-reader.js`)**:
   - Suporte fiel a frontmatter YAML estilizado, callouts/admonitions, notas de rodapé Markdown, syntax highlighting leve, matemática (KaTeX sob demanda), tabelas mais ricas e layout técnico próprio (sinergia direta com a extração `PDF → .md`).

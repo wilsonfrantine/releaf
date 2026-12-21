@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.22.0";
+export const APP_VERSION = "0.23.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -347,6 +347,9 @@ export const DEFAULT_LIBRARY_PREFS = {
   autoSave: true,
   cacheMaxMb: 500, // 250 | 500 | 1024 | 2048
   recentCollapsed: false,
+  // Recentes separados da Estante: novos arquivos abertos NÃO entram na estante automaticamente.
+  // Desligado por padrão até a interface de Recentes (v0.24.0); desligado = comportamento clássico.
+  showRecents: false,
   sortBy: "recent", // "recent" | "title" | "progress"
   viewMode: "covers", // "covers" | "compact" | "list"
 };
@@ -372,6 +375,10 @@ export function loadLibraryPrefs() {
         typeof parsed?.recentCollapsed === "boolean"
           ? parsed.recentCollapsed
           : DEFAULT_LIBRARY_PREFS.recentCollapsed,
+      showRecents:
+        typeof parsed?.showRecents === "boolean"
+          ? parsed.showRecents
+          : DEFAULT_LIBRARY_PREFS.showRecents,
       sortBy: LIB_SORT_MODES.includes(parsed?.sortBy)
         ? parsed.sortBy
         : DEFAULT_LIBRARY_PREFS.sortBy,

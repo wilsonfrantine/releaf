@@ -1,0 +1,88 @@
+/** Unit tests for Shelf x Recents policy (pure functions). */
+
+import assert from "node:assert/strict";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const mod = await import(pathToFileURL(path.resolve(__dirname, "../../web/js/shelf-policy.js")).href);
+const {
+  isInShelf,
+  hasUserContent,
+  shouldAutoPromote,
+  applyAutoPromotion,
+  initialShelfState,
+  sortEvictionCandidates,
+  allowsAutoCloudUpload,
+  selectRecentsMaintenance,
+  mergeShelfState,
+  mergeUserCategory,
+} = mod;
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = 1_800_000_000_000;
+
+// Legacy records belong to the shelf
+assert.equal(isInShelf({ key: "a" }), true);
+assert.equal(isInShelf({ key: "a", inShelf: false }), false);
+assert.equal(allowsAutoCloudUpload({ key: "a" }), true);
+assert.equal(allowsAutoCloudUpload({ key: "a", inShelf: false }), false);
+
+// New record state follows the showRecents preference
+assert.equal(initialShelfState({ showRecents: false, now: 5 }).inShelf, true);
+assert.deepEqual(initialShelfState({ showRecents: true, now: 5 }), { inShelf: false, inShelfUpdatedAt: 5 });
+
+// Engagement and auto promotion
+assert.equal(hasUserContent({ annotCount: 2 }), true);
+assert.equal(hasUserContent({ docNote: "  " }), false);
+assert.equal(shouldAutoPromote({ inShelf: false, annotCount: 1 }), true);
+assert.equal(shouldAutoPromote({ inShelf: false, hasFile: true, pinned: true }), true);
+assert.equal(shouldAutoPromote({ inShelf: false }), false);
+assert.equal(shouldAutoPromote({ inShelf: true, annotCount: 3 }), false);
+assert.equal(shouldAutoPromote({ inShelf: false, annotCount: 1, shelfPromoteDeclined: true }), false);
+const promoted = applyAutoPromotion({ key: "k", inShelf: false, annotCount: 1 }, 99);
+assert.equal(promoted.inShelf, true);
+assert.equal(promoted.inShelfUpdatedAt, 99);
+assert.equal(applyAutoPromotion({ key: "k" }), null);
+
+// Eviction order: outside shelf first (oldest first), then shelf
+const order = sortEvictionCandidates([
+  { key: "shelfOld", lastOpenedAt: 1 },
+  { key: "outNew", inShelf: false, lastOpenedAt: 50 },
+  { key: "outOld", inShelf: false, lastOpenedAt: 10 },
+  { key: "shelfNew", lastOpenedAt: 40 },
+]).map((x) => x.key);
+assert.deepEqual(order, ["outOld", "outNew", "shelfOld", "shelfNew"]);
+
+// Recents maintenance: 30 items / 60 days; engaged items promoted; shelf never touched
+const items = [];
+for (let i = 0; i < 35; i++) items.push({ key: `r${i}`, inShelf: false, lastOpenedAt: NOW - i * 1000 });
+items.push({ key: "old", inShelf: false, lastOpenedAt: NOW - 61 * DAY });
+items.push({ key: "oldNotes", inShelf: false, lastOpenedAt: NOW - 90 * DAY, annotCount: 2 });
+items.push({ key: "oldDeclined", inShelf: false, lastOpenedAt: NOW - 90 * DAY, annotCount: 2, shelfPromoteDeclined: true });
+items.push({ key: "shelfAncient", lastOpenedAt: NOW - 400 * DAY });
+const res = selectRecentsMaintenance(items, { now: NOW });
+const expired = res.expire.map((x) => x.key);
+assert.ok(expired.includes("old"));
+assert.ok(expired.includes("r34") && expired.includes("r30") && !expired.includes("r5"));
+assert.ok(!expired.includes("oldNotes") && !expired.includes("oldDeclined") && !expired.includes("shelfAncient"));
+assert.deepEqual(res.promote.map((x) => x.key), ["oldNotes"]);
+assert.equal(selectRecentsMaintenance(items, { now: NOW, protectKey: "old" }).expire.some((x) => x.key === "old"), false);
+
+// Shelf-state merge: latest change wins; tie keeps in shelf; missing field ignored
+assert.deepEqual(mergeShelfState({ key: "a" }, { key: "a" }), {});
+assert.equal(mergeShelfState({ inShelf: false, inShelfUpdatedAt: 5 }, { inShelf: true, inShelfUpdatedAt: 9 }).inShelf, true);
+assert.equal(mergeShelfState({ inShelf: true, inShelfUpdatedAt: 9 }, { inShelf: false, inShelfUpdatedAt: 5 }).inShelf, true);
+assert.equal(mergeShelfState({ inShelf: true, inShelfUpdatedAt: 3 }, { inShelf: false, inShelfUpdatedAt: 7 }).inShelf, false);
+assert.equal(mergeShelfState({ inShelf: false, inShelfUpdatedAt: 4 }, { inShelf: true, inShelfUpdatedAt: 4 }).inShelf, true);
+assert.equal(mergeShelfState({ inShelf: false, inShelfUpdatedAt: 4 }, { key: "a" }).inShelf, false);
+assert.equal(mergeShelfState({ key: "a" }, { inShelf: false, inShelfUpdatedAt: 4 }).inShelf, false);
+
+// User category merge
+const u = (cat, ts) => ({ docCategory: cat, docCategorySource: "user", docCategoryUpdatedAt: ts });
+assert.deepEqual(mergeUserCategory({ docCategory: "reading", docCategorySource: "auto" }, {}), {});
+assert.equal(mergeUserCategory({ docCategorySource: "auto" }, u("document", 5)).docCategory, "document");
+assert.equal(mergeUserCategory(u("reading", 9), u("document", 5)).docCategory, undefined);
+assert.equal(mergeUserCategory(u("reading", 3), u("document", 5)).docCategory, "document");
+
+console.log("shelf_policy.test.mjs: ok");

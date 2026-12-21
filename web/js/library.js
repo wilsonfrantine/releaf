@@ -4,6 +4,14 @@ import { getDeviceInfo, loadCloudPrefs } from "./cloud-sync.js";
 import { downloadDriveFile } from "./gdrive-source.js";
 import { downloadOneDriveFile } from "./onedrive-source.js";
 import { getFileSource, resolveHandleFile } from "./sources.js";
+import {
+  applyAutoPromotion,
+  initialShelfState,
+  isInShelf,
+  selectRecentsMaintenance,
+  sortEvictionCandidates,
+  withShelfState,
+} from "./shelf-policy.js";
 import { LIB_VIEW_MODES, S, getDeviceMemoryProfile, saveLibraryPrefs } from "./state.js";
 import {
   docKey,
@@ -130,9 +138,10 @@ export function simulateLocalCacheImpact({
     };
   }
 
-  const candidates = list
-    .filter((it) => it?.hasFile && !it.pinned && it.key !== excludeKey)
-    .sort((a, b) => (a.lastOpenedAt || 0) - (b.lastOpenedAt || 0));
+  // Itens fora da estante saem primeiro; depois os da estante (fixados offline nunca).
+  const candidates = sortEvictionCandidates(
+    list.filter((it) => it?.hasFile && !it.pinned && it.key !== excludeKey),
+  );
 
   const evictedItems = [];
   let evictedBytes = 0;
@@ -312,6 +321,7 @@ export class LibraryController {
     if (gridEl) gridEl.hidden = true;
     if (emptyEl) emptyEl.hidden = true;
     try {
+      await this.pruneRecents();
       await this.refresh();
       await this.updateStorageBanner();
     } finally {
@@ -426,6 +436,7 @@ export class LibraryController {
         ...item,
         docCategory: nextCategory,
         docCategorySource: "user",
+        docCategoryUpdatedAt: Date.now(),
       };
       await idbSaveLibraryMeta(updated);
       const idx = S.libraryItems.findIndex((x) => x.key === item.key);
@@ -890,6 +901,17 @@ export class LibraryController {
       cand.hasFile = false;
       evicted++;
     }
+    if (evicted > 0) {
+      const names = impact.evictedItems
+        .slice(0, 2)
+        .map((it) => `“${it.title || it.name}”`)
+        .join(", ");
+      const more = evicted > 2 ? ` e mais ${evicted - 2}` : "";
+      toast(
+        `Liberamos espaço: removemos a cópia offline de ${names}${more}. Notas e progresso continuam salvos.`,
+        5200,
+      );
+    }
     return { ok: true, evicted };
   }
 
@@ -906,7 +928,10 @@ export class LibraryController {
     requestPersistentStorage();
     const meta = (await idbGetLibraryMeta(key)) || S.libraryItems.find((it) => it.key === key);
     if (meta) {
-      await idbSaveLibraryMeta({ ...meta, hasFile: true, pinned: Boolean(pinned || meta.pinned) });
+      const nextMeta = { ...meta, hasFile: true, pinned: Boolean(pinned || meta.pinned) };
+      const promoted = pinned ? applyAutoPromotion(nextMeta) : null;
+      await idbSaveLibraryMeta(promoted || nextMeta);
+      if (promoted) this.#announceAutoPromotion(promoted);
     }
     if (docKey(S.doc) === key) {
       this._currentHasFile = true;
@@ -1066,7 +1091,15 @@ export class LibraryController {
         });
     const docCategorySource = keepUserCategory ? "user" : "auto";
 
-    const entry = {
+    // Estante x Recentes: registros legados (sem o campo) contam como guardados.
+    const shelfBase = existing
+      ? {
+          inShelf: isInShelf(existing),
+          inShelfUpdatedAt: Number(existing.inShelfUpdatedAt || 0),
+        }
+      : initialShelfState({ showRecents: Boolean(S.libraryPrefs.showRecents) });
+
+    let entry = {
       key,
       name: doc.name,
       title: doc.title || doc.name,
@@ -1091,6 +1124,10 @@ export class LibraryController {
       originDeviceLabel,
       mimeType: fileSource?.mimeType || doc.file?.type || existing?.mimeType || "",
       pinned,
+      ...shelfBase,
+      ...(existing?.docCategoryUpdatedAt
+        ? { docCategoryUpdatedAt: Number(existing.docCategoryUpdatedAt) }
+        : {}),
       progressPct: clamp(Math.round(progressPct || 0), 0, 100),
       progressLabel: progressLabel || (doc.isReflow ? `Cap. 1/${doc.pageCount}` : `1/${doc.pageCount}`),
       annotCount: annotCount || 0,
@@ -1103,9 +1140,12 @@ export class LibraryController {
       lastOpenedAt: Date.now(),
     };
 
+    const promoted = applyAutoPromotion(entry);
+    if (promoted) entry = promoted;
     await idbSaveLibraryMeta(entry);
     await this.refresh();
     this.onLibraryMutated?.();
+    if (promoted) this.#announceAutoPromotion(entry);
     if (doc.file) {
       this.onDocumentOpened?.(entry, doc.file);
     }
@@ -1131,12 +1171,15 @@ export class LibraryController {
       annotCount: typeof annotCount === "number" ? annotCount : existing.annotCount,
       lastOpenedAt: Date.now(),
     };
-    await idbSaveLibraryMeta(updated);
+    const promoted = applyAutoPromotion(updated);
+    const toSave = promoted || updated;
+    await idbSaveLibraryMeta(toSave);
 
     if (existingIdx >= 0) {
       S.libraryItems.splice(existingIdx, 1);
     }
-    S.libraryItems.unshift(updated);
+    S.libraryItems.unshift(toSave);
+    if (promoted) this.#announceAutoPromotion(toSave);
 
     if (S.showingHome) {
       this.renderShelf();
@@ -1144,16 +1187,81 @@ export class LibraryController {
     this.onLibraryMutated?.();
   }
 
+  /** Guarda (ou tira) um item da estante por ação do usuário. Recentes continuam existindo. */
+  async setInShelf(key, inShelf, { silent = false, declinePromotion = false } = {}) {
+    if (!key) return false;
+    const meta = (await idbGetLibraryMeta(key)) || S.libraryItems.find((x) => x.key === key);
+    if (!meta) return false;
+    if (isInShelf(meta) === Boolean(inShelf)) return true;
+    const updated = {
+      ...withShelfState(meta, inShelf),
+      // Guardar manualmente limpa a recusa; recusar (Desfazer) impede nova promoção automática.
+      shelfPromoteDeclined: inShelf ? false : declinePromotion || Boolean(meta.shelfPromoteDeclined),
+    };
+    await idbSaveLibraryMeta(updated);
+    const idx = S.libraryItems.findIndex((x) => x.key === key);
+    if (idx >= 0) S.libraryItems[idx] = updated;
+    this.renderShelf();
+    this.onLibraryMutated?.();
+    if (!silent) {
+      toast(inShelf ? "Guardado na estante ✓" : "Tirado da estante — continua em Recentes.", 2400);
+    }
+    if (inShelf && S.doc?.file && docKey(S.doc) === key) {
+      this.onDocumentOpened?.(updated, S.doc.file);
+    }
+    return true;
+  }
+
+  #announceAutoPromotion(meta) {
+    toast("Guardamos este item na sua estante, já que você trabalhou nele.", 5200, {
+      actionLabel: "Desfazer",
+      onAction: () => {
+        // Desfazer não deve ser promovido de novo: fica fora da estante até nova ação do usuário.
+        this.setInShelf(meta.key, false, { silent: true, declinePromotion: true });
+      },
+    });
+  }
+
+  /**
+   * Mantém Recentes enxutos (30 itens / 60 dias). Engajados (notas, fichamento, fixados)
+   * são promovidos à estante em vez de expirar. Não gera tombstone: não apaga em outros aparelhos.
+   */
+  async pruneRecents({ now = Date.now() } = {}) {
+    if (!S.libraryPrefs.showRecents) return { expired: 0, promoted: 0 };
+    const items = await idbListLibraryMeta();
+    const { expire, promote } = selectRecentsMaintenance(items, {
+      now,
+      protectKey: docKey(S.doc) || null,
+    });
+    for (const item of promote) await idbSaveLibraryMeta(item);
+    for (const item of expire) {
+      await Promise.all([
+        idbDeleteLibraryMeta(item.key),
+        idbDeleteLibraryFile(item.key),
+        idbDeleteFileHandle(item.key),
+      ]);
+    }
+    if (promote.length || expire.length) await this.refresh();
+    return { expired: expire.length, promoted: promote.length };
+  }
+
   updateDocumentNote(doc, text, updatedAt) {
     const key = docKey(doc);
     if (!key) return;
     const idx = S.libraryItems.findIndex((x) => x.key === key);
     if (idx >= 0) {
-      S.libraryItems[idx] = {
+      let nextItem = {
         ...S.libraryItems[idx],
         docNote: String(text || ""),
         docNoteUpdatedAt: Number(updatedAt || Date.now()),
       };
+      const promoted = applyAutoPromotion(nextItem);
+      if (promoted) {
+        nextItem = promoted;
+        idbSaveLibraryMeta(nextItem).catch(() => {});
+        this.#announceAutoPromotion(nextItem);
+      }
+      S.libraryItems[idx] = nextItem;
       if (S.showingHome) {
         this.renderShelf();
       }
@@ -1191,7 +1299,10 @@ export class LibraryController {
     if (hasFile && !existing?.pinned) {
       requestPersistentStorage();
       if (existing) {
-        await idbSaveLibraryMeta({ ...existing, hasFile: true, pinned: true });
+        const pinnedMeta = { ...existing, hasFile: true, pinned: true };
+        const promoted = applyAutoPromotion(pinnedMeta);
+        await idbSaveLibraryMeta(promoted || pinnedMeta);
+        if (promoted) this.#announceAutoPromotion(promoted);
       }
       this._currentHasFile = true;
       this._currentPinned = true;

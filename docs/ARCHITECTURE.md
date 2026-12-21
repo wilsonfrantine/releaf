@@ -30,6 +30,7 @@
 
 ### 2.3. Identidade, Armazenamento & Nuvem Opcional
 - **Fingerprint resistente a renomeação** (`web/js/storage.js`): `docKey(doc)` usa `fp:<sha256>` (primeiros 64 KB + últimos 64 KB + tamanho), com fallback SHA-256 em JS puro para contextos HTTP sem `crypto.subtle`.
+- **Estante x Recentes** (`web/js/shelf-policy.js`, integrado em `library.js`, `storage.js`, `cloud-sync.js`): funções puras e testadas. `inShelf !== false` = na estante (legado conta como guardado); `inShelfUpdatedAt` resolve conflitos na sincronização (vence o mais recente; empate = guardado). Fora da estante: sem envio automático à nuvem, despejo de cópia offline prioritário, expiração em 30 itens/60 dias (sem tombstone) e promoção automática quando há notas, fichamento ou fixação offline.
 - **Governança de cache local e nuvem** (`web/js/library.js`, `web/js/cloud-sync.js`): limite configurável (`250 MB – 2 GB`, padrão `500 MB`, ou `65%` da cota do navegador), simuladores puros (`simulateLocalCacheImpact` / `simulateCloudCacheImpact`) com confirmação explícita antes de evicção de itens não fixados (`!pinned`), preservando anotações, favoritos e progresso.
 - **Ponteiros locais**: `FileSystemFileHandle` pré-carregados em memória para reabertura com pedido direto de permissão sem duplicar arquivos no disco.
 - **Sincronização**: tombstones e upload retomável para OneDrive / Google Drive, pasta local (`releaf-sync.json`) e backup completo `.json` / `.zip`.
