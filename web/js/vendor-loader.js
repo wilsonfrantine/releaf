@@ -70,3 +70,38 @@ export async function ensureJsZip() {
   }
   return globalThis.JSZip;
 }
+
+export async function ensureKaTeX() {
+  if (typeof document !== "undefined" && !document.querySelector('link[data-katex-css="1"]')) {
+    const link = document.createElement("link");
+    link.dataset.katexCss = "1";
+    link.rel = "stylesheet";
+    link.href = "./vendor/optional/katex/katex.min.css";
+    document.head.appendChild(link);
+  }
+  if (!globalThis.katex) {
+    try {
+      await loadClassicScript("./vendor/optional/katex/katex.min.js");
+    } catch {
+      throw new Error("Não foi possível carregar o renderizador de matemática local.");
+    }
+  }
+  if (!globalThis.katex) {
+    throw new Error("O renderizador de matemática não foi inicializado corretamente.");
+  }
+  return globalThis.katex;
+}
+
+export async function ensureMermaid() {
+  if (!globalThis.mermaid) {
+    try {
+      await loadClassicScript("./vendor/optional/mermaid/mermaid.min.js");
+    } catch {
+      throw new Error("Não foi possível carregar o renderizador de diagramas local.");
+    }
+  }
+  if (!globalThis.mermaid) {
+    throw new Error("O renderizador de diagramas não foi inicializado corretamente.");
+  }
+  return globalThis.mermaid;
+}

@@ -34,9 +34,31 @@ Recentes é uma lista de memória (por `lastOpenedAt`); a Estante guarda só o q
 - [x] **Etapa 3 — Sugestão Camada 1 (`v0.25.0`)**: `scoreShelfCandidate` (nome, tamanho, páginas, sumário, formato) com nota e motivos; aviso de um item por vez na home (*Guardar* / *Agora não*) e ação fixa no menu `⋮` do leitor.
 - [ ] **Futuro — Camada 2**: inspeção local de trechos do texto (~4 mil caracteres, em ociosidade, uma vez por item, ignorando EPUB e PDF escaneado). A Camada 3 (online/micro-LLM) foi **descartada** por ora.
 
-### Ciclo C — Leitor Dedicado de Markdown
-- [ ] **Descolar `.md` do molde de EPUB (`reflow-reader.js`)**:
-  - Suporte fiel a frontmatter YAML estilizado, callouts/admonitions, notas de rodapé Markdown, syntax highlighting leve, matemática (KaTeX sob demanda), tabelas mais ricas e layout técnico próprio (sinergia direta com a extração `PDF → .md`).
+### Ciclo C — Leitor Dedicado de Markdown (Obsidian Reading View)
+- [x] **Fase 1 (`v0.29.0`) — Motor dedicado OFM + KaTeX local sob demanda**:
+  - `web/js/markdown-engine.js`, `web/js/markdown-highlight.js` e `web/js/adapters/markdown-adapter.js` com leitura contínua única, `outline` `H1–H6` e *scroll spy*.
+  - Frontmatter YAML (*Propriedades*), 13 tipos de Callouts (dobráveis `+`/`-` e aninhados), notas de rodapé `[^1]` e inline `^[...]` em popover, folding de seções por título (com auto-expansão em busca/âncora/anotação), highlights `==...==`, comentários `%%...%%`, `#tags` clicáveis, `[[Wikilinks]]` internos/entre notas da Estante, `![[Embeds]]` internos e Block IDs `^id`, tarefas estendidas, syntax highlighting offline, matemática LaTeX via **KaTeX** em `web/vendor/optional/katex/` e preferências isoladas (`markdownPrefs`).
+- [x] **Fase 2 (`v0.30.0`) — Mermaid local + Pasta de notas local opcional (somente leitura)**:
+  - Mermaid autônomo sob demanda em `web/vendor/optional/mermaid/mermaid.min.js` renderizando blocos ` ```mermaid ` adaptados ao papel (`original`, `sepia`, `dark`, `night`), com alternância Diagrama/Código, ampliação no Lightbox e fallback seguro em caso de erro.
+  - Módulo `web/js/markdown-vault.js` com vínculo opcional de pasta local (`showDirectoryPicker`, somente leitura) em *Preferências → Markdown*, resolvendo imagens relativas (`![]()` / `![[img.png]]`), `[[Wikilinks]]`, links relativos `.md`, transclusão `![[Nota#Seção]]` / `![[Nota#^bloco]]` (tanto da pasta quanto da Estante como fallback) e abertura rápida pela Paleta de Comandos (`⌘K`).
+
+### Ciclo F — Editor Leve de Markdown e Texto (`.md` / `.txt`, futuro)
+> Diretriz: manter o Releaf como **leitor em primeiro lugar**, sem inflar o app para virar um clone do Obsidian/VS Code. Reaproveitar `markdown-engine.js`, `markdown-vault.js`, `sources.js` e `storage.js`.
+
+- [ ] **Fase 1 (leve e imediata) — Escrita editorial + persistência na Estante / download**:
+  - Alternância discreta **Ler ↔ Editar** (botão ou `E` / `⌘E`) preservando papel (`original`/`sepia`/`dark`/`night`), fonte e largura de coluna do leitor.
+  - Superfície em `<textarea>` editorial zero-build (indentação com `Tab`, atalhos básicos `⌘B`, `⌘I`, `⌘K`, `⌘S`, contagem discreta de palavras/caracteres e desfazer/refazer).
+  - Preview dividido opcional no desktop largo usando `renderMarkdownDocument()` com *debounce*.
+  - Criação de nova nota em branco (`.md` / `.txt`) na Estante ou via `⌘K`.
+  - Estado de alterações não salvas (*dirty state*), autosave de rascunho local no IndexedDB e proteção ao trocar de documento ou voltar à Estante.
+  - **Migração de identidade (`docKey` / `contentId`)**: ao salvar um arquivo editado, o fingerprint `fp:<sha256>` (primeiros/últimos 64 KB + tamanho em `web/js/storage.js`) muda; é obrigatório migrar/vincular anotações, favoritos e progresso à nova chave para não parecer que sumiram.
+  - **Re-ancoragem de anotações**: como destaques em `.md`/`.txt` usam `startOffset`/`endOffset` em `reflow-reader.js`, edições acima do trecho podem deslocar marcas; re-ancorar por `quote` (busca aproximada no texto atualizado) ou sinalizar com tranquilidade quando um destaque ficou desatualizado (sem apagar a nota).
+  - Persistência na Estante (IndexedDB, atualizando `size`, `totalWords`, `title` e metadados) + fallback universal para **Baixar cópia atualizada** (`.md` / `.txt`).
+- [ ] **Fase 2 (desktop com disco / Vault) — Escrita direta e edição avançada opcional**:
+  - Gravação direta via `FileSystemFileHandle` (`createWritable()`), pedindo permissão `readwrite` **somente sob demanda** ao editar/salvar (hoje `markdown-vault.js` é estritamente `mode: "read"`).
+  - Detecção de conflito externo comparando `file.lastModified` antes de sobrescrever (ex.: nota alterada fora do Releaf, como no Obsidian).
+  - Barra minimalista opcional de formatação no modo Editar (título, negrito, itálico, lista, tarefa `- [ ]`, link, bloco de código), oculta no modo leitura.
+  - Avaliar bundle opcional em `web/vendor/optional/` (ex.: CodeMirror 6) apenas se *syntax highlight* ao digitar ou *Live Preview* se tornar necessário.
 
 ### Ciclo D — Conversor Assistido `PDF → MD / EPUB` (Human-in-the-Loop)
 - [ ] **Evolução sobre [`web/js/pdf-text-layout.js`](../web/js/pdf-text-layout.js)**:
@@ -64,7 +86,7 @@ Recentes é uma lista de memória (por `lastOpenedAt`); a Estante guarda só o q
 - [ ] Importação de fontes customizadas (ajustes de espaçamento entre parágrafos/recuo já entregues em `v0.27.0`).
 - [ ] Tempo restante estimado também para PDFs.
 - [ ] Melhor leitura de artigos científicos em múltiplas colunas (no EPUB paginado, atalho `Rolagem ↕` para estender seleção entregue em `v0.28.0`).
-- [ ] Resolução de imagens locais relativas em `.md` (Lightbox/zoom e pinça mobile já entregues em `v0.27.0`/`v0.28.0`).
+- [x] Resolução de imagens locais relativas em `.md` (via pasta de notas local opcional em `v0.30.0`; Lightbox/zoom e pinça mobile desde `v0.27.0`/`v0.28.0`).
 - [ ] Filtro diretamente no Sumário da sidebar (expandir/recolher seções já entregue em `v0.26.0`).
 
 ### Estudo & Estante

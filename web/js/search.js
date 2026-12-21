@@ -417,6 +417,7 @@ export class SearchController {
 
     const activeMark = container.querySelector("mark.search-hit.is-current");
     if (activeMark) {
+      this.reflowReader?.revealElementIfFolded?.(activeMark);
       if (isEbookPaged() && this.reflowReader?.viewport) {
         if (S.ebookRotation) {
           activeMark.scrollIntoView({ behavior: "instant", block: "nearest", inline: "start" });

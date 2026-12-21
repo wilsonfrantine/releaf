@@ -7,7 +7,7 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.28.0";
+const SHELL_CACHE = "releaf-shell-v0.30.0";
 const VENDOR_CACHE = "releaf-vendor-v2";
 const OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v1";
 const FONT_CACHE = "releaf-fonts-v1";
@@ -45,6 +45,9 @@ const SHELL_ASSETS = [
   "./js/joiner.js",
   "./js/library.js",
   "./js/main.js",
+  "./js/markdown-engine.js",
+  "./js/markdown-highlight.js",
+  "./js/markdown-vault.js",
   "./js/onedrive-source.js",
   "./js/organizer.js",
   "./js/pdf-touch-select.js",
@@ -67,6 +70,7 @@ const SHELL_ASSETS = [
   "./js/utils.js",
   "./js/vendor-loader.js",
   "./js/adapters/ebook-adapter.js",
+  "./js/adapters/markdown-adapter.js",
   "./js/adapters/pdf-adapter.js",
 ];
 
@@ -81,6 +85,29 @@ const VENDOR_ASSETS = [
 const OPTIONAL_VENDOR_ASSETS = [
   "./vendor/optional/pdfium.js",
   "./vendor/optional/pdfium.wasm",
+  "./vendor/optional/katex/katex.min.css",
+  "./vendor/optional/katex/katex.min.js",
+  "./vendor/optional/katex/fonts/KaTeX_AMS-Regular.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Caligraphic-Bold.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Caligraphic-Regular.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Fraktur-Bold.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Fraktur-Regular.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Main-Bold.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Main-BoldItalic.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Main-Italic.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Main-Regular.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Math-BoldItalic.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Math-Italic.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_SansSerif-Bold.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_SansSerif-Italic.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_SansSerif-Regular.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Script-Regular.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Size1-Regular.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Size2-Regular.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Size3-Regular.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Size4-Regular.woff2",
+  "./vendor/optional/katex/fonts/KaTeX_Typewriter-Regular.woff2",
+  "./vendor/optional/mermaid/mermaid.min.js",
 ];
 
 self.addEventListener("install", (event) => {

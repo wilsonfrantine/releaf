@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.28.0";
+export const APP_VERSION = "0.30.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -377,8 +377,89 @@ const EBOOK_ALIGNS = ["left", "justify"];
 const EBOOK_PARAGRAPH_SPACING = ["compact", "normal", "airy"];
 const EBOOK_TAP_MODES = ["standard", "lefthanded", "off"];
 
-export function isEbookPaged(prefs = S.ebookPrefs) {
+export const DEFAULT_MARKDOWN_PREFS = {
+  layout: "scroll", // "scroll" | "paged" | "spread"
+  font: "sans", // "serif" | "sans" | "dyslexic" | "mono"
+  fontSize: 16, // 14..28
+  lineHeight: 1.65, // 1.3..2.2
+  width: "comfort", // "narrow" | "comfort" | "wide"
+  align: "left", // "left" | "justify"
+  paragraphSpacing: "normal", // "compact" | "normal" | "airy"
+  firstLineIndent: false,
+  dialogueStyle: false,
+  hyphenate: false,
+  preserveStyles: true,
+  dimImagesDark: true,
+  invertImagesDark: false,
+  readingRuler: false,
+  tapMode: "standard", // "standard" | "lefthanded" | "off"
+  showProperties: true,
+  foldHeadings: true,
+};
+
+export function getActiveReflowPrefs() {
+  return S.doc?.kind === "md" ? S.markdownPrefs : S.ebookPrefs;
+}
+
+export function isEbookPaged(prefs = getActiveReflowPrefs()) {
   return prefs?.layout === "paged" || prefs?.layout === "spread";
+}
+
+export function loadMarkdownPrefs() {
+  try {
+    const raw = localStorage.getItem("releaf-markdown-prefs");
+    if (!raw) return { ...DEFAULT_MARKDOWN_PREFS };
+    const parsed = JSON.parse(raw);
+    return {
+      layout: EBOOK_LAYOUTS.includes(parsed?.layout) ? parsed.layout : DEFAULT_MARKDOWN_PREFS.layout,
+      font: EBOOK_FONTS.includes(parsed?.font) ? parsed.font : DEFAULT_MARKDOWN_PREFS.font,
+      fontSize: typeof parsed?.fontSize === "number"
+        ? Math.min(28, Math.max(14, Math.round(parsed.fontSize)))
+        : DEFAULT_MARKDOWN_PREFS.fontSize,
+      lineHeight: typeof parsed?.lineHeight === "number"
+        ? Math.min(2.2, Math.max(1.3, Number(parsed.lineHeight.toFixed(2))))
+        : DEFAULT_MARKDOWN_PREFS.lineHeight,
+      width: EBOOK_WIDTHS.includes(parsed?.width) ? parsed.width : DEFAULT_MARKDOWN_PREFS.width,
+      align: EBOOK_ALIGNS.includes(parsed?.align) ? parsed.align : DEFAULT_MARKDOWN_PREFS.align,
+      paragraphSpacing: EBOOK_PARAGRAPH_SPACING.includes(parsed?.paragraphSpacing)
+        ? parsed.paragraphSpacing
+        : DEFAULT_MARKDOWN_PREFS.paragraphSpacing,
+      firstLineIndent: false,
+      dialogueStyle: false,
+      hyphenate: typeof parsed?.hyphenate === "boolean"
+        ? parsed.hyphenate
+        : DEFAULT_MARKDOWN_PREFS.hyphenate,
+      preserveStyles: true,
+      dimImagesDark: typeof parsed?.dimImagesDark === "boolean"
+        ? parsed.dimImagesDark
+        : DEFAULT_MARKDOWN_PREFS.dimImagesDark,
+      invertImagesDark: typeof parsed?.invertImagesDark === "boolean"
+        ? parsed.invertImagesDark
+        : DEFAULT_MARKDOWN_PREFS.invertImagesDark,
+      readingRuler: typeof parsed?.readingRuler === "boolean"
+        ? parsed.readingRuler
+        : DEFAULT_MARKDOWN_PREFS.readingRuler,
+      tapMode: EBOOK_TAP_MODES.includes(parsed?.tapMode)
+        ? parsed.tapMode
+        : DEFAULT_MARKDOWN_PREFS.tapMode,
+      showProperties: typeof parsed?.showProperties === "boolean"
+        ? parsed.showProperties
+        : DEFAULT_MARKDOWN_PREFS.showProperties,
+      foldHeadings: typeof parsed?.foldHeadings === "boolean"
+        ? parsed.foldHeadings
+        : DEFAULT_MARKDOWN_PREFS.foldHeadings,
+    };
+  } catch {
+    return { ...DEFAULT_MARKDOWN_PREFS };
+  }
+}
+
+export function saveMarkdownPrefs(prefs) {
+  try {
+    localStorage.setItem("releaf-markdown-prefs", JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
 }
 
 export function loadEbookPrefs() {
@@ -691,6 +772,7 @@ export const S = {
   chapterIndex: 0,
   ebookRotation: 0, // 0 | 90 | 180 | 270
   ebookPrefs: loadEbookPrefs(),
+  markdownPrefs: loadMarkdownPrefs(),
   libraryPrefs: loadLibraryPrefs(),
   libraryItems: [],
 

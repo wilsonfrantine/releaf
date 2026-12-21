@@ -31,17 +31,22 @@ export function createSidebarNav({
   let tocCollapsedParents = new Set();
   let tocDocRef = null;
 
-  function highlightActiveOutline(currentPage) {
+  function highlightActiveOutline(currentPage, activeAnchorId = "") {
     const list = $("sidebarTocList");
     if (!list || !S.doc?.outline?.length) return;
     let activeIdx = -1;
-    S.doc.outline.forEach((entry, idx) => {
-      if (S.doc.isReflow) {
-        if ((entry.chapterIndex ?? entry.page - 1) <= S.chapterIndex) activeIdx = idx;
-      } else if (entry.page <= currentPage) {
-        activeIdx = idx;
-      }
-    });
+    if (S.doc.kind === "md" && activeAnchorId) {
+      activeIdx = S.doc.outline.findIndex((entry) => entry.anchorId === activeAnchorId);
+      if (activeIdx === -1) activeIdx = 0;
+    } else {
+      S.doc.outline.forEach((entry, idx) => {
+        if (S.doc.isReflow) {
+          if ((entry.chapterIndex ?? entry.page - 1) <= S.chapterIndex) activeIdx = idx;
+        } else if (entry.page <= currentPage) {
+          activeIdx = idx;
+        }
+      });
+    }
     let activeBtn = null;
     list.querySelectorAll("button.outline-item[data-toc-idx]").forEach((btn) => {
       const idx = Number(btn.dataset.tocIdx);
@@ -317,9 +322,14 @@ export function createSidebarNav({
       return;
     }
     titleEl.textContent = S.doc.title || S.doc.name || "Documento";
-    const countStr = S.doc.isReflow
-      ? `${S.doc.pageCount} cap.`
-      : `${S.doc.pageCount} págs.`;
+    const countStr =
+      S.doc.kind === "md"
+        ? S.doc.outline?.length
+          ? `${S.doc.outline.length} ${S.doc.outline.length === 1 ? "seção" : "seções"}`
+          : `${(S.doc.totalWords || 0).toLocaleString("pt-BR")} palavras`
+        : S.doc.isReflow
+          ? `${S.doc.pageCount} cap.`
+          : `${S.doc.pageCount} págs.`;
     metaEl.textContent = S.doc.author
       ? `${S.doc.author} · ${countStr}`
       : `${S.doc.formatLabel || "PDF"} · ${countStr}`;
@@ -360,14 +370,20 @@ export function createSidebarNav({
         el(
           "li",
           "outline-empty",
-          S.doc.isReflow ? "Sem capítulos identificados neste arquivo." : "Sem marcadores válidos. Use a aba Páginas.",
+          S.doc.kind === "md"
+            ? "Sem títulos neste documento."
+            : S.doc.isReflow
+              ? "Sem capítulos identificados neste arquivo."
+              : "Sem marcadores válidos. Use a aba Páginas.",
         ),
       );
       return;
     }
 
     const isReflow = Boolean(S.doc.isReflow);
+    const isMd = S.doc.kind === "md";
     const formatOutlineMeta = (entry) => {
+      if (isMd) return "";
       if (!isReflow) return String(entry.page);
       const chIdx = entry.chapterIndex ?? entry.page - 1;
       const ch = S.doc.chapters?.[chIdx];
@@ -382,11 +398,13 @@ export function createSidebarNav({
       const btn = el("button", "outline-item");
       btn.type = "button";
       btn.dataset.tocIdx = String(idx);
-      const indent = 10 + Math.max(0, (entry.level || 1) - 1) * 12;
+      const stepPx = isMd ? 10 : 12;
+      const indent = 10 + Math.max(0, (entry.level || 1) - 1) * stepPx;
       btn.style.paddingLeft = `${indent}px`;
+      const metaText = formatOutlineMeta(entry);
       btn.append(
         el("span", "outline-title", entry.title),
-        el("span", "outline-page", formatOutlineMeta(entry)),
+        ...(metaText ? [el("span", "outline-page", metaText)] : []),
       );
       btn.onclick = () => jumpToOutlineEntry(entry, idx);
       return btn;

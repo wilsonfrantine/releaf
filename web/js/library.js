@@ -2,6 +2,7 @@
 
 import { getDeviceInfo, loadCloudPrefs } from "./cloud-sync.js";
 import { downloadDriveFile } from "./gdrive-source.js";
+import { clearNotesFolder } from "./markdown-vault.js";
 import { downloadOneDriveFile } from "./onedrive-source.js";
 import { getFileSource, resolveHandleFile } from "./sources.js";
 import {
@@ -682,6 +683,7 @@ export class LibraryController {
       closeResetModal();
       showAppLoader("Apagando dados locais…");
       try {
+        await clearNotesFolder();
         await wipeAllReleafData();
       } finally {
         hideAppLoader();

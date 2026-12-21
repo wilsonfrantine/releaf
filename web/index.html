@@ -1509,19 +1509,41 @@
                       <button type="button" class="seg-btn" data-ebook-align="justify">Justificado</button>
                     </div>
                   </div>
-                  <label class="pref-toggle">
-                    <span>Recuo de primeira linha</span>
-                    <input type="checkbox" id="prefEbookIndent">
-                  </label>
-                  <label class="pref-toggle">
-                    <span>Formatar falas e diálogos</span>
-                    <input type="checkbox" id="prefEbookDialogue">
-                  </label>
+                  <div id="ebookOnlyPrefsGroup">
+                    <label class="pref-toggle">
+                      <span>Recuo de primeira linha</span>
+                      <input type="checkbox" id="prefEbookIndent">
+                    </label>
+                    <label class="pref-toggle">
+                      <span>Formatar falas e diálogos</span>
+                      <input type="checkbox" id="prefEbookDialogue">
+                    </label>
+                  </div>
+                  <div id="markdownOnlyPrefsGroup" hidden>
+                    <label class="pref-toggle">
+                      <span>Mostrar propriedades (frontmatter)</span>
+                      <input type="checkbox" id="prefMdShowProperties" checked>
+                    </label>
+                    <label class="pref-toggle">
+                      <span>Recolher seções por título</span>
+                      <input type="checkbox" id="prefMdFoldHeadings" checked>
+                    </label>
+                    <div class="pill-menu-divider" id="mdFolderSectionDivider" hidden></div>
+                    <div class="opt-subgroup" id="mdNotesFolderGroup" hidden>
+                      <p class="pill-menu-heading">PASTA DE NOTAS (OPCIONAL)</p>
+                      <p class="opt-hint" id="mdNotesFolderStatus">Nenhuma pasta vinculada. Vincule uma pasta (somente leitura) para ver imagens locais e abrir notas conectadas.</p>
+                      <div class="md-folder-actions">
+                        <button type="button" class="btn btn-ghost sm" id="mdPickNotesFolderBtn">Escolher pasta…</button>
+                        <button type="button" class="btn btn-ghost sm" id="mdReauthNotesFolderBtn" hidden>Autorizar acesso</button>
+                        <button type="button" class="btn btn-ghost sm danger-text" id="mdClearNotesFolderBtn" hidden>Desvincular</button>
+                      </div>
+                    </div>
+                  </div>
                   <label class="pref-toggle">
                     <span>Hifenização automática</span>
                     <input type="checkbox" id="prefEbookHyphenate" checked>
                   </label>
-                  <label class="pref-toggle">
+                  <label class="pref-toggle" id="prefEbookPreserveStylesRow">
                     <span>Respeitar estilo original do livro</span>
                     <input type="checkbox" id="prefEbookPreserveStyles" checked>
                   </label>
@@ -1856,7 +1878,7 @@
       <div class="pill-pop-stack">
         <span class="pill-pop-label">Perfil</span>
         <div class="choice-row compact-aa-row" role="group" aria-label="Perfis rápidos de leitura">
-          <button type="button" class="choice-chip" data-ebook-preset="romance">Romance</button>
+          <button type="button" class="choice-chip" data-ebook-preset="romance" data-ebook-only="1">Romance</button>
           <button type="button" class="choice-chip" data-ebook-preset="study">Estudo</button>
           <button type="button" class="choice-chip" data-ebook-preset="night">Noite</button>
         </div>
@@ -1908,7 +1930,7 @@
     </button>
     <button type="button" class="pill-menu-item" id="pillBookInfoBtn" role="menuitem" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"/></svg>
-      <span>Sobre o livro</span>
+      <span id="pillBookInfoLabel">Sobre o livro</span>
     </button>
     <button type="button" class="pill-menu-item" id="pillTtsBtn" role="menuitem" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>

@@ -1,5 +1,19 @@
-import { S, isEbookPaged, isMobileViewport, resolveAnnotStyle } from "./state.js";
+import { renderMarkdownEmbed } from "./markdown-engine.js";
+import {
+  getNotesFolderStatus,
+  isImageFilePath,
+  parseEmbedSizeSpec,
+  parseTargetRef,
+  readVaultNoteText,
+  resolveCurrentDocVaultPath,
+  resolveVaultImageUrl,
+  revokeVaultBlobUrls,
+  trackVaultBlobUrl,
+} from "./markdown-vault.js";
+import { supportsDirectoryPicker } from "./sources.js";
+import { S, getActiveReflowPrefs, isEbookPaged, isMobileViewport, resolveAnnotStyle } from "./state.js";
 import { $, clamp, debounce, el } from "./utils.js";
+import { ensureKaTeX, ensureMermaid } from "./vendor-loader.js";
 
 const EBOOK_SPREAD_MIN_WIDTH = 720;
 const READING_WPM = 220;
@@ -281,6 +295,8 @@ export class ReflowReaderController {
     onFontSizeDelta,
     onFontSizeCommit,
     onJumpHistoryChange,
+    onActiveHeadingChange,
+    readShelfNoteText,
   } = {}) {
     this.onChapterChange = onChapterChange;
     this.onProgressSave = onProgressSave;
@@ -289,6 +305,8 @@ export class ReflowReaderController {
     this.onFontSizeDelta = onFontSizeDelta;
     this.onFontSizeCommit = onFontSizeCommit;
     this.onJumpHistoryChange = onJumpHistoryChange;
+    this.onActiveHeadingChange = onActiveHeadingChange;
+    this.readShelfNoteText = readShelfNoteText;
 
     this.reflowView = $("reflowView");
     this.viewport = $("reflowViewport");
@@ -337,12 +355,130 @@ export class ReflowReaderController {
     this._lastRotation = 0;
     this._lastLayout = null;
     this._fadeTimer = null;
+    this._headingSpyRaf = 0;
+    this._activeHeadingId = "";
+    this._mermaidSeq = 0;
+    this._embedSeq = 0;
 
     this.#bindEvents();
   }
 
   #bindEvents() {
+    this.content?.addEventListener("keydown", (e) => {
+      if (e.key !== "Enter" && e.key !== " ") return;
+      const folderTrigger = e.target.closest?.('[data-md-needs-folder="1"]');
+      if (folderTrigger) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("releaf:request-notes-folder"));
+      }
+    });
+
     this.content?.addEventListener("click", async (e) => {
+      const folderTrigger = e.target.closest('[data-md-needs-folder="1"]');
+      if (folderTrigger) {
+        e.preventDefault();
+        e.stopPropagation();
+        window.dispatchEvent(new CustomEvent("releaf:request-notes-folder"));
+        return;
+      }
+
+      const embedOpenBtn = e.target.closest(".md-embed-open-btn[data-md-open-note]");
+      if (embedOpenBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const target = embedOpenBtn.getAttribute("data-md-open-note") || "";
+        const heading = embedOpenBtn.getAttribute("data-md-open-heading") || "";
+        if (target) {
+          window.dispatchEvent(new CustomEvent("releaf:open-wikilink", { detail: { target, heading } }));
+        }
+        return;
+      }
+
+      const mermaidToggleBtn = e.target.closest("[data-md-mermaid-toggle]");
+      if (mermaidToggleBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const block = mermaidToggleBtn.closest(".md-code-block[data-md-mermaid]");
+        if (block) {
+          const showSrc = !block.classList.contains("is-mermaid-source");
+          block.classList.toggle("is-mermaid-source", showSrc);
+          mermaidToggleBtn.textContent = showSrc ? "Diagrama" : "Código";
+          if (this.isPaged()) this.measurePagedColumns({ keepIndex: true });
+          this.updateMetricsUI();
+        }
+        return;
+      }
+
+      const mermaidZoomBtn = e.target.closest("[data-md-mermaid-zoom]");
+      if (mermaidZoomBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const svg = mermaidZoomBtn.closest(".md-code-block[data-md-mermaid]")?.querySelector(".md-mermaid-canvas svg");
+        if (!svg) return;
+        try {
+          const clone = svg.cloneNode(true);
+          if (!clone.getAttribute("xmlns")) {
+            clone.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+          }
+          const serialized = new XMLSerializer().serializeToString(clone);
+          const blob = new Blob([serialized], { type: "image/svg+xml;charset=utf-8" });
+          const url = trackVaultBlobUrl(URL.createObjectURL(blob));
+          window.dispatchEvent(
+            new CustomEvent("releaf:open-lightbox", {
+              detail: { src: url, alt: "Diagrama", caption: "" },
+            }),
+          );
+        } catch {
+          // ignore serialization errors
+        }
+        return;
+      }
+
+      const foldBtn = e.target.closest(".md-fold-btn");
+      if (foldBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const heading = foldBtn.closest("h1, h2, h3, h4, h5, h6");
+        if (heading) {
+          this.toggleHeadingFold(heading);
+        }
+        return;
+      }
+
+      const tagBtn = e.target.closest(".md-tag[data-md-tag]");
+      if (tagBtn) {
+        e.preventDefault();
+        e.stopPropagation();
+        const tag = tagBtn.getAttribute("data-md-tag") || "";
+        if (tag) {
+          window.dispatchEvent(new CustomEvent("releaf:md-tag-click", { detail: { tag } }));
+        }
+        return;
+      }
+
+      const wikiLink = e.target.closest("a.md-wikilink.is-external[data-md-wikilink]");
+      if (wikiLink) {
+        e.preventDefault();
+        e.stopPropagation();
+        const target = wikiLink.getAttribute("data-md-wikilink") || "";
+        const heading = wikiLink.getAttribute("data-md-wikilink-heading") || "";
+        if (target) {
+          window.dispatchEvent(new CustomEvent("releaf:open-wikilink", { detail: { target, heading } }));
+        }
+        return;
+      }
+
+      const extEmbed = e.target.closest(".md-embed-external[data-md-embed-target]");
+      if (extEmbed) {
+        const target = extEmbed.getAttribute("data-md-embed-target") || "";
+        if (target && !/\.(?:png|jpe?g|gif|webp|avif|svg|pdf)$/i.test(target)) {
+          e.preventDefault();
+          e.stopPropagation();
+          window.dispatchEvent(new CustomEvent("releaf:open-wikilink", { detail: { target, heading: "" } }));
+          return;
+        }
+      }
+
       const link = e.target.closest("a[data-rf-chapter], a[data-rf-anchor]");
       if (link) {
         e.preventDefault();
@@ -549,10 +685,11 @@ export class ReflowReaderController {
           const t0 = e.touches[0];
           const t1 = e.touches[1];
           const startDist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+          const activePrefs = getActiveReflowPrefs();
           this._pinchZoom = {
             startDist: Math.max(10, startDist),
-            startSize: S.ebookPrefs.fontSize,
-            targetSize: S.ebookPrefs.fontSize,
+            startSize: activePrefs.fontSize,
+            targetSize: activePrefs.fontSize,
             anchor: this.captureReadingAnchor(),
           };
         }
@@ -592,14 +729,15 @@ export class ReflowReaderController {
       }
       const { targetSize, anchor } = this._pinchZoom;
       this._pinchZoom = null;
-      if (targetSize !== S.ebookPrefs.fontSize) {
+      const curFontSize = getActiveReflowPrefs().fontSize;
+      if (targetSize !== curFontSize) {
         if (this.onFontSizeCommit) {
           this.onFontSizeCommit(targetSize, anchor);
         } else {
-          this.onFontSizeDelta?.(targetSize - S.ebookPrefs.fontSize);
+          this.onFontSizeDelta?.(targetSize - curFontSize);
         }
       } else if (this.reflowView) {
-        this.reflowView.style.setProperty("--rf-font-size", `${S.ebookPrefs.fontSize}px`);
+        this.reflowView.style.setProperty("--rf-font-size", `${curFontSize}px`);
       }
     };
     this.reflowView?.addEventListener("touchend", endPinchZoom, { passive: true });
@@ -686,6 +824,16 @@ export class ReflowReaderController {
           this.#syncRunningHeader();
         } else {
           this.#maybePreloadNextChapter();
+          if (S.doc?.kind === "md" && this.onActiveHeadingChange && !this._headingSpyRaf) {
+            this._headingSpyRaf = requestAnimationFrame(() => {
+              this._headingSpyRaf = 0;
+              const nextId = this.#findActiveMarkdownAnchor();
+              if (nextId !== this._activeHeadingId) {
+                this._activeHeadingId = nextId;
+                this.onActiveHeadingChange?.(nextId);
+              }
+            });
+          }
         }
         this.updateMetricsUI();
         this.onChapterChange?.(S.chapterIndex);
@@ -712,7 +860,7 @@ export class ReflowReaderController {
       const relY = (e.clientY - rect.top) / Math.max(1, rect.height);
       const axisPos = mapRotatedAxis(relX, relY, S.ebookRotation || 0);
       const isCoarse = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
-      const action = resolvePagedTapAction(axisPos, S.ebookPrefs.tapMode || "standard", isCoarse);
+      const action = resolvePagedTapAction(axisPos, getActiveReflowPrefs().tapMode || "standard", isCoarse);
       if (action === "prev") this.prev();
       else if (action === "next") this.next();
     });
@@ -721,7 +869,7 @@ export class ReflowReaderController {
     this.reflowView?.addEventListener(
       "pointermove",
       (e) => {
-        if (!S.ebookPrefs.readingRuler || !this.readingRuler || this.readingRuler.hidden) return;
+        if (!getActiveReflowPrefs().readingRuler || !this.readingRuler || this.readingRuler.hidden) return;
         const rect = this.reflowView.getBoundingClientRect();
         const y = clamp(e.clientY - rect.top, 20, Math.max(20, rect.height - 20));
         this.readingRuler.style.setProperty("--ruler-y", `${Math.round(y)}px`);
@@ -749,11 +897,11 @@ export class ReflowReaderController {
   }
 
   isPaged() {
-    return isEbookPaged(S.ebookPrefs);
+    return isEbookPaged(getActiveReflowPrefs());
   }
 
   isSpreadActive() {
-    if (S.ebookPrefs.layout !== "spread") return false;
+    if (getActiveReflowPrefs().layout !== "spread") return false;
     const w = this.viewport?.clientWidth || window.innerWidth;
     return w >= EBOOK_SPREAD_MIN_WIDTH;
   }
@@ -773,7 +921,7 @@ export class ReflowReaderController {
           : 0;
     const chIdx = clamp(rawIdx, 0, Math.max(0, doc.chapters.length - 1));
     this.clearJumpHistory();
-    this._lastLayout = S.ebookPrefs.layout;
+    this._lastLayout = getActiveReflowPrefs().layout;
     this._lastRotation = S.ebookRotation || 0;
     this.applyPreferences({ skipAnchorRestore: true });
     return this.renderChapter(chIdx, {
@@ -785,6 +933,7 @@ export class ReflowReaderController {
   clear() {
     this._renderSeq++;
     this._renderPromise = null;
+    revokeVaultBlobUrls();
     if (this.content) {
       this.content.innerHTML = "";
       this.content.removeAttribute("lang");
@@ -804,9 +953,12 @@ export class ReflowReaderController {
       this.marginComments.hidden = true;
     }
     if (this.pinsLayer) this.pinsLayer.innerHTML = "";
-    this.reflowView?.classList.remove("has-margin-comments", "is-paged-mode", "is-spread-mode");
+    this.reflowView?.classList.remove("has-margin-comments", "is-paged-mode", "is-spread-mode", "md-hide-properties", "md-folding-enabled");
     this.viewport?.classList.remove("is-paged", "is-spread");
-    if (this.reflowView) this.reflowView.dataset.rotation = "0";
+    if (this.reflowView) {
+      this.reflowView.dataset.rotation = "0";
+      this.reflowView.dataset.docKind = "";
+    }
     if (this.edgePrevBtn) this.edgePrevBtn.hidden = true;
     if (this.edgeNextBtn) this.edgeNextBtn.hidden = true;
     if (this.metricsBar) this.metricsBar.textContent = "";
@@ -1073,23 +1225,30 @@ export class ReflowReaderController {
     const shouldRestore = hasDoc && !skipAnchorRestore && Boolean(this.content?.innerHTML);
     const anchor = explicitAnchor || (shouldRestore ? this.captureReadingAnchor() : null);
 
-    const p = S.ebookPrefs;
+    const p = getActiveReflowPrefs();
+    const isMd = S.doc?.kind === "md";
     const PARAGRAPH_GAP_MAP = { compact: "0.38em", normal: "1.0em", airy: "1.45em" };
+    this.reflowView.dataset.docKind = S.doc?.kind || "";
     this.reflowView.style.setProperty("--rf-font-family", FONT_STACKS[p.font] || FONT_STACKS.serif);
     this.reflowView.style.setProperty("--rf-font-size", `${clamp(Number(p.fontSize) || 18, 14, 28)}px`);
     this.reflowView.style.setProperty("--rf-line-height", String(clamp(Number(p.lineHeight) || 1.7, 1.3, 2.2)));
     this.reflowView.style.setProperty("--rf-max-width", WIDTH_MAP[p.width] || WIDTH_MAP.comfort);
     this.reflowView.style.setProperty("--rf-text-align", p.align === "justify" ? "justify" : "left");
     this.reflowView.style.setProperty("--rf-para-gap", PARAGRAPH_GAP_MAP[p.paragraphSpacing] || PARAGRAPH_GAP_MAP.normal);
-    this.reflowView.style.setProperty("--rf-text-indent", p.firstLineIndent ? "1.45em" : "0");
+    this.reflowView.style.setProperty("--rf-text-indent", !isMd && p.firstLineIndent ? "1.45em" : "0");
     this.reflowView.style.setProperty("--rf-hyphens", p.hyphenate !== false ? "auto" : "none");
-    this.reflowView.classList.toggle("rf-original-styles", p.preserveStyles !== false);
+    this.reflowView.classList.toggle("rf-original-styles", !isMd && p.preserveStyles !== false);
     this.reflowView.classList.toggle("rf-dim-images-dark", p.dimImagesDark !== false);
     this.reflowView.classList.toggle("rf-invert-images-dark", Boolean(p.invertImagesDark));
-    this.reflowView.classList.toggle("rf-has-indent", Boolean(p.firstLineIndent));
-    this.reflowView.classList.toggle("rf-dialogue-style", Boolean(p.dialogueStyle));
-    if (p.dialogueStyle && hasDoc && this.content) {
+    this.reflowView.classList.toggle("rf-has-indent", !isMd && Boolean(p.firstLineIndent));
+    this.reflowView.classList.toggle("rf-dialogue-style", !isMd && Boolean(p.dialogueStyle));
+    this.reflowView.classList.toggle("md-hide-properties", isMd && p.showProperties === false);
+    this.reflowView.classList.toggle("md-folding-enabled", isMd && p.foldHeadings !== false);
+    if (!isMd && p.dialogueStyle && hasDoc && this.content) {
       this.#annotateDialogueParagraphs();
+    }
+    if (isMd && p.foldHeadings === false && this.content) {
+      this.setAllMarkdownSectionsFolded(false);
     }
     if (this.readingRuler) {
       this.readingRuler.hidden = !hasDoc || !p.readingRuler;
@@ -1105,7 +1264,7 @@ export class ReflowReaderController {
     this.viewport?.classList.toggle("is-paged", isPaged);
     this.#syncSpreadClass();
     if (this.footerNav) {
-      this.footerNav.hidden = isPaged;
+      this.footerNav.hidden = isPaged || (isMd && (S.doc?.chapters?.length || 1) <= 1);
     }
     if (this.edgePrevBtn) this.edgePrevBtn.hidden = !isPaged;
     if (this.edgeNextBtn) this.edgeNextBtn.hidden = !isPaged;
@@ -1206,9 +1365,25 @@ export class ReflowReaderController {
       this.closeFootnotePopover();
     this.closePageNotesPopover();
       const chapter = loaded || chapters[chIdx];
+      const isMd = S.doc?.kind === "md";
       this.#renderChapterMeta(chapter, chIdx, chapters.length);
       this.content.innerHTML = chapter?.html || "";
-      this.#annotateDialogueParagraphs();
+      if (!isMd) {
+        this.#annotateDialogueParagraphs();
+      } else {
+        revokeVaultBlobUrls();
+        this.#attachMarkdownHeadingFolds();
+        await this.#resolveMarkdownVaultAndEmbeds(seq);
+        if (seq !== this._renderSeq || !S.doc?.isReflow) return false;
+        if (S.doc?.hasMath || this.content.querySelector("[data-math-tex]")) {
+          await this.#renderMarkdownMath();
+          if (seq !== this._renderSeq || !S.doc?.isReflow) return false;
+        }
+        if (S.doc?.hasMermaid || this.content.querySelector('[data-md-mermaid="1"]')) {
+          await this.#renderMarkdownMermaid(seq);
+          if (seq !== this._renderSeq || !S.doc?.isReflow) return false;
+        }
+      }
       if (S.doc?.name === "Guia-Rapido-Releaf.md") {
         this.#decorateGuideActionLinks();
       }
@@ -1588,6 +1763,10 @@ export class ReflowReaderController {
   #renderChapterMeta(chapter, chIdx, total) {
     if (!this.chapterMeta) return;
     this.chapterMeta.replaceChildren();
+    if (S.doc?.kind === "md" && total <= 1) {
+      this.chapterMeta.hidden = true;
+      return;
+    }
     const isCoverOnly = !chapter?.text?.trim() && /<img|<image/i.test(chapter?.html || "");
     if (isCoverOnly) {
       this.chapterMeta.hidden = true;
@@ -1820,6 +1999,7 @@ export class ReflowReaderController {
       this.content.querySelector(`[id="${CSS.escape(clean)}"]`) ||
       this.content.querySelector(`a[name="${CSS.escape(clean)}"]`);
     if (!target) return;
+    this.#revealElementIfFolded(target);
     if (this.isPaged() && this.viewport) {
       if (S.ebookRotation) {
         target.scrollIntoView({ behavior: "instant", block: "nearest", inline: "start" });
@@ -1843,6 +2023,7 @@ export class ReflowReaderController {
     if (!this.content) return;
     const mark = this.content.querySelector(`mark.rf-highlight[data-annot-id="${CSS.escape(annotId)}"]`);
     if (!mark) return;
+    this.#revealElementIfFolded(mark);
     if (this.isPaged() && this.viewport) {
       if (S.ebookRotation) {
         mark.scrollIntoView({ behavior: "instant", block: "nearest", inline: "start" });
@@ -1885,11 +2066,466 @@ export class ReflowReaderController {
   getPageStatusLabel() {
     if (!S.doc?.isReflow) return "";
     const chTotal = S.doc.chapters.length;
+    if (S.doc.kind === "md" && chTotal <= 1) {
+      if (this.isPaged() && this.pagedTotal > 1) {
+        return `p. ${this.pagedIndex + 1} / ${this.pagedTotal}`;
+      }
+      return `${this.getReadingMetrics().bookPct}%`;
+    }
     const base = `Cap. ${S.chapterIndex + 1} / ${chTotal}`;
     if (this.isPaged() && this.pagedTotal > 1) {
       return `${base} · ${this.pagedIndex + 1}/${this.pagedTotal}`;
     }
     return base;
+  }
+
+  async #renderMarkdownMath() {
+    if (!this.content) return;
+    const nodes = [...this.content.querySelectorAll("[data-math-tex]")];
+    if (!nodes.length) return;
+    try {
+      const katex = await ensureKaTeX();
+      if (!katex?.render) return;
+      for (const node of nodes) {
+        const tex = node.getAttribute("data-math-tex") || "";
+        const displayMode = node.getAttribute("data-math-display") === "1";
+        if (!tex) continue;
+        try {
+          katex.render(tex, node, {
+            displayMode,
+            throwOnError: false,
+            strict: "ignore",
+            trust: false,
+          });
+          node.classList.add("is-katex-ready");
+        } catch {
+          // keep readable raw fallback
+        }
+      }
+    } catch {
+      // KaTeX unavailable offline before first load — keep readable raw fallback
+    }
+  }
+
+  #attachMarkdownHeadingFolds() {
+    if (!this.content) return;
+    const chevronSvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6l3.5 3.5L11.5 6"/></svg>';
+    for (const heading of this.content.querySelectorAll(":scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6")) {
+      if (heading.querySelector(":scope > .md-fold-btn")) continue;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "md-fold-btn";
+      btn.setAttribute("aria-label", "Recolher ou expandir seção");
+      btn.setAttribute("aria-expanded", "true");
+      btn.innerHTML = chevronSvg;
+      heading.insertBefore(btn, heading.firstChild);
+    }
+  }
+
+  #applyMarkdownFoldState() {
+    if (!this.content) return;
+    const children = [...this.content.children];
+    const foldStack = []; // stack of folded heading levels
+    for (const child of children) {
+      if (child.classList.contains("md-footnotes")) {
+        foldStack.length = 0;
+        child.classList.remove("md-is-folded-item");
+        continue;
+      }
+      const levelMatch = child.tagName?.match(/^H([1-6])$/i);
+      const level = levelMatch ? Number(levelMatch[1]) : 0;
+      if (level > 0) {
+        while (foldStack.length && foldStack[foldStack.length - 1] >= level) {
+          foldStack.pop();
+        }
+        const hiddenByParent = foldStack.length > 0;
+        child.classList.toggle("md-is-folded-item", hiddenByParent);
+        if (child.classList.contains("is-folded")) {
+          foldStack.push(level);
+        }
+      } else {
+        child.classList.toggle("md-is-folded-item", foldStack.length > 0);
+      }
+    }
+  }
+
+  toggleHeadingFold(headingEl) {
+    if (!headingEl || !this.content) return;
+    const nowFolded = !headingEl.classList.contains("is-folded");
+    headingEl.classList.toggle("is-folded", nowFolded);
+    const btn = headingEl.querySelector(":scope > .md-fold-btn");
+    if (btn) btn.setAttribute("aria-expanded", String(!nowFolded));
+    this.#applyMarkdownFoldState();
+    if (this.isPaged()) {
+      this.measurePagedColumns({ keepIndex: true });
+    }
+    this.updateMetricsUI();
+  }
+
+  setAllMarkdownSectionsFolded(folded) {
+    if (!this.content) return;
+    for (const h of this.content.querySelectorAll(":scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6")) {
+      h.classList.toggle("is-folded", Boolean(folded));
+      const btn = h.querySelector(":scope > .md-fold-btn");
+      if (btn) btn.setAttribute("aria-expanded", String(!folded));
+    }
+    this.#applyMarkdownFoldState();
+    if (this.isPaged()) {
+      this.measurePagedColumns({ keepIndex: true });
+    }
+    this.updateMetricsUI();
+  }
+
+  revealElementIfFolded(targetEl) {
+    this.#revealElementIfFolded(targetEl);
+  }
+
+  #revealElementIfFolded(targetEl) {
+    if (!targetEl || !this.content) return;
+    // Open any ancestor <details> (collapsible callouts, properties, HTML details)
+    let cur = targetEl.parentElement;
+    while (cur && cur !== this.content) {
+      if (cur.tagName?.toLowerCase() === "details" && !cur.open) {
+        cur.open = true;
+      }
+      cur = cur.parentElement;
+    }
+    if (S.doc?.kind !== "md") return;
+    // Locate top-level block in #reflowContent and unfold any preceding folded heading covering it
+    let topBlock = targetEl;
+    while (topBlock && topBlock.parentElement !== this.content) {
+      topBlock = topBlock.parentElement;
+    }
+    if (!topBlock) return;
+    let changed = false;
+    const isH = topBlock.tagName?.match(/^H([1-6])$/i);
+    let maxLvl = isH ? Number(isH[1]) : 7;
+    let prev = topBlock.previousElementSibling;
+    while (prev) {
+      const m = prev.tagName?.match(/^H([1-6])$/i);
+      if (m) {
+        const lvl = Number(m[1]);
+        if (lvl < maxLvl) {
+          maxLvl = lvl;
+          if (prev.classList.contains("is-folded")) {
+            prev.classList.remove("is-folded");
+            const btn = prev.querySelector(":scope > .md-fold-btn");
+            if (btn) btn.setAttribute("aria-expanded", "true");
+            changed = true;
+          }
+        }
+      }
+      prev = prev.previousElementSibling;
+    }
+    if (changed) {
+      this.#applyMarkdownFoldState();
+    }
+  }
+
+  #getMermaidThemeConfig() {
+    const paper = S.paper || "original";
+    if (paper === "dark" || paper === "night") {
+      return {
+        theme: "dark",
+        themeVariables: {
+          background: "transparent",
+          fontFamily: "var(--font-sans, Inter, sans-serif)",
+        },
+      };
+    }
+    if (paper === "sepia") {
+      return {
+        theme: "base",
+        themeVariables: {
+          background: "#f5efe3",
+          primaryColor: "#e8dec8",
+          primaryTextColor: "#33291f",
+          primaryBorderColor: "#b8a586",
+          lineColor: "#6e5c45",
+          secondaryColor: "#efe6d4",
+          tertiaryColor: "#fbf7ef",
+          fontFamily: "var(--font-sans, Inter, sans-serif)",
+        },
+      };
+    }
+    return {
+      theme: "neutral",
+      themeVariables: {
+        background: "transparent",
+        fontFamily: "var(--font-sans, Inter, sans-serif)",
+      },
+    };
+  }
+
+  #ensureMermaidHeadButtons(block) {
+    const head = block?.querySelector(".md-code-head");
+    if (!head) return;
+    let actions = head.querySelector(".md-code-head-actions");
+    if (!actions) {
+      actions = document.createElement("div");
+      actions.className = "md-code-head-actions";
+      const copyBtn = head.querySelector("[data-md-copy-code]");
+      if (copyBtn) actions.appendChild(copyBtn);
+      head.appendChild(actions);
+    }
+    if (!actions.querySelector("[data-md-mermaid-toggle]")) {
+      const toggleBtn = document.createElement("button");
+      toggleBtn.type = "button";
+      toggleBtn.className = "md-code-copy-btn";
+      toggleBtn.setAttribute("data-md-mermaid-toggle", "1");
+      toggleBtn.textContent = block.classList.contains("is-mermaid-source") ? "Diagrama" : "Código";
+      actions.insertBefore(toggleBtn, actions.firstChild);
+    }
+    if (!actions.querySelector("[data-md-mermaid-zoom]")) {
+      const zoomBtn = document.createElement("button");
+      zoomBtn.type = "button";
+      zoomBtn.className = "md-code-copy-btn";
+      zoomBtn.setAttribute("data-md-mermaid-zoom", "1");
+      zoomBtn.textContent = "Ampliar";
+      actions.insertBefore(zoomBtn, actions.children[1] || actions.firstChild);
+    }
+  }
+
+  async #renderMarkdownMermaid(seq = this._renderSeq) {
+    if (!this.content) return;
+    const blocks = [...this.content.querySelectorAll('.md-code-block[data-md-mermaid="1"]')];
+    if (!blocks.length) return;
+
+    let mermaid;
+    try {
+      mermaid = await ensureMermaid();
+    } catch {
+      return;
+    }
+    if (seq !== this._renderSeq || !this.content) return;
+
+    const themeCfg = this.#getMermaidThemeConfig();
+    try {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        ...themeCfg,
+      });
+    } catch {
+      return;
+    }
+
+    for (const block of blocks) {
+      if (seq !== this._renderSeq) return;
+      const codeEl = block.querySelector("pre code");
+      if (!block._mermaidSrc) {
+        block._mermaidSrc = (codeEl?.textContent || "").trim();
+      }
+      const src = block._mermaidSrc;
+      if (!src) continue;
+
+      const renderId = `releaf-mmd-${++this._mermaidSeq}`;
+      const langBadge = block.querySelector(".md-code-lang");
+      try {
+        const result = await mermaid.render(renderId, src);
+        if (seq !== this._renderSeq) return;
+        const svg = typeof result === "string" ? result : result?.svg || "";
+        if (!svg) throw new Error("Empty SVG");
+
+        let canvas = block.querySelector(":scope > .md-mermaid-canvas");
+        if (!canvas) {
+          canvas = document.createElement("div");
+          canvas.className = "md-mermaid-canvas rf-scroll-wrap";
+          canvas.setAttribute("role", "img");
+          canvas.setAttribute("aria-label", "Diagrama");
+          const head = block.querySelector(".md-code-head");
+          if (head && head.nextSibling) {
+            block.insertBefore(canvas, head.nextSibling);
+          } else {
+            block.appendChild(canvas);
+          }
+        }
+        canvas.innerHTML = svg;
+        block.classList.add("is-mermaid-rendered");
+        block.classList.remove("is-mermaid-error");
+        if (langBadge) langBadge.textContent = "Diagrama";
+        this.#ensureMermaidHeadButtons(block);
+      } catch {
+        // Mermaid sometimes leaves orphan error elements on document.body
+        document.getElementById(`d${renderId}`)?.remove();
+        document.getElementById(renderId)?.remove();
+        block.classList.add("is-mermaid-error");
+        block.classList.remove("is-mermaid-rendered");
+        if (langBadge) langBadge.textContent = "mermaid · não foi possível desenhar";
+      }
+    }
+  }
+
+  async refreshMarkdownMermaidTheme() {
+    if (S.doc?.kind !== "md" || !this.content) return;
+    if (!this.content.querySelector('.md-code-block[data-md-mermaid="1"]')) return;
+    await this.#renderMarkdownMermaid(this._renderSeq);
+    if (this.isPaged()) {
+      this.measurePagedColumns({ keepIndex: true });
+    }
+  }
+
+  #markNeedsFolderHint(elNode, labelText, folderStatus) {
+    if (!elNode || !folderStatus?.supported) return;
+    elNode.setAttribute("data-md-needs-folder", "1");
+    elNode.setAttribute("role", "button");
+    elNode.setAttribute("tabindex", "0");
+    const suffix = folderStatus.linked && !folderStatus.authorized ? " · Autorizar pasta…" : " · Vincular pasta…";
+    elNode.textContent = `${labelText}${suffix}`;
+  }
+
+  async #resolveImagesWithin(container, docRelPath, folderStatus, seq) {
+    if (!container) return;
+    const placeholders = [...container.querySelectorAll(".md-rel-image-ph[data-md-rel-src]")];
+    for (const ph of placeholders) {
+      if (seq !== this._renderSeq) return;
+      const relSrc = ph.getAttribute("data-md-rel-src") || "";
+      const alt = ph.getAttribute("data-md-img-alt") || relSrc;
+      const width = ph.getAttribute("data-md-img-width") || "";
+      const height = ph.getAttribute("data-md-img-height") || "";
+      if (folderStatus.authorized) {
+        const url = await resolveVaultImageUrl(relSrc, docRelPath);
+        if (seq !== this._renderSeq) return;
+        if (url) {
+          const img = document.createElement("img");
+          img.src = url;
+          img.alt = alt;
+          img.loading = "lazy";
+          if (width) img.width = Number(width);
+          if (height) img.height = Number(height);
+          ph.replaceWith(img);
+          continue;
+        }
+      } else if (!folderStatus.authorized && folderStatus.supported) {
+        this.#markNeedsFolderHint(ph, `Imagem local: ${alt}`, folderStatus);
+      }
+    }
+  }
+
+  async #resolveMarkdownVaultAndEmbeds(seq) {
+    if (!this.content || S.doc?.kind !== "md") return;
+    const folderStatus = getNotesFolderStatus();
+    const currentDocRelPath = resolveCurrentDocVaultPath(S.doc);
+
+    // 1. Resolve relative images in the main note
+    await this.#resolveImagesWithin(this.content, currentDocRelPath, folderStatus, seq);
+    if (seq !== this._renderSeq) return;
+
+    // 2. Resolve external embeds ![[...]] (images or cross-file note transclusions)
+    const embeds = [...this.content.querySelectorAll(".md-embed-external[data-md-embed-target]")];
+    for (const card of embeds) {
+      if (seq !== this._renderSeq) return;
+      const rawTarget = card.getAttribute("data-md-embed-target") || "";
+      const sizeSpec = card.getAttribute("data-md-embed-size") || "";
+      if (!rawTarget) continue;
+
+      if (isImageFilePath(rawTarget)) {
+        if (folderStatus.authorized) {
+          const url = await resolveVaultImageUrl(rawTarget, currentDocRelPath);
+          if (seq !== this._renderSeq) return;
+          if (url) {
+            const { width, height } = parseEmbedSizeSpec(sizeSpec);
+            const fig = document.createElement("figure");
+            fig.className = "md-embed-figure";
+            const img = document.createElement("img");
+            img.src = url;
+            img.alt = rawTarget.split("/").pop() || rawTarget;
+            img.loading = "lazy";
+            if (width) img.width = Number(width);
+            if (height) img.height = Number(height);
+            fig.appendChild(img);
+            card.replaceWith(fig);
+            continue;
+          }
+        } else if (supportsDirectoryPicker()) {
+          card.setAttribute("data-md-needs-folder", "1");
+          card.setAttribute("role", "button");
+          card.setAttribute("tabindex", "0");
+          const badge = card.querySelector(".md-embed-badge");
+          if (badge) {
+            badge.textContent = folderStatus.linked && !folderStatus.authorized ? "Autorizar pasta" : "Vincular pasta";
+          }
+        }
+        continue;
+      }
+
+      // Skip PDF embeds (handled as clickable card if needed)
+      if (/\.pdf$/i.test(rawTarget)) continue;
+
+      const parsedRef = parseTargetRef(rawTarget);
+      let loadedNote = null;
+      if (folderStatus.authorized) {
+        loadedNote = await readVaultNoteText(rawTarget, currentDocRelPath);
+        if (seq !== this._renderSeq) return;
+      }
+      if (!loadedNote && this.readShelfNoteText) {
+        const shelfRes = await this.readShelfNoteText(parsedRef.pathPart);
+        if (seq !== this._renderSeq) return;
+        if (shelfRes?.text != null) {
+          loadedNote = { text: shelfRes.text, entry: { path: shelfRes.path || "" }, ref: parsedRef };
+        }
+      }
+
+      if (!loadedNote?.text) continue;
+
+      const embedId = `md-emb-${++this._embedSeq}-`;
+      const embed = renderMarkdownEmbed(loadedNote.text, parsedRef.headingPart, {
+        idPrefix: embedId,
+      });
+      if (!embed.found) continue;
+
+      const aside = document.createElement("aside");
+      aside.className = "md-embed md-embed-internal md-embed-transcluded";
+
+      const head = document.createElement("div");
+      head.className = "md-embed-head";
+
+      const titleSpan = document.createElement("span");
+      titleSpan.className = "md-embed-head-title";
+      const displayLabel = embed.label || parsedRef.pathPart;
+      titleSpan.textContent = parsedRef.headingPart
+        ? `${parsedRef.pathPart} › ${displayLabel}`
+        : displayLabel;
+
+      const openBtn = document.createElement("button");
+      openBtn.type = "button";
+      openBtn.className = "md-embed-open-btn";
+      openBtn.setAttribute("data-md-open-note", parsedRef.pathPart);
+      if (parsedRef.headingPart) {
+        openBtn.setAttribute("data-md-open-heading", parsedRef.headingPart);
+      }
+      openBtn.textContent = "Abrir nota ↗";
+
+      head.append(titleSpan, openBtn);
+
+      const body = document.createElement("div");
+      body.className = "md-embed-body";
+      body.innerHTML = embed.html;
+
+      aside.append(head, body);
+      card.replaceWith(aside);
+
+      // Resolve relative images inside the transcluded note (1 level deep, no recursion)
+      await this.#resolveImagesWithin(body, loadedNote.entry?.path || "", folderStatus, seq);
+      if (seq !== this._renderSeq) return;
+    }
+  }
+
+  #findActiveMarkdownAnchor() {
+    if (!this.content || !this.viewport) return "";
+    const headings = this.content.querySelectorAll(":scope > h1[id], :scope > h2[id], :scope > h3[id], :scope > h4[id], :scope > h5[id], :scope > h6[id]");
+    if (!headings.length) return "";
+    const vpTop = this.viewport.getBoundingClientRect().top + 80;
+    let active = "";
+    for (const h of headings) {
+      if (h.classList.contains("md-is-folded-item")) continue;
+      if (h.getBoundingClientRect().top <= vpTop) {
+        active = h.id;
+      } else {
+        break;
+      }
+    }
+    return active || headings[0].id || "";
   }
 
   renderChapterAnnotations({ remeasure = true } = {}) {
