@@ -14,6 +14,178 @@ export function formatReadingDuration(mins) {
   return rem > 0 ? `~${h}h ${rem}min` : `~${h}h`;
 }
 
+export function estimateChapterMinutes(wordCount) {
+  const wc = Math.max(0, Number(wordCount) || 0);
+  if (wc <= 0) return 0;
+  return Math.max(1, Math.round(wc / READING_WPM));
+}
+
+export function mapRotatedAxis(relX, relY, rotation = 0) {
+  const rot = (((Math.round(Number(rotation) || 0) % 360) + 360) % 360);
+  if (rot === 90) return relY;
+  if (rot === 180) return 1 - relX;
+  if (rot === 270) return 1 - relY;
+  return relX;
+}
+
+export function mapRotatedSwipe(rawDx, rawDy, rotation = 0) {
+  const rot = (((Math.round(Number(rotation) || 0) % 360) + 360) % 360);
+  if (rot === 90) return { dx: rawDy, dy: -rawDx };
+  if (rot === 180) return { dx: -rawDx, dy: -rawDy };
+  if (rot === 270) return { dx: -rawDy, dy: rawDx };
+  return { dx: rawDx, dy: rawDy };
+}
+
+export function isSceneBreakText(text) {
+  const cleaned = String(text || "").replace(/[\s\u00A0\u200B\uFEFF]+/g, "");
+  if (!cleaned || cleaned.length > 12) return false;
+  return /^(?:[*•·▪▫◆◇◈§~≈]+|[-\u2010\u2011\u2012\u2013\u2014\u2015\u2212]{2,}|[❧❦❖✦✧]+)$/.test(cleaned);
+}
+
+export function detectDialogueKind(text) {
+  const cleaned = String(text || "").replace(/^[\s\u00A0\u200B\uFEFF]+/, "");
+  if (!cleaned || cleaned.length < 2) return "";
+  // Ignore scene breaks like "---", "– – –", "— — —"
+  if (/^[-\u2010\u2011\u2012\u2013\u2014\u2015\u2212*\s.]+$/.test(cleaned)) return "";
+  // Classic Portuguese/European em-dash, en-dash, figure dash, horizontal bar
+  if (/^[\u2012\u2013\u2014\u2015](?:\s*[^\s-\u2010\u2011\u2012\u2013\u2014\u2015])/.test(cleaned)) return "emdash";
+  // ASCII hyphen, Unicode hyphen, non-breaking hyphen, or minus sign used as dialogue marker
+  if (/^[-\u2010\u2011\u2212]\s+(?:[A-ZÀ-Úa-zà-ú“"«¿¡…]|[0-9]+[,.])/.test(cleaned)) return "hyphen";
+  if (/^[-\u2010\u2011\u2212][A-ZÀ-Ú“"«¿¡]/.test(cleaned)) return "hyphen";
+  // Guillemets / quoted dialogue
+  if (/^[«“"]\S/.test(cleaned)) return "quote";
+  return "";
+}
+
+export function resolvePagedTapAction(axisPos, tapMode = "standard", isCoarse = false) {
+  if (tapMode === "off" && !isCoarse) return null;
+  if (tapMode === "off" && isCoarse) return null;
+  const pos = Number(axisPos);
+  if (!Number.isFinite(pos)) return null;
+  if (tapMode === "lefthanded") {
+    if (pos < 0.28) return "next";
+    if (pos > 0.78) return "prev";
+    return null;
+  }
+  if (pos < 0.22) return "prev";
+  if (pos > 0.78) return "next";
+  return null;
+}
+
+export function computeReflowScrollTarget(pct, chapters = [], totalWords = 0) {
+  if (!Array.isArray(chapters) || !chapters.length) {
+    return { chapterIndex: 0, scrollRatio: 0 };
+  }
+  const safePct = clamp(Number(pct) || 0, 0, 100);
+  const safeTotal = Math.max(0, Number(totalWords) || 0);
+  if (safeTotal > 0) {
+    const targetWord = (safePct / 100) * safeTotal;
+    let found = 0;
+    for (let i = 0; i < chapters.length; i++) {
+      if ((chapters[i].wordStart || 0) <= targetWord) found = i;
+      else break;
+    }
+    const ch = chapters[found] || { wordStart: 0, wordCount: 0 };
+    const chWords = Math.max(0, ch.wordCount || 0);
+    const scrollRatio = chWords > 0
+      ? clamp((targetWord - (ch.wordStart || 0)) / chWords, 0, 1)
+      : safePct >= 100 ? 1 : 0;
+    return { chapterIndex: found, scrollRatio: Number(scrollRatio.toFixed(4)) };
+  }
+  if (safePct >= 100) {
+    return { chapterIndex: chapters.length - 1, scrollRatio: 1 };
+  }
+  const pos = (safePct / 100) * chapters.length;
+  const chapterIndex = clamp(Math.floor(pos), 0, chapters.length - 1);
+  const scrollRatio = clamp(pos - chapterIndex, 0, 1);
+  return { chapterIndex, scrollRatio: Number(scrollRatio.toFixed(4)) };
+}
+
+export function pushJumpHistoryItem(history, entry, max = 20) {
+  const list = Array.isArray(history) ? [...history] : [];
+  if (!entry || typeof entry.chapterIndex !== "number") return list;
+  const prev = list.at(-1);
+  if (
+    prev &&
+    prev.chapterIndex === entry.chapterIndex &&
+    Math.abs((prev.scrollRatio || 0) - (entry.scrollRatio || 0)) < 0.03
+  ) {
+    return list;
+  }
+  list.push({
+    chapterIndex: entry.chapterIndex,
+    scrollRatio: clamp(Number(entry.scrollRatio) || 0, 0, 1),
+    textOffset: typeof entry.textOffset === "number" ? Math.max(0, Math.round(entry.textOffset)) : null,
+    label: String(entry.label || `Cap. ${entry.chapterIndex + 1}`),
+  });
+  while (list.length > Math.max(1, max)) {
+    list.shift();
+  }
+  return list;
+}
+
+export function createWheelPageGate({
+  threshold = 24,
+  idleResetMs = 150,
+  notchMinDelta = 80,
+  notchCooldownMs = 180,
+} = {}) {
+  let accum = 0;
+  let lastEventAt = -Infinity;
+  let lastFiredAt = -Infinity;
+  let lastAbsDelta = 0;
+  let lockedDir = 0;
+  let fired = false;
+
+  return {
+    reset() {
+      accum = 0;
+      lastEventAt = -Infinity;
+      lastFiredAt = -Infinity;
+      lastAbsDelta = 0;
+      lockedDir = 0;
+      fired = false;
+    },
+    push(delta, now = performance.now()) {
+      const d = Number(delta) || 0;
+      const abs = Math.abs(d);
+      const dir = d > 0 ? 1 : d < 0 ? -1 : 0;
+      if (dir === 0) return 0;
+
+      const idle = now - lastEventAt > idleResetMs;
+      const reversed = lockedDir !== 0 && dir !== lockedDir && abs >= 12;
+      const isDiscreteNewNotch =
+        fired &&
+        dir === lockedDir &&
+        abs >= notchMinDelta &&
+        abs > lastAbsDelta * 1.35 &&
+        now - lastFiredAt >= notchCooldownMs;
+
+      if (idle || reversed || isDiscreteNewNotch) {
+        accum = 0;
+        fired = false;
+        lockedDir = 0;
+      }
+
+      lastEventAt = now;
+      lastAbsDelta = abs;
+
+      if (fired) return 0;
+
+      accum += d;
+      if (Math.abs(accum) >= threshold) {
+        const outDir = accum > 0 ? 1 : -1;
+        accum = 0;
+        fired = true;
+        lockedDir = outDir;
+        lastFiredAt = now;
+        return outDir;
+      }
+      return 0;
+    },
+  };
+}
+
 export function computeReflowReadingMetrics({
   chapterWords = 0,
   chapterWordStart = 0,
@@ -88,17 +260,29 @@ const WIDTH_MAP = {
 };
 
 export class ReflowReaderController {
-  constructor({ onChapterChange, onProgressSave, onAfterRender, onBeforeScrollJump, onFontSizeDelta } = {}) {
+  constructor({
+    onChapterChange,
+    onProgressSave,
+    onAfterRender,
+    onBeforeScrollJump,
+    onFontSizeDelta,
+    onFontSizeCommit,
+    onJumpHistoryChange,
+  } = {}) {
     this.onChapterChange = onChapterChange;
     this.onProgressSave = onProgressSave;
     this.onAfterRender = onAfterRender;
     this.onBeforeScrollJump = onBeforeScrollJump;
     this.onFontSizeDelta = onFontSizeDelta;
+    this.onFontSizeCommit = onFontSizeCommit;
+    this.onJumpHistoryChange = onJumpHistoryChange;
 
     this.reflowView = $("reflowView");
     this.viewport = $("reflowViewport");
     this.article = $("reflowArticle");
     this.chapterMeta = $("reflowChapterMeta");
+    this.runningHeader = $("reflowRunningHeader");
+    this.readingRuler = $("reflowReadingRuler");
     this.content = $("reflowContent");
     this.marginComments = $("reflowMarginComments");
     this.pinsLayer = $("reflowPinsLayer");
@@ -117,16 +301,25 @@ export class ReflowReaderController {
 
     this.pagedIndex = 0;
     this.pagedTotal = 1;
+    this.jumpHistory = [];
     this._scrollTimer = null;
-    this._wheelLockUntil = 0;
+    this._wheelGate = createWheelPageGate();
     this._touchStart = null;
+    this._hadSelectionOnDown = false;
     this._pendingFootnoteTarget = null;
     this._renderSeq = 0;
     this._pendingScrollRatio = null;
+    this._pendingTextOffset = null;
     this._userScrolled = false;
     this._pinchZoom = null;
+    this._pinchRaf = 0;
     this._wheelZoomAccum = 0;
     this._metricsCompactMode = "book";
+    this._preloadedNextIdx = -1;
+    this._isApplyingPrefs = false;
+    this._lastRotation = 0;
+    this._lastLayout = null;
+    this._fadeTimer = null;
 
     this.#bindEvents();
   }
@@ -152,7 +345,7 @@ export class ReflowReaderController {
             return;
           }
           this.closeFootnotePopover();
-          this.goToChapter(targetCh, anchorId);
+          this.goToChapter(targetCh, anchorId, { recordJump: true });
         }
         return;
       }
@@ -189,6 +382,20 @@ export class ReflowReaderController {
         return;
       }
 
+      const img = e.target.closest("img");
+      if (img && img.src && !window.getSelection()?.toString().trim()) {
+        e.preventDefault();
+        e.stopPropagation();
+        const fig = img.closest("figure");
+        const caption = fig?.querySelector("figcaption")?.textContent?.replace(/\s+/g, " ").trim() || "";
+        window.dispatchEvent(
+          new CustomEvent("releaf:open-lightbox", {
+            detail: { src: img.currentSrc || img.src, alt: img.alt || "", caption },
+          }),
+        );
+        return;
+      }
+
       const mark = e.target.closest("mark.rf-highlight");
       if (mark?.dataset.annotId && !window.getSelection()?.toString().trim()) {
         window.dispatchEvent(
@@ -206,7 +413,7 @@ export class ReflowReaderController {
     this.footnoteJumpBtn?.addEventListener("click", () => {
       const tgt = this._pendingFootnoteTarget;
       this.closeFootnotePopover();
-      if (tgt) this.goToChapter(tgt.chapterIndex, tgt.anchorId);
+      if (tgt) this.goToChapter(tgt.chapterIndex, tgt.anchorId, { recordJump: true });
     });
     document.addEventListener("pointerdown", (e) => {
       if (
@@ -235,11 +442,11 @@ export class ReflowReaderController {
       (e) => {
         if (e.target?.tagName === "IMG" && S.doc?.isReflow) {
           if (this.isPaged()) {
-            this.measurePagedColumns({ keepIndex: !this._pendingScrollRatio || this._userScrolled });
-            if (this._pendingScrollRatio && !this._userScrolled) {
-              const targetCol = Math.round(this._pendingScrollRatio * Math.max(0, this.pagedTotal - 1));
-              this.goToPagedColumn(targetCol, false);
-            }
+            const anchor = !this._userScrolled && this._pendingTextOffset != null
+              ? { textOffset: this._pendingTextOffset, scrollRatio: this._pendingScrollRatio || 0 }
+              : this.captureReadingAnchor();
+            this.measurePagedColumns({ keepIndex: false });
+            this.restoreReadingAnchor(anchor);
             this.#syncEdgeButtons();
           } else {
             this.renderMarginComments();
@@ -250,21 +457,20 @@ export class ReflowReaderController {
       true,
     );
 
-    // Mouse wheel turns pages in Paged mode
+    // Mouse wheel / trackpad turns exactly 1 page per gesture in Paged mode
     this.viewport?.addEventListener(
       "wheel",
       (e) => {
         this._userScrolled = true;
         this._pendingScrollRatio = null;
+        this._pendingTextOffset = null;
         if (!S.doc?.isReflow || !this.isPaged() || e.ctrlKey || e.metaKey) return;
         const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-        if (Math.abs(delta) < 16) return;
+        if (Math.abs(delta) < 1) return;
         e.preventDefault();
-        const now = performance.now();
-        if (now < this._wheelLockUntil) return;
-        this._wheelLockUntil = now + 220;
-        if (delta > 0) this.next();
-        else this.prev();
+        const step = this._wheelGate.push(delta, performance.now());
+        if (step > 0) this.next();
+        else if (step < 0) this.prev();
       },
       { passive: false },
     );
@@ -299,7 +505,7 @@ export class ReflowReaderController {
       { passive: false },
     );
 
-    // Mobile 2-finger pinch adjusts ebook font size instead of browser page zoom
+    // Mobile 2-finger pinch adjusts ebook font size smoothly (preview via CSS var, commit on touchend)
     this.reflowView?.addEventListener(
       "touchstart",
       (e) => {
@@ -311,7 +517,8 @@ export class ReflowReaderController {
           this._pinchZoom = {
             startDist: Math.max(10, startDist),
             startSize: S.ebookPrefs.fontSize,
-            lastApplied: S.ebookPrefs.fontSize,
+            targetSize: S.ebookPrefs.fontSize,
+            anchor: this.captureReadingAnchor(),
           };
         }
       },
@@ -327,10 +534,16 @@ export class ReflowReaderController {
         const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
         const ratio = dist / this._pinchZoom.startDist;
         const targetSize = clamp(Math.round(this._pinchZoom.startSize * ratio), 14, 28);
-        if (targetSize !== this._pinchZoom.lastApplied) {
-          const delta = targetSize - S.ebookPrefs.fontSize;
-          this._pinchZoom.lastApplied = targetSize;
-          if (delta !== 0) this.onFontSizeDelta?.(delta);
+        if (targetSize !== this._pinchZoom.targetSize) {
+          this._pinchZoom.targetSize = targetSize;
+          if (!this._pinchRaf) {
+            this._pinchRaf = requestAnimationFrame(() => {
+              this._pinchRaf = 0;
+              if (this._pinchZoom && this.reflowView) {
+                this.reflowView.style.setProperty("--rf-font-size", `${this._pinchZoom.targetSize}px`);
+              }
+            });
+          }
         }
       },
       { passive: false },
@@ -338,7 +551,21 @@ export class ReflowReaderController {
     const endPinchZoom = (e) => {
       if (!this._pinchZoom) return;
       if (e.touches && e.touches.length >= 2) return;
+      if (this._pinchRaf) {
+        cancelAnimationFrame(this._pinchRaf);
+        this._pinchRaf = 0;
+      }
+      const { targetSize, anchor } = this._pinchZoom;
       this._pinchZoom = null;
+      if (targetSize !== S.ebookPrefs.fontSize) {
+        if (this.onFontSizeCommit) {
+          this.onFontSizeCommit(targetSize, anchor);
+        } else {
+          this.onFontSizeDelta?.(targetSize - S.ebookPrefs.fontSize);
+        }
+      } else if (this.reflowView) {
+        this.reflowView.style.setProperty("--rf-font-size", `${S.ebookPrefs.fontSize}px`);
+      }
     };
     this.reflowView?.addEventListener("touchend", endPinchZoom, { passive: true });
     this.reflowView?.addEventListener("touchcancel", endPinchZoom, { passive: true });
@@ -354,13 +581,27 @@ export class ReflowReaderController {
       );
     }
 
-    // Horizontal touch swipe turns pages in Paged mode
+    // Track active text selection on pointerdown so clearing selection doesn't flip pages
+    this.viewport?.addEventListener(
+      "pointerdown",
+      () => {
+        this._hadSelectionOnDown = Boolean(window.getSelection()?.toString().trim());
+      },
+      { passive: true },
+    );
+
+    // Horizontal touch swipe turns pages in Paged mode (avoiding active selection gestures)
     this.viewport?.addEventListener(
       "touchstart",
       (e) => {
         this._userScrolled = true;
         this._pendingScrollRatio = null;
+        this._pendingTextOffset = null;
         if (!S.doc?.isReflow || !this.isPaged() || e.touches.length !== 1) {
+          this._touchStart = null;
+          return;
+        }
+        if (window.getSelection()?.toString().trim()) {
           this._touchStart = null;
           return;
         }
@@ -376,14 +617,10 @@ export class ReflowReaderController {
         const st = this._touchStart;
         this._touchStart = null;
         if (!st || !S.doc?.isReflow || !this.isPaged()) return;
-        if (window.getSelection()?.toString().trim()) return;
+        if (this._hadSelectionOnDown || window.getSelection()?.toString().trim()) return;
         const t = e.changedTouches?.[0];
         if (!t) return;
-        const rawDx = t.clientX - st.x;
-        const rawDy = t.clientY - st.y;
-        const rot = S.ebookRotation || 0;
-        const dx = rot === 90 ? rawDy : rot === 180 ? -rawDx : rot === 270 ? -rawDy : rawDx;
-        const dy = rot === 90 ? -rawDx : rot === 180 ? -rawDy : rot === 270 ? rawDx : rawDy;
+        const { dx, dy } = mapRotatedSwipe(t.clientX - st.x, t.clientY - st.y, S.ebookRotation || 0);
         const elapsed = performance.now() - st.time;
         if (elapsed < 650 && Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
           if (dx < 0) this.next();
@@ -399,8 +636,21 @@ export class ReflowReaderController {
         if (!S.doc?.isReflow) return;
         if (this.isPaged()) {
           const stride = Math.max(1, this.viewport.clientWidth);
+          if (this._animatingPagedTarget !== null) {
+            const targetLeft = this._animatingPagedTarget * stride;
+            const arrived = Math.abs(this.viewport.scrollLeft - targetLeft) <= 3;
+            const expired = performance.now() > this._animatingUntil;
+            if (!arrived && !expired) {
+              return;
+            }
+            this._animatingPagedTarget = null;
+            this._animatingUntil = 0;
+          }
           this.pagedIndex = Math.max(0, Math.round(this.viewport.scrollLeft / stride));
           this.#syncEdgeButtons();
+          this.#syncRunningHeader();
+        } else {
+          this.#maybePreloadNextChapter();
         }
         this.updateMetricsUI();
         this.onChapterChange?.(S.chapterIndex);
@@ -415,29 +665,45 @@ export class ReflowReaderController {
     this.viewport?.addEventListener("click", (e) => {
       if (!S.doc?.isReflow) return;
       if (!this.isPaged()) return;
+      if (this._hadSelectionOnDown) {
+        this._hadSelectionOnDown = false;
+        return;
+      }
       if (window.getSelection()?.toString().trim()) return;
-      if (e.target.closest("a, button, mark.rf-highlight, .reflow-margin-card, .footnote-popover, input, select")) return;
+      if (e.target.closest("a, button, img, mark.rf-highlight, .reflow-margin-card, .footnote-popover, input, select, .rf-scroll-wrap")) return;
 
       const rect = this.viewport.getBoundingClientRect();
-      const rot = S.ebookRotation || 0;
       const relX = (e.clientX - rect.left) / Math.max(1, rect.width);
       const relY = (e.clientY - rect.top) / Math.max(1, rect.height);
-      const axisPos = rot === 90 ? relY : rot === 180 ? 1 - relX : rot === 270 ? 1 - relY : relX;
-      if (axisPos < 0.22) {
-        this.prev();
-      } else if (axisPos > 0.78) {
-        this.next();
-      }
+      const axisPos = mapRotatedAxis(relX, relY, S.ebookRotation || 0);
+      const isCoarse = Boolean(window.matchMedia?.("(pointer: coarse)")?.matches);
+      const action = resolvePagedTapAction(axisPos, S.ebookPrefs.tapMode || "standard", isCoarse);
+      if (action === "prev") this.prev();
+      else if (action === "next") this.next();
     });
+
+    // Reading ruler (optional focus band following pointer/touch)
+    this.reflowView?.addEventListener(
+      "pointermove",
+      (e) => {
+        if (!S.ebookPrefs.readingRuler || !this.readingRuler || this.readingRuler.hidden) return;
+        const rect = this.reflowView.getBoundingClientRect();
+        const y = clamp(e.clientY - rect.top, 20, Math.max(20, rect.height - 20));
+        this.readingRuler.style.setProperty("--ruler-y", `${Math.round(y)}px`);
+      },
+      { passive: true },
+    );
 
     window.addEventListener(
       "resize",
       debounce(() => {
         if (!S.doc?.isReflow) return;
+        const anchor = this.captureReadingAnchor();
         this.closeFootnotePopover();
         this.#syncSpreadClass();
         if (this.isPaged()) {
-          this.measurePagedColumns();
+          this.measurePagedColumns({ keepIndex: false });
+          this.restoreReadingAnchor(anchor);
           this.#syncEdgeButtons();
         }
         this.updateMetricsUI();
@@ -470,18 +736,31 @@ export class ReflowReaderController {
           ? savedState.page - 1
           : 0;
     const chIdx = clamp(rawIdx, 0, Math.max(0, doc.chapters.length - 1));
-    this.applyPreferences();
-    this.renderChapter(chIdx, {
+    this.clearJumpHistory();
+    this._lastLayout = S.ebookPrefs.layout;
+    this._lastRotation = S.ebookRotation || 0;
+    this.applyPreferences({ skipAnchorRestore: true });
+    return this.renderChapter(chIdx, {
       scrollRatio: typeof savedState?.scrollRatio === "number" ? savedState.scrollRatio : 0,
+      textOffset: typeof savedState?.textOffset === "number" ? savedState.textOffset : null,
     });
   }
 
   clear() {
     this._renderSeq++;
-    if (this.content) this.content.innerHTML = "";
+    this._renderPromise = null;
+    if (this.content) {
+      this.content.innerHTML = "";
+      this.content.removeAttribute("lang");
+    }
+    if (this.readingRuler) this.readingRuler.hidden = true;
     if (this.chapterMeta) {
       this.chapterMeta.replaceChildren();
       this.chapterMeta.hidden = false;
+    }
+    if (this.runningHeader) {
+      this.runningHeader.replaceChildren();
+      this.runningHeader.hidden = true;
     }
     if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
     if (this.marginComments) {
@@ -496,20 +775,290 @@ export class ReflowReaderController {
     if (this.edgeNextBtn) this.edgeNextBtn.hidden = true;
     if (this.metricsBar) this.metricsBar.textContent = "";
     this.closeFootnotePopover();
+    this.clearJumpHistory();
+    this._wheelGate.reset();
     this.pagedIndex = 0;
     this.pagedTotal = 1;
     this._pendingScrollRatio = null;
+    this._pendingTextOffset = null;
     this._userScrolled = false;
+    this._animatingPagedTarget = null;
+    this._animatingUntil = 0;
+    this._preloadedNextIdx = -1;
+    this._lastLayout = null;
+    this._lastRotation = 0;
+    clearTimeout(this._fadeTimer);
+    this.article?.classList.remove("is-chapter-turning");
   }
 
-  applyPreferences() {
+  clearJumpHistory() {
+    this.jumpHistory = [];
+    this.onJumpHistoryChange?.(this.jumpHistory);
+  }
+
+  recordJumpFrom(customEntry = null) {
+    if (!S.doc?.isReflow) return;
+    const entry = customEntry || (() => {
+      const st = this.getProgressState();
+      const anchor = this.captureReadingAnchor();
+      const ch = S.doc.chapters[S.chapterIndex];
+      const base = `Cap. ${S.chapterIndex + 1}`;
+      const pageSuffix = this.isPaged() && this.pagedTotal > 1 ? ` · ${this.pagedIndex + 1}/${this.pagedTotal}` : "";
+      return {
+        chapterIndex: S.chapterIndex,
+        scrollRatio: st.scrollRatio || 0,
+        textOffset: anchor?.textOffset ?? null,
+        label: ch?.title ? `${base}${pageSuffix}` : base,
+      };
+    })();
+    this.jumpHistory = pushJumpHistoryItem(this.jumpHistory, entry);
+    this.onJumpHistoryChange?.(this.jumpHistory);
+  }
+
+  jumpBack() {
+    if (!S.doc?.isReflow || !this.jumpHistory.length) return false;
+    const target = this.jumpHistory.pop();
+    this.onJumpHistoryChange?.(this.jumpHistory);
+    if (!target) return false;
+    this.goToChapter(target.chapterIndex, "", {
+      scrollRatio: target.scrollRatio || 0,
+      textOffset: typeof target.textOffset === "number" ? target.textOffset : null,
+    });
+    return true;
+  }
+
+  #getNodeTextOffset(targetNode, nodeOffset = 0) {
+    if (!this.content || !targetNode) return 0;
+    const walker = document.createTreeWalker(this.content, NodeFilter.SHOW_TEXT);
+    let total = 0;
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node === targetNode) {
+        return total + Math.max(0, Math.min(node.nodeValue?.length || 0, nodeOffset));
+      }
+      total += node.nodeValue?.length || 0;
+    }
+    return 0;
+  }
+
+  #findTextOffsetForElement(elNode) {
+    if (!this.content || !elNode) return 0;
+    const walker = document.createTreeWalker(elNode, NodeFilter.SHOW_TEXT);
+    const firstText = walker.nextNode();
+    if (!firstText) return 0;
+    return this.#getNodeTextOffset(firstText, 0);
+  }
+
+  #getRangeForTextOffset(charOffset) {
+    if (!this.content) return null;
+    const target = Math.max(0, Math.round(Number(charOffset) || 0));
+    const walker = document.createTreeWalker(this.content, NodeFilter.SHOW_TEXT);
+    let cursor = 0;
+    let lastNode = null;
+    let node;
+    while ((node = walker.nextNode())) {
+      const len = node.nodeValue?.length || 0;
+      if (len === 0) continue;
+      lastNode = node;
+      if (cursor + len > target) {
+        const range = document.createRange();
+        const start = target - cursor;
+        range.setStart(node, start);
+        range.setEnd(node, Math.min(len, start + 1));
+        return { range, node, localOffset: start };
+      }
+      cursor += len;
+    }
+    if (lastNode) {
+      const range = document.createRange();
+      const len = lastNode.nodeValue?.length || 0;
+      range.setStart(lastNode, Math.max(0, len - 1));
+      range.setEnd(lastNode, len);
+      return { range, node: lastNode, localOffset: Math.max(0, len - 1) };
+    }
+    return null;
+  }
+
+  #getSnippetFromOffset(charOffset, maxLen = 76) {
+    if (!this.content) return "";
+    const fullText = this.content.textContent || "";
+    const start = clamp(Math.round(Number(charOffset) || 0), 0, fullText.length);
+    const raw = fullText.slice(start, start + maxLen * 2).replace(/\s+/g, " ").trim();
+    if (!raw) return "";
+    return raw.length > maxLen ? `${raw.slice(0, maxLen).trim()}…` : raw;
+  }
+
+  captureReadingAnchor() {
+    if (!S.doc?.isReflow || !this.content || !this.viewport) {
+      return { chapterIndex: S.chapterIndex, textOffset: 0, scrollRatio: 0 };
+    }
+    const progress = this.getProgressState();
+    const vpRect = this.viewport.getBoundingClientRect();
+    if (!vpRect.width || !vpRect.height) {
+      return { chapterIndex: S.chapterIndex, textOffset: 0, scrollRatio: progress.scrollRatio };
+    }
+    const blocks = this.content.querySelectorAll("p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, table, figure");
+    const rot = S.ebookRotation || 0;
+    const paged = this.isPaged();
+    let bestEl = null;
+
+    if (paged) {
+      // Find first block intersecting the visible viewport area along the reading axis
+      for (const blk of blocks) {
+        if (!blk.textContent?.trim()) continue;
+        const r = blk.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        const intersects =
+          r.right > vpRect.left + 8 &&
+          r.left < vpRect.right - 8 &&
+          r.bottom > vpRect.top + 8 &&
+          r.top < vpRect.bottom - 8;
+        if (intersects) {
+          bestEl = blk;
+          break;
+        }
+      }
+      // If a single long paragraph spans columns, sample caret position inside the actual visible text area
+      if (bestEl && document.caretRangeFromPoint && rot === 0) {
+        const contentRect = this.content.getBoundingClientRect();
+        const sampleLeft = Math.max(vpRect.left, contentRect.left);
+        const sampleTop = Math.max(vpRect.top, contentRect.top);
+        const sampleX = Math.min(vpRect.right - 16, sampleLeft + 16);
+        const sampleY = Math.min(vpRect.bottom - 16, sampleTop + 20);
+        const caret = document.caretRangeFromPoint(sampleX, sampleY);
+        if (caret && this.content.contains(caret.startContainer) && caret.startContainer.nodeType === 3) {
+          const cr = caret.getBoundingClientRect?.();
+          const inView =
+            cr &&
+            cr.left >= vpRect.left - 8 &&
+            cr.left < vpRect.right - 4 &&
+            cr.top >= vpRect.top - 8 &&
+            cr.top < vpRect.bottom - 4;
+          if (inView) {
+            return {
+              chapterIndex: S.chapterIndex,
+              textOffset: this.#getNodeTextOffset(caret.startContainer, caret.startOffset),
+              scrollRatio: progress.scrollRatio,
+            };
+          }
+        }
+      }
+    } else {
+      for (const blk of blocks) {
+        if (!blk.textContent?.trim()) continue;
+        const r = blk.getBoundingClientRect();
+        if (r.width === 0 && r.height === 0) continue;
+        if (rot === 0) {
+          if (r.bottom > vpRect.top + 12) {
+            bestEl = blk;
+            break;
+          }
+        } else if (
+          r.right > vpRect.left + 8 &&
+          r.left < vpRect.right - 8 &&
+          r.bottom > vpRect.top + 8 &&
+          r.top < vpRect.bottom - 8
+        ) {
+          bestEl = blk;
+          break;
+        }
+      }
+    }
+
+    const textOffset = bestEl ? this.#findTextOffsetForElement(bestEl) : 0;
+    return {
+      chapterIndex: S.chapterIndex,
+      textOffset,
+      scrollRatio: progress.scrollRatio,
+    };
+  }
+
+  restoreReadingAnchor(anchor, { smooth = false } = {}) {
+    if (!anchor || !this.viewport || !S.doc?.isReflow) return;
+    if (typeof anchor.textOffset === "number" && anchor.textOffset > 0 && this.content?.textContent?.length) {
+      this.scrollToTextOffset(anchor.textOffset, { smooth });
+      return;
+    }
+    const ratio = clamp(Number(anchor.scrollRatio) || 0, 0, 1);
+    if (this.isPaged()) {
+      const targetCol = Math.round(ratio * Math.max(0, this.pagedTotal - 1));
+      this.goToPagedColumn(targetCol, smooth);
+    } else {
+      const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
+      this.viewport.scrollTo({
+        top: Math.round(maxScroll * ratio),
+        behavior: smooth ? "smooth" : "instant",
+      });
+    }
+  }
+
+  scrollToTextOffset(textOffset, { smooth = false } = {}) {
+    if (!this.content || !this.viewport) return false;
+    const found = this.#getRangeForTextOffset(textOffset);
+    if (!found) return false;
+    const { range, node } = found;
+    if (this.isPaged()) {
+      const stride = Math.max(1, this.viewport.clientWidth);
+      if (S.ebookRotation) {
+        const elTarget = node.parentElement;
+        elTarget?.scrollIntoView({ behavior: "instant", block: "nearest", inline: "start" });
+        const snapped = Math.round(this.viewport.scrollLeft / stride);
+        this.goToPagedColumn(snapped, smooth);
+      } else {
+        const rect = range.getClientRects()[0] || node.parentElement?.getBoundingClientRect();
+        if (!rect) return false;
+        const vpRect = this.viewport.getBoundingClientRect();
+        const absLeft = rect.left - vpRect.left + this.viewport.scrollLeft;
+        const col = Math.floor(Math.max(0, absLeft + 2) / stride);
+        this.goToPagedColumn(col, smooth);
+      }
+      return true;
+    }
+    if (S.ebookRotation) {
+      node.parentElement?.scrollIntoView({ behavior: smooth ? "smooth" : "instant", block: "start" });
+      return true;
+    }
+    const rect = range.getClientRects()[0] || node.parentElement?.getBoundingClientRect();
+    if (!rect) return false;
+    const vpRect = this.viewport.getBoundingClientRect();
+    const targetTop = rect.top - vpRect.top + this.viewport.scrollTop - 24;
+    this.viewport.scrollTo({
+      top: Math.max(0, Math.round(targetTop)),
+      behavior: smooth ? "smooth" : "instant",
+    });
+    return true;
+  }
+
+  applyPreferences({ skipAnchorRestore = false, explicitAnchor = null } = {}) {
     if (!this.reflowView) return;
+    const hasDoc = Boolean(S.doc?.isReflow);
+    const shouldRestore = hasDoc && !skipAnchorRestore && Boolean(this.content?.innerHTML);
+    const anchor = explicitAnchor || (shouldRestore ? this.captureReadingAnchor() : null);
+
     const p = S.ebookPrefs;
+    const PARAGRAPH_GAP_MAP = { compact: "0.38em", normal: "1.0em", airy: "1.45em" };
     this.reflowView.style.setProperty("--rf-font-family", FONT_STACKS[p.font] || FONT_STACKS.serif);
     this.reflowView.style.setProperty("--rf-font-size", `${clamp(Number(p.fontSize) || 18, 14, 28)}px`);
     this.reflowView.style.setProperty("--rf-line-height", String(clamp(Number(p.lineHeight) || 1.7, 1.3, 2.2)));
     this.reflowView.style.setProperty("--rf-max-width", WIDTH_MAP[p.width] || WIDTH_MAP.comfort);
     this.reflowView.style.setProperty("--rf-text-align", p.align === "justify" ? "justify" : "left");
+    this.reflowView.style.setProperty("--rf-para-gap", PARAGRAPH_GAP_MAP[p.paragraphSpacing] || PARAGRAPH_GAP_MAP.normal);
+    this.reflowView.style.setProperty("--rf-text-indent", p.firstLineIndent ? "1.45em" : "0");
+    this.reflowView.style.setProperty("--rf-hyphens", p.hyphenate !== false ? "auto" : "none");
+    this.reflowView.classList.toggle("rf-original-styles", p.preserveStyles !== false);
+    this.reflowView.classList.toggle("rf-dim-images-dark", p.dimImagesDark !== false);
+    this.reflowView.classList.toggle("rf-has-indent", Boolean(p.firstLineIndent));
+    this.reflowView.classList.toggle("rf-dialogue-style", Boolean(p.dialogueStyle));
+    if (p.dialogueStyle && hasDoc && this.content) {
+      this.#annotateDialogueParagraphs();
+    }
+    if (this.readingRuler) {
+      this.readingRuler.hidden = !hasDoc || !p.readingRuler;
+    }
+    if (this.content && hasDoc) {
+      if (S.doc.language) this.content.setAttribute("lang", S.doc.language);
+      else this.content.removeAttribute("lang");
+    }
 
     const isPaged = this.isPaged();
     this.reflowView.dataset.rotation = String(S.ebookRotation || 0);
@@ -521,29 +1070,84 @@ export class ReflowReaderController {
     }
     if (this.edgePrevBtn) this.edgePrevBtn.hidden = !isPaged;
     if (this.edgeNextBtn) this.edgeNextBtn.hidden = !isPaged;
+    this._wheelGate.reset();
+    this._lastLayout = p.layout;
+    this._lastRotation = S.ebookRotation || 0;
 
-    if (S.doc?.isReflow) {
+    if (hasDoc) {
+      this.#syncRunningHeader();
       requestAnimationFrame(() => {
         this.#syncSpreadClass();
         if (isPaged) {
-          this.measurePagedColumns();
+          this.measurePagedColumns({ keepIndex: !shouldRestore });
         } else {
           this.pagedIndex = 0;
           this.pagedTotal = 1;
           if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
           if (this.viewport) this.viewport.scrollLeft = 0;
         }
+        if (shouldRestore && anchor) {
+          this.restoreReadingAnchor(anchor, { smooth: false });
+        }
         this.#syncEdgeButtons();
+        this.#syncRunningHeader();
+        this.updateMetricsUI();
         this.renderMarginComments();
         this.onChapterChange?.(S.chapterIndex);
       });
     }
   }
 
-  async renderChapter(index, opts = {}) {
-    if (!S.doc?.isReflow || !this.content) return;
+  #waitForChapterImages(timeoutMs = 600) {
+    if (!this.content) return Promise.resolve();
+    const pending = [...this.content.querySelectorAll("img")].filter((img) => !img.complete);
+    if (!pending.length) return Promise.resolve();
+    const waiters = pending.map((img) => {
+      if (typeof img.decode === "function") {
+        return img.decode().catch(() => {});
+      }
+      return new Promise((resolve) => {
+        img.addEventListener("load", resolve, { once: true });
+        img.addEventListener("error", resolve, { once: true });
+      });
+    });
+    return Promise.race([
+      Promise.allSettled(waiters),
+      new Promise((resolve) => setTimeout(resolve, timeoutMs)),
+    ]);
+  }
+
+  #triggerChapterFade() {
+    if (!this.article) return;
+    clearTimeout(this._fadeTimer);
+    this.article.classList.add("is-chapter-turning");
+    this._fadeTimer = setTimeout(() => {
+      this.article?.classList.remove("is-chapter-turning");
+    }, 150);
+  }
+
+  #maybePreloadNextChapter() {
+    if (!S.doc?.isReflow || !this.viewport || this.isPaged()) return;
+    const nextIdx = S.chapterIndex + 1;
+    if (nextIdx >= S.doc.chapters.length || this._preloadedNextIdx === nextIdx) return;
+    const maxScroll = Math.max(1, this.viewport.scrollHeight - this.viewport.clientHeight);
+    if (this.viewport.scrollTop >= maxScroll * 0.65) {
+      this._preloadedNextIdx = nextIdx;
+      const ch = S.doc.chapters[nextIdx];
+      if (ch && ch.html === null) {
+        S.doc.loadChapter?.(nextIdx).catch(() => {});
+      }
+    }
+  }
+
+  renderChapter(index, opts = {}) {
+    if (!S.doc?.isReflow || !this.content) return Promise.resolve(false);
     const chapters = S.doc.chapters;
+    const prevChapter = S.chapterIndex;
     const chIdx = clamp(Number(index) || 0, 0, Math.max(0, chapters.length - 1));
+    if (opts.recordJump && (chIdx !== prevChapter || opts.anchorId || typeof opts.scrollRatio === "number" || typeof opts.textOffset === "number")) {
+      this.recordJumpFrom();
+    }
     S.chapterIndex = chIdx;
     S.readPage = chIdx + 1;
 
@@ -553,35 +1157,54 @@ export class ReflowReaderController {
       typeof opts.scrollRatio === "number" && opts.scrollRatio > 0
         ? clamp(opts.scrollRatio, 0, 1)
         : null;
-    const loaded = await S.doc.loadChapter?.(chIdx);
-    if (seq !== this._renderSeq || !S.doc?.isReflow) return;
+    this._pendingTextOffset = typeof opts.textOffset === "number" ? Math.max(0, opts.textOffset) : null;
+    this._wheelGate.reset();
 
-    this.closeFootnotePopover();
-    const chapter = loaded || chapters[chIdx];
-    this.#renderChapterMeta(chapter, chIdx, chapters.length);
-    this.content.innerHTML = chapter?.html || "";
-    if (S.doc?.name === "Guia-Rapido-Releaf.md") {
-      this.#decorateGuideActionLinks();
-    }
-    if (this.pinsLayer) this.pinsLayer.innerHTML = "";
+    const run = async () => {
+      const loaded = await S.doc.loadChapter?.(chIdx);
+      if (seq !== this._renderSeq || !S.doc?.isReflow) return false;
 
-    this.#syncFooterButtons(chIdx, chapters.length);
-    this.renderChapterAnnotations();
-    this.onAfterRender?.();
+      this.closeFootnotePopover();
+      const chapter = loaded || chapters[chIdx];
+      this.#renderChapterMeta(chapter, chIdx, chapters.length);
+      this.content.innerHTML = chapter?.html || "";
+      this.#annotateDialogueParagraphs();
+      if (S.doc?.name === "Guia-Rapido-Releaf.md") {
+        this.#decorateGuideActionLinks();
+      }
+      if (this.pinsLayer) this.pinsLayer.innerHTML = "";
 
-    const isPaged = this.isPaged();
-    this.onBeforeScrollJump?.();
-    requestAnimationFrame(() => {
-      if (!this.viewport) return;
+      if (opts.transition && this.isPaged()) {
+        this.#triggerChapterFade();
+      }
+
+      this.#syncFooterButtons(chIdx, chapters.length);
+      this._animatingPagedTarget = null;
+      this._animatingUntil = 0;
+      this.pagedIndex = 0;
+      if (this.viewport) {
+        this.viewport.scrollTo({ left: 0, top: 0, behavior: "instant" });
+      }
+      this.renderChapterAnnotations({ remeasure: false });
+
+      const isPaged = this.isPaged();
+      this.onBeforeScrollJump?.();
+
+      // Wait one animation frame for DOM & column layout
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (seq !== this._renderSeq || !S.doc?.isReflow || !this.viewport) return false;
+
       this.#syncSpreadClass();
       if (isPaged) {
         this.measurePagedColumns({ keepIndex: false });
         if (opts.anchorId) {
-          this.scrollToAnchor(opts.anchorId);
+          this.scrollToAnchor(opts.anchorId, { smooth: false });
         } else if (opts.atEnd) {
           this.goToPagedColumn(this.pagedTotal - 1, false);
+        } else if (typeof opts.textOffset === "number" && opts.textOffset > 0) {
+          this.scrollToTextOffset(opts.textOffset, { smooth: false });
         } else if (typeof opts.scrollRatio === "number" && opts.scrollRatio > 0) {
-          const targetCol = Math.round(opts.scrollRatio * Math.max(0, this.pagedTotal - 1));
+          const targetCol = Math.round(clamp(opts.scrollRatio, 0, 1) * Math.max(0, this.pagedTotal - 1));
           this.goToPagedColumn(targetCol, false);
         } else {
           this.goToPagedColumn(0, false);
@@ -589,35 +1212,84 @@ export class ReflowReaderController {
       } else {
         if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
         if (opts.anchorId) {
-          this.scrollToAnchor(opts.anchorId);
+          this.scrollToAnchor(opts.anchorId, { smooth: false });
+        } else if (opts.atEnd) {
+          const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
+          this.viewport.scrollTo({ top: maxScroll, behavior: "instant" });
+        } else if (typeof opts.textOffset === "number" && opts.textOffset > 0) {
+          this.scrollToTextOffset(opts.textOffset, { smooth: false });
         } else if (typeof opts.scrollRatio === "number" && opts.scrollRatio > 0) {
           const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
-          this.viewport.scrollTop = Math.round(maxScroll * clamp(opts.scrollRatio, 0, 1));
+          this.viewport.scrollTo({ top: Math.round(maxScroll * clamp(opts.scrollRatio, 0, 1)), behavior: "instant" });
         } else {
-          this.viewport.scrollTop = 0;
+          this.viewport.scrollTo({ top: 0, behavior: "instant" });
         }
         this.renderMarginComments();
       }
+
+      // Now run post-render hooks (e.g. search highlight) AFTER columns & scrollLeft are settled
+      this.onAfterRender?.();
+
       this.#syncEdgeButtons();
+      this.#syncRunningHeader();
       this.updateMetricsUI();
       this.onChapterChange?.(chIdx);
       this.onProgressSave?.(this.getProgressState());
 
-      if (this._pendingScrollRatio && document.fonts?.ready) {
-        document.fonts.ready.then(() => {
-          if (seq !== this._renderSeq || this._userScrolled || !this._pendingScrollRatio || !this.viewport) return;
-          if (isPaged) {
-            this.measurePagedColumns({ keepIndex: false });
+      // Settle internal images in background (bounded) and re-sync paged columns if needed
+      const hasPendingImgs = [...this.content.querySelectorAll("img")].some((img) => !img.complete);
+      if (hasPendingImgs) {
+        await this.#waitForChapterImages(650);
+        if (seq !== this._renderSeq || !S.doc?.isReflow || !this.viewport) return false;
+        if (this.isPaged()) {
+          const hadUserScroll = this._userScrolled;
+          const anchor = hadUserScroll ? this.captureReadingAnchor() : null;
+          this.measurePagedColumns({ keepIndex: false });
+          if (hadUserScroll && anchor) {
+            this.restoreReadingAnchor(anchor, { smooth: false });
+          } else if (opts.atEnd) {
+            this.goToPagedColumn(this.pagedTotal - 1, false);
+          } else if (typeof this._pendingTextOffset === "number" && this._pendingTextOffset > 0) {
+            this.scrollToTextOffset(this._pendingTextOffset, { smooth: false });
+          } else if (this._pendingScrollRatio) {
             const targetCol = Math.round(this._pendingScrollRatio * Math.max(0, this.pagedTotal - 1));
             this.goToPagedColumn(targetCol, false);
           } else {
+            this.goToPagedColumn(this.pagedIndex, false);
+          }
+          this.#syncEdgeButtons();
+          this.#syncRunningHeader();
+          this.updateMetricsUI();
+        }
+      }
+
+      if ((this._pendingScrollRatio || this._pendingTextOffset != null) && document.fonts?.ready) {
+        document.fonts.ready.then(() => {
+          if (seq !== this._renderSeq || this._userScrolled || !this.viewport) return;
+          if (this.isPaged()) {
+            this.measurePagedColumns({ keepIndex: false });
+            if (typeof this._pendingTextOffset === "number" && this._pendingTextOffset > 0) {
+              this.scrollToTextOffset(this._pendingTextOffset, { smooth: false });
+            } else if (this._pendingScrollRatio) {
+              const targetCol = Math.round(this._pendingScrollRatio * Math.max(0, this.pagedTotal - 1));
+              this.goToPagedColumn(targetCol, false);
+            }
+          } else if (typeof this._pendingTextOffset === "number" && this._pendingTextOffset > 0) {
+            this.scrollToTextOffset(this._pendingTextOffset, { smooth: false });
+          } else if (this._pendingScrollRatio) {
             const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
-            this.viewport.scrollTop = Math.round(maxScroll * this._pendingScrollRatio);
+            this.viewport.scrollTo({ top: Math.round(maxScroll * this._pendingScrollRatio), behavior: "instant" });
           }
           this.updateMetricsUI();
+          this.#syncRunningHeader();
         });
       }
-    });
+
+      return true;
+    };
+
+    this._renderPromise = run();
+    return this._renderPromise;
   }
 
   closeFootnotePopover() {
@@ -677,16 +1349,23 @@ export class ReflowReaderController {
     this.footnotePopover.style.width = `${popW}px`;
     const popH = this.footnotePopover.offsetHeight || 120;
 
-    const left = clamp(
-      linkRect.left + linkRect.width / 2 - viewRect.left - popW / 2,
-      12,
-      Math.max(12, viewRect.width - popW - 12),
-    );
-    const spaceBelow = viewRect.bottom - linkRect.bottom;
-    const top =
-      spaceBelow >= popH + 18
-        ? linkRect.bottom - viewRect.top + 8
-        : clamp(linkRect.top - viewRect.top - popH - 8, 12, Math.max(12, viewRect.height - popH - 12));
+    let left;
+    let top;
+    if (S.ebookRotation) {
+      left = Math.round((viewRect.width - popW) / 2);
+      top = clamp(Math.round(viewRect.height - popH - 64), 16, Math.max(16, viewRect.height - popH - 16));
+    } else {
+      left = clamp(
+        linkRect.left + linkRect.width / 2 - viewRect.left - popW / 2,
+        12,
+        Math.max(12, viewRect.width - popW - 12),
+      );
+      const spaceBelow = viewRect.bottom - linkRect.bottom;
+      top =
+        spaceBelow >= popH + 18
+          ? linkRect.bottom - viewRect.top + 8
+          : clamp(linkRect.top - viewRect.top - popH - 8, 12, Math.max(12, viewRect.height - popH - 12));
+    }
     this.footnotePopover.style.left = `${Math.round(left)}px`;
     this.footnotePopover.style.top = `${Math.round(top)}px`;
     return true;
@@ -703,13 +1382,25 @@ export class ReflowReaderController {
 
     if (this.isPaged()) {
       const tot = Math.max(1, this.pagedTotal);
-      readFrac = clamp((this.pagedIndex + 1) / tot, 0, 1);
-      remFrac = clamp(1 - this.pagedIndex / tot, 0, 1);
+      if (tot <= 1) {
+        const isLastChapter = S.chapterIndex >= S.doc.chapters.length - 1;
+        readFrac = isLastChapter ? 1 : 0;
+        remFrac = isLastChapter ? 0 : 1;
+      } else {
+        readFrac = clamp(this.pagedIndex / (tot - 1), 0, 1);
+        remFrac = 1 - readFrac;
+      }
     } else {
       const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
-      const ratio = maxScroll > 0 ? clamp(this.viewport.scrollTop / maxScroll, 0, 1) : 1;
-      readFrac = maxScroll > 0 ? ratio : 1;
-      remFrac = 1 - ratio;
+      if (maxScroll <= 2) {
+        const isSingle = S.doc.chapters.length <= 1;
+        const isLastChapter = S.chapterIndex >= S.doc.chapters.length - 1;
+        readFrac = isSingle || isLastChapter ? 1 : 0;
+        remFrac = 1 - readFrac;
+      } else {
+        readFrac = clamp(this.viewport.scrollTop / maxScroll, 0, 1);
+        remFrac = 1 - readFrac;
+      }
     }
 
     return computeReflowReadingMetrics({
@@ -741,6 +1432,33 @@ export class ReflowReaderController {
     }
   }
 
+  #syncRunningHeader() {
+    if (!this.runningHeader) return;
+    if (!S.doc?.isReflow || !this.isPaged()) {
+      this.runningHeader.hidden = true;
+      this.runningHeader.replaceChildren();
+      return;
+    }
+    const ch = S.doc.chapters[S.chapterIndex];
+    const isCoverOnly = !ch?.text?.trim() && /<img|<image/i.test(ch?.html || "");
+    if (isCoverOnly) {
+      this.runningHeader.hidden = true;
+      this.runningHeader.replaceChildren();
+      return;
+    }
+    this.runningHeader.hidden = false;
+    this.runningHeader.replaceChildren();
+    const bookLabel = (S.doc.title || "").trim();
+    const chLabel = (ch?.title || `Capítulo ${S.chapterIndex + 1}`).trim();
+    const leftText = bookLabel && bookLabel !== chLabel ? bookLabel : chLabel;
+    const rightText = this.pagedTotal > 1 ? `p. ${this.pagedIndex + 1} de ${this.pagedTotal}` : `Cap. ${S.chapterIndex + 1}`;
+    this.runningHeader.append(
+      el("span", "rf-running-left", leftText),
+      ...(bookLabel && bookLabel !== chLabel ? [el("span", "rf-running-center", chLabel)] : []),
+      el("span", "rf-running-right", rightText),
+    );
+  }
+
   #renderChapterMeta(chapter, chIdx, total) {
     if (!this.chapterMeta) return;
     this.chapterMeta.replaceChildren();
@@ -765,6 +1483,29 @@ export class ReflowReaderController {
       );
     }
     this.chapterMeta.append(el("span", "rf-meta-count", `Capítulo ${chIdx + 1} de ${total}`));
+  }
+
+  #annotateDialogueParagraphs() {
+    if (!this.content) return;
+    for (const node of this.content.querySelectorAll("p, div")) {
+      if (node.tagName === "DIV") {
+        // Only treat leaf text divs as paragraphs (skip layout wrappers)
+        if (node.querySelector("p, div, h1, h2, h3, h4, h5, h6, ul, ol, table, blockquote, pre, figure")) {
+          continue;
+        }
+      }
+      if (node.closest("blockquote, pre, table, li, figcaption")) continue;
+      const rawText = node.textContent || "";
+      if (isSceneBreakText(rawText)) {
+        node.setAttribute("data-rf-scenebreak", "1");
+        node.removeAttribute("data-rf-dialogue");
+        continue;
+      }
+      node.removeAttribute("data-rf-scenebreak");
+      const kind = detectDialogueKind(rawText);
+      if (kind) node.setAttribute("data-rf-dialogue", kind);
+      else node.removeAttribute("data-rf-dialogue");
+    }
   }
 
   #decorateGuideActionLinks() {
@@ -799,21 +1540,83 @@ export class ReflowReaderController {
   }
 
   goToChapter(index, anchorId = "", opts = {}) {
-    if (!S.doc?.isReflow) return;
+    if (!S.doc?.isReflow) return Promise.resolve(false);
     const chIdx = clamp(Number(index) || 0, 0, S.doc.chapters.length - 1);
-    if (chIdx === S.chapterIndex && anchorId && !opts.forceRender) {
-      this.scrollToAnchor(anchorId);
-      return;
+    if (chIdx === S.chapterIndex && !opts.forceRender && (anchorId || typeof opts.textOffset === "number" || typeof opts.scrollRatio === "number")) {
+      this._userScrolled = true;
+      this._pendingScrollRatio = null;
+      this._pendingTextOffset = null;
+      if (opts.recordJump) this.recordJumpFrom();
+      if (anchorId) {
+        this.scrollToAnchor(anchorId, { smooth: opts.smooth !== false });
+      } else if (typeof opts.textOffset === "number") {
+        this.scrollToTextOffset(opts.textOffset, { smooth: opts.smooth !== false });
+      } else if (typeof opts.scrollRatio === "number") {
+        const ratio = clamp(opts.scrollRatio, 0, 1);
+        if (this.isPaged()) {
+          const targetCol = Math.round(ratio * Math.max(0, this.pagedTotal - 1));
+          this.goToPagedColumn(targetCol, opts.smooth !== false);
+        } else if (this.viewport) {
+          const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
+          this.viewport.scrollTo({ top: Math.round(maxScroll * ratio), behavior: opts.smooth !== false ? "smooth" : "instant" });
+        }
+      }
+      return Promise.resolve(true);
     }
-    this.renderChapter(chIdx, { ...opts, anchorId });
+    return this.renderChapter(chIdx, { ...opts, anchorId });
   }
 
-  goToPage(pageNo) {
-    this.goToChapter((Number(pageNo) || 1) - 1);
+  goToBookmark(bm) {
+    if (!bm || !S.doc?.isReflow) return Promise.resolve(false);
+    this.recordJumpFrom();
+    const chIdx = clamp(Number(bm.chapterIndex ?? (bm.page - 1)) || 0, 0, Math.max(0, S.doc.chapters.length - 1));
+    return this.goToChapter(chIdx, "", {
+      textOffset: typeof bm.textOffset === "number" ? bm.textOffset : null,
+      scrollRatio: Number(bm.scrollRatio) || 0,
+      smooth: false,
+    });
+  }
+
+  getCurrentBookmarkPosition() {
+    if (!S.doc?.isReflow) return null;
+    const ch = S.doc.chapters[S.chapterIndex];
+    const st = this.getProgressState();
+    const anchor = this.captureReadingAnchor();
+    const textOffset = typeof anchor?.textOffset === "number" ? anchor.textOffset : 0;
+    const snippet = this.#getSnippetFromOffset(textOffset, 76);
+    return {
+      chapterIndex: S.chapterIndex,
+      page: S.chapterIndex + 1,
+      pagedIndex: this.isPaged() ? this.pagedIndex : undefined,
+      scrollRatio: st.scrollRatio || 0,
+      textOffset,
+      snippet,
+      title: ch?.title || `Capítulo ${S.chapterIndex + 1}`,
+      label: this.getPageStatusLabel() || `Cap. ${S.chapterIndex + 1}`,
+    };
+  }
+
+  goToPage(pageNo, opts = {}) {
+    return this.goToChapter((Number(pageNo) || 1) - 1, "", opts);
+  }
+
+  isAtDocumentEnd() {
+    if (!S.doc?.isReflow) return false;
+    const atLastCh = S.chapterIndex >= S.doc.chapters.length - 1;
+    if (!atLastCh) return false;
+    if (this.isPaged()) {
+      return this.pagedIndex >= Math.max(0, this.pagedTotal - 1);
+    }
+    if (!this.viewport) return false;
+    const maxScroll = Math.max(0, this.viewport.scrollHeight - this.viewport.clientHeight);
+    return maxScroll <= 8 || this.viewport.scrollTop >= maxScroll - 96;
   }
 
   next() {
     if (!S.doc?.isReflow) return;
+    this._userScrolled = true;
+    this._pendingScrollRatio = null;
+    this._pendingTextOffset = null;
     if (this.isPaged()) {
       if (this.pagedIndex < this.pagedTotal - 1) {
         this.goToPagedColumn(this.pagedIndex + 1, true);
@@ -821,12 +1624,15 @@ export class ReflowReaderController {
       }
     }
     if (S.chapterIndex < S.doc.chapters.length - 1) {
-      this.renderChapter(S.chapterIndex + 1);
+      this.renderChapter(S.chapterIndex + 1, { transition: true });
     }
   }
 
   prev() {
     if (!S.doc?.isReflow) return;
+    this._userScrolled = true;
+    this._pendingScrollRatio = null;
+    this._pendingTextOffset = null;
     if (this.isPaged()) {
       if (this.pagedIndex > 0) {
         this.goToPagedColumn(this.pagedIndex - 1, true);
@@ -834,7 +1640,7 @@ export class ReflowReaderController {
       }
     }
     if (S.chapterIndex > 0) {
-      this.renderChapter(S.chapterIndex - 1, { atEnd: this.isPaged() });
+      this.renderChapter(S.chapterIndex - 1, { atEnd: true, transition: true });
     }
   }
 
@@ -842,34 +1648,45 @@ export class ReflowReaderController {
     if (!this.viewport || !this.isPaged()) return;
     if (this.pagedSentinel) this.pagedSentinel.style.left = "0px";
     const stride = Math.max(1, this.viewport.clientWidth);
-    const total = Math.max(1, Math.ceil((this.viewport.scrollWidth - 4) / stride));
+    const total = Math.max(1, Math.ceil((this.viewport.scrollWidth - 8) / stride));
     if (this.pagedSentinel) {
       this.pagedSentinel.style.left = `${total * stride - 1}px`;
     }
     this.pagedTotal = total;
     if (keepIndex) {
       this.pagedIndex = clamp(this.pagedIndex, 0, total - 1);
-      this.viewport.scrollLeft = this.pagedIndex * stride;
+      this._animatingPagedTarget = null;
+      this._animatingUntil = 0;
+      this.viewport.scrollTo({ left: this.pagedIndex * stride, behavior: "instant" });
     } else {
       this.pagedIndex = clamp(this.pagedIndex, 0, total - 1);
     }
     this.#syncEdgeButtons();
+    this.#syncRunningHeader();
   }
 
   goToPagedColumn(colIndex, smooth = true) {
     if (!this.viewport) return;
     const stride = Math.max(1, this.viewport.clientWidth);
-    this.pagedIndex = clamp(colIndex, 0, Math.max(0, this.pagedTotal - 1));
-    this.viewport.scrollTo({
-      left: this.pagedIndex * stride,
-      behavior: smooth ? "smooth" : "auto",
-    });
+    const nextIdx = clamp(colIndex, 0, Math.max(0, this.pagedTotal - 1));
+    const targetLeft = nextIdx * stride;
+    this.pagedIndex = nextIdx;
+    if (smooth && Math.abs(this.viewport.scrollLeft - targetLeft) > 2) {
+      this._animatingPagedTarget = nextIdx;
+      this._animatingUntil = performance.now() + 500;
+      this.viewport.scrollTo({ left: targetLeft, behavior: "smooth" });
+    } else {
+      this._animatingPagedTarget = null;
+      this._animatingUntil = 0;
+      this.viewport.scrollTo({ left: targetLeft, behavior: "instant" });
+    }
     this.#syncEdgeButtons();
+    this.#syncRunningHeader();
     this.updateMetricsUI();
     this.onChapterChange?.(S.chapterIndex);
   }
 
-  scrollToAnchor(anchorId) {
+  scrollToAnchor(anchorId, { smooth = true } = {}) {
     if (!anchorId || !this.content) return;
     this.onBeforeScrollJump?.();
     const clean = anchorId.replace(/^#/, "");
@@ -879,17 +1696,20 @@ export class ReflowReaderController {
     if (!target) return;
     if (this.isPaged() && this.viewport) {
       if (S.ebookRotation) {
-        target.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+        target.scrollIntoView({ behavior: "instant", block: "nearest", inline: "start" });
+        const stride = Math.max(1, this.viewport.clientWidth);
+        const col = Math.round(this.viewport.scrollLeft / stride);
+        this.goToPagedColumn(col, smooth);
       } else {
         const stride = Math.max(1, this.viewport.clientWidth);
         const vpRect = this.viewport.getBoundingClientRect();
         const tRect = target.getBoundingClientRect();
         const absLeft = tRect.left - vpRect.left + this.viewport.scrollLeft;
-        const col = Math.floor(Math.max(0, absLeft) / stride);
-        this.goToPagedColumn(col, true);
+        const col = Math.floor(Math.max(0, absLeft + 2) / stride);
+        this.goToPagedColumn(col, smooth);
       }
     } else {
-      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      target.scrollIntoView({ behavior: smooth ? "smooth" : "instant", block: "start" });
     }
   }
 
@@ -899,13 +1719,16 @@ export class ReflowReaderController {
     if (!mark) return;
     if (this.isPaged() && this.viewport) {
       if (S.ebookRotation) {
-        mark.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+        mark.scrollIntoView({ behavior: "instant", block: "nearest", inline: "start" });
+        const stride = Math.max(1, this.viewport.clientWidth);
+        const col = Math.round(this.viewport.scrollLeft / stride);
+        this.goToPagedColumn(col, true);
       } else {
         const stride = Math.max(1, this.viewport.clientWidth);
         const vpRect = this.viewport.getBoundingClientRect();
         const mRect = mark.getBoundingClientRect();
         const absLeft = mRect.left - vpRect.left + this.viewport.scrollLeft;
-        const col = Math.floor(Math.max(0, absLeft) / stride);
+        const col = Math.floor(Math.max(0, absLeft + 2) / stride);
         this.goToPagedColumn(col, true);
       }
     } else {
@@ -943,7 +1766,7 @@ export class ReflowReaderController {
     return base;
   }
 
-  renderChapterAnnotations() {
+  renderChapterAnnotations({ remeasure = true } = {}) {
     if (!this.content || !S.doc?.isReflow) return;
     const hadSearchHits = Boolean(this.content.querySelector("mark.search-hit"));
     for (const mark of [...this.content.querySelectorAll("mark.rf-highlight, mark.search-hit")]) {
@@ -1055,7 +1878,7 @@ export class ReflowReaderController {
     if (hadSearchHits) {
       this.onAfterRender?.();
     }
-    if (this.isPaged()) {
+    if (remeasure && this.isPaged()) {
       this.measurePagedColumns({ keepIndex: true });
     }
   }

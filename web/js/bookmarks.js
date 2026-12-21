@@ -105,13 +105,16 @@ export class BookmarksController {
     if (S.doc.isReflow) {
       const chIdx = S.chapterIndex;
       const isPaged = isEbookPaged();
-      const st = this.reflowReader.getProgressState();
+      const pos = this.reflowReader.getCurrentBookmarkPosition?.() || this.reflowReader.getProgressState();
       return S.bookmarks.findIndex((bm) => {
-        if (bm.chapterIndex !== chIdx) return false;
+        if ((bm.chapterIndex ?? (bm.page - 1)) !== chIdx) return false;
         if (isPaged && typeof bm.pagedIndex === "number" && bm.pagedIndex === this.reflowReader.pagedIndex) {
           return true;
         }
-        return Math.abs((bm.scrollRatio || 0) - (st.scrollRatio || 0)) < 0.06;
+        if (typeof bm.textOffset === "number" && typeof pos.textOffset === "number" && bm.textOffset > 0 && pos.textOffset > 0) {
+          return Math.abs(bm.textOffset - pos.textOffset) < 120;
+        }
+        return Math.abs((bm.scrollRatio || 0) - (pos.scrollRatio || 0)) < 0.06;
       });
     }
     return S.bookmarks.findIndex((bm) => !bm.isReflow && bm.page === S.readPage);
@@ -375,18 +378,21 @@ export class BookmarksController {
       goBtn.type = "button";
       const pos =
         bm.label || (bm.isReflow ? `Capítulo ${(bm.chapterIndex ?? 0) + 1}` : `Página ${bm.page}`);
-      goBtn.append(
+      const mainRow = el("span", "bookmark-main-row");
+      mainRow.append(
         dot,
         el("span", "bookmark-title", bm.title || pos),
         el("span", "bookmark-pos", pos)
       );
+      goBtn.append(mainRow);
+      if (bm.snippet) {
+        goBtn.appendChild(el("span", "bookmark-snippet", `“${bm.snippet}”`));
+      }
       goBtn.onclick = () => {
         if (!S.doc) return;
         this.onEnsureReadMode?.();
         if (S.doc.isReflow) {
-          this.reflowReader.goToChapter(bm.chapterIndex ?? 0, "", {
-            scrollRatio: bm.scrollRatio || 0,
-          });
+          this.reflowReader.goToBookmark(bm);
         } else {
           this.reader.goToPage(bm.page || 1);
         }
@@ -451,17 +457,18 @@ export class BookmarksController {
 
     const entry = S.doc.isReflow
       ? (() => {
-          const ch = S.doc.chapters[S.chapterIndex];
-          const st = this.reflowReader.getProgressState();
+          const bp = this.reflowReader.getCurrentBookmarkPosition();
           return {
             id: uid(),
             isReflow: true,
-            chapterIndex: S.chapterIndex,
-            page: S.chapterIndex + 1,
-            pagedIndex: isEbookPaged() ? this.reflowReader.pagedIndex : undefined,
-            scrollRatio: st.scrollRatio || 0,
-            title: ch?.title || `Capítulo ${S.chapterIndex + 1}`,
-            label: this.reflowReader.getPageStatusLabel() || `Cap. ${S.chapterIndex + 1}`,
+            chapterIndex: bp.chapterIndex,
+            page: bp.page,
+            pagedIndex: bp.pagedIndex,
+            scrollRatio: bp.scrollRatio || 0,
+            textOffset: bp.textOffset || 0,
+            snippet: bp.snippet || "",
+            title: bp.title,
+            label: bp.label,
             color: DEFAULT_BOOKMARK_COLOR,
             createdAt: Date.now(),
           };

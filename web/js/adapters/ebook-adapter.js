@@ -45,7 +45,6 @@ const STRIP_TAGS = new Set([
   "canvas",
   "dialog",
   "marquee",
-  "math",
   "foreignobject",
   "animate",
   "set",
@@ -53,6 +52,158 @@ const STRIP_TAGS = new Set([
   "animatetransform",
   "use",
 ]);
+
+const SAFE_MATHML_TAGS = new Set([
+  "math",
+  "mrow",
+  "mi",
+  "mo",
+  "mn",
+  "msup",
+  "msub",
+  "msubsup",
+  "mfrac",
+  "msqrt",
+  "mroot",
+  "mtext",
+  "mtable",
+  "mtr",
+  "mtd",
+  "mover",
+  "munder",
+  "munderover",
+  "mspace",
+  "mpadded",
+  "mstyle",
+  "mfenced",
+  "semantics",
+  "annotation",
+]);
+
+export function isSafeMathTag(tag) {
+  return SAFE_MATHML_TAGS.has(String(tag || "").toLowerCase());
+}
+
+export function extractSafeStyleProps(declText) {
+  const props = {};
+  const raw = String(declText || "");
+  if (!raw || /url\s*\(|expression\s*\(|javascript:/i.test(raw)) return props;
+  for (const part of raw.split(";")) {
+    const colon = part.indexOf(":");
+    if (colon <= 0) continue;
+    const key = part.slice(0, colon).trim().toLowerCase();
+    const val = part.slice(colon + 1).replace(/!important/gi, "").trim().toLowerCase();
+    if (!val) continue;
+    if (key === "text-align") {
+      if (["left", "center", "right", "justify"].includes(val)) props.align = val;
+    } else if (key === "font-style") {
+      if (val === "italic" || val === "oblique") props.italic = true;
+    } else if (key === "font-weight") {
+      if (val === "bold" || val === "bolder" || /^[6-9]00$/.test(val)) props.bold = true;
+    } else if (key === "font-variant" || key === "font-variant-caps") {
+      if (val.includes("small-caps")) props.smallcaps = true;
+    } else if (key === "text-indent") {
+      const m = val.match(/^(-?\d+(?:\.\d+)?)(em|rem|px|%|pt|ch)?$/);
+      if (m) {
+        const num = Number(m[1]);
+        const unit = m[2] || "px";
+        if (num === 0) props.indent = "0";
+        else if ((unit === "em" || unit === "rem" || unit === "ch") && num >= 0.5) props.indent = "1";
+        else if ((unit === "px" || unit === "pt") && num >= 8) props.indent = "1";
+        else if (unit === "%" && num >= 1) props.indent = "1";
+      }
+    } else if (key === "page-break-before" || key === "break-before") {
+      if (val === "always" || val === "page") props.breakBefore = true;
+    } else if (key === "margin-left" || key === "padding-left") {
+      const m = val.match(/^(\d+(?:\.\d+)?)(em|rem|px|%|pt|ch)?$/);
+      if (m) {
+        const num = Number(m[1]);
+        const unit = m[2] || "px";
+        if ((unit === "em" || unit === "rem" || unit === "ch") && num >= 1.2) props.blockIndent = true;
+        else if ((unit === "px" || unit === "pt") && num >= 18) props.blockIndent = true;
+        else if (unit === "%" && num >= 4) props.blockIndent = true;
+      }
+    }
+  }
+  return props;
+}
+
+export function parseSafeEditorialStylesheet(cssText) {
+  const map = new Map(); // simple selector (e.g. ".center", "p.epigraph", ".italic") -> props
+  if (!cssText) return map;
+  // Strip comments and ignore @-rules (fonts, media, imports, etc.)
+  let clean = String(cssText).replace(/\/\*[\s\S]*?\*\//g, "");
+  clean = clean.replace(/@(?:font-face|keyframes|charset|namespace|import|supports|page)[^{;]*(?:\{[^{}]*\}|;)/gi, "");
+  clean = clean.replace(/@media[^{]*\{([\s\S]*?\}\s*)\}/gi, "");
+
+  const ruleRx = /([^{}]+)\{([^{}]+)\}/g;
+  let match;
+  let count = 0;
+  while ((match = ruleRx.exec(clean)) !== null && count < 600) {
+    count++;
+    const props = extractSafeStyleProps(match[2]);
+    if (!Object.keys(props).length) continue;
+    for (const selRaw of match[1].split(",")) {
+      const sel = selRaw.trim().toLowerCase();
+      // Keep only simple class or tag.class selectors (fast & safe)
+      if (!sel || !/^(?:[a-z][a-z0-9]*)?\.[a-z_-][a-z0-9_-]*$/.test(sel)) continue;
+      const prev = map.get(sel) || {};
+      map.set(sel, { ...prev, ...props });
+    }
+  }
+  return map;
+}
+
+function applySafeEditorialAttributes(node, props) {
+  if (!node || !props) return;
+  if (props.align && !node.hasAttribute("data-rf-align")) {
+    node.setAttribute("data-rf-align", props.align);
+  }
+  if (props.italic && !node.hasAttribute("data-rf-italic")) {
+    node.setAttribute("data-rf-italic", "1");
+  }
+  if (props.bold && !node.hasAttribute("data-rf-bold")) {
+    node.setAttribute("data-rf-bold", "1");
+  }
+  if (props.smallcaps && !node.hasAttribute("data-rf-smallcaps")) {
+    node.setAttribute("data-rf-smallcaps", "1");
+  }
+  if (props.indent && !node.hasAttribute("data-rf-indent")) {
+    node.setAttribute("data-rf-indent", props.indent);
+  }
+  if (props.breakBefore && !node.hasAttribute("data-rf-break-before")) {
+    node.setAttribute("data-rf-break-before", "1");
+  }
+  if (props.blockIndent && !node.hasAttribute("data-rf-block-indent")) {
+    node.setAttribute("data-rf-block-indent", "1");
+  }
+}
+
+export function extractOpfMetadata(opfDoc, fallbackTitle = "") {
+  const getText = (tag) => firstByTag(opfDoc, tag)?.textContent?.trim() || "";
+  const rawDesc = getText("description");
+  let description = "";
+  if (rawDesc) {
+    try {
+      const parsed = new DOMParser().parseFromString(rawDesc, "text/html");
+      description = (parsed.body?.textContent || rawDesc).replace(/\s+/g, " ").trim();
+    } catch {
+      description = rawDesc.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+    }
+  }
+  const rawLang = getText("language");
+  const language = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(rawLang) ? rawLang : "";
+  const rawDate = getText("date");
+  const pubDate = rawDate ? rawDate.slice(0, 10) : "";
+  return {
+    title: getText("title") || fallbackTitle,
+    author: getText("creator"),
+    language,
+    description,
+    publisher: getText("publisher"),
+    pubDate,
+  };
+}
 
 const SAFE_DATA_IMAGE_RE = /^data:image\/(png|jpe?g|gif|webp|avif);/i;
 
@@ -508,10 +659,31 @@ export class EbookDocumentAdapter {
     }
 
     const opfDoc = parser.parseFromString(await opfEntry.async("string"), "application/xml");
-    const titleEl = firstByTag(opfDoc, "title");
-    const authorEl = firstByTag(opfDoc, "creator");
-    const bookTitle = titleEl?.textContent?.trim() || fileStem(file.name);
-    const bookAuthor = authorEl?.textContent?.trim() || "";
+    const opfMeta = extractOpfMetadata(opfDoc, fileStem(file.name));
+    const bookTitle = opfMeta.title;
+    const bookAuthor = opfMeta.author;
+    const cssCache = new Map(); // normPath -> Map(selector -> safeProps)
+
+    const loadSafeCss = async (zipPath) => {
+      const norm = normalizeZipPath(zipPath);
+      if (cssCache.has(norm)) return cssCache.get(norm);
+      const entry = getZipEntry(norm);
+      if (!entry) {
+        const empty = new Map();
+        cssCache.set(norm, empty);
+        return empty;
+      }
+      try {
+        const cssText = await entry.async("string");
+        const parsed = parseSafeEditorialStylesheet(cssText);
+        cssCache.set(norm, parsed);
+        return parsed;
+      } catch {
+        const empty = new Map();
+        cssCache.set(norm, empty);
+        return empty;
+      }
+    };
 
     const manifest = new Map();
     const pathToManifest = new Map();
@@ -676,6 +848,10 @@ export class EbookDocumentAdapter {
       file,
       title: bookTitle,
       author: bookAuthor,
+      language: opfMeta.language,
+      description: opfMeta.description,
+      publisher: opfMeta.publisher,
+      pubDate: opfMeta.pubDate,
       coverUrl: coverUrl || null,
       chapters,
       outline: finalOutline,
@@ -709,6 +885,7 @@ export class EbookDocumentAdapter {
           chapterIndex: chIdx,
           pathToManifest,
           getBlobUrl: (zipPath, mediaType) => getChapterBlobUrl(chIdx, zipPath, mediaType),
+          loadSafeCss,
           pathToChapterIndex,
         });
 
@@ -882,6 +1059,7 @@ export class EbookDocumentAdapter {
     chapterIndex,
     pathToManifest,
     getBlobUrl,
+    loadSafeCss,
     pathToChapterIndex,
   }) {
     const parser = new DOMParser();
@@ -894,7 +1072,28 @@ export class EbookDocumentAdapter {
     const body = doc.body || doc.documentElement;
     if (!body) return { html: "", text: "", heading: "" };
 
-    // Remove dangerous or CSS-overriding elements
+    // Merge safe editorial CSS rules from linked stylesheets and inline <style> tags
+    const safeStyleRules = new Map();
+    const mergeRuleMap = (ruleMap) => {
+      if (!ruleMap) return;
+      for (const [sel, props] of ruleMap.entries()) {
+        const prev = safeStyleRules.get(sel) || {};
+        safeStyleRules.set(sel, { ...prev, ...props });
+      }
+    };
+    if (loadSafeCss) {
+      for (const link of doc.querySelectorAll('link[rel~="stylesheet"][href]')) {
+        const href = link.getAttribute("href") || "";
+        if (!href || /^(https?:|data:|javascript:)/i.test(href)) continue;
+        const { path } = resolveZipPath(chapterPath, href);
+        mergeRuleMap(await loadSafeCss(path));
+      }
+    }
+    for (const styleEl of doc.querySelectorAll("style")) {
+      mergeRuleMap(parseSafeEditorialStylesheet(styleEl.textContent || ""));
+    }
+
+    // Remove dangerous or CSS-overriding elements (while preserving safe editorial attrs & MathML)
     const allEls = [...body.querySelectorAll("*")];
     for (const node of allEls) {
       const tag = node.tagName?.toLowerCase();
@@ -902,9 +1101,46 @@ export class EbookDocumentAdapter {
         node.remove();
         continue;
       }
+      if (tag === "annotation-xml") {
+        node.remove();
+        continue;
+      }
+      const inMath = Boolean(node.closest?.("math"));
+      if (inMath && !isSafeMathTag(tag)) {
+        node.remove();
+        continue;
+      }
       const semanticNote = `${node.getAttribute("epub:type") || ""} ${node.getAttribute("role") || ""}`.trim();
       if (/footnote|endnote|rearnote|noteref/i.test(semanticNote)) {
         node.setAttribute("data-rf-epub-type", semanticNote);
+      }
+      // Apply safe editorial attributes from inline style (highest priority) and class selectors
+      if (!inMath) {
+        const inlineStyle = node.getAttribute("style");
+        if (inlineStyle) {
+          applySafeEditorialAttributes(node, extractSafeStyleProps(inlineStyle));
+        }
+        const clsAttr = node.getAttribute("class") || "";
+        if (clsAttr && safeStyleRules.size) {
+          for (const cls of clsAttr.trim().split(/\s+/)) {
+            const lc = cls.toLowerCase();
+            if (!lc) continue;
+            if (/^(?:poem|stanza|verse|song|poetry|musica|cancao|can[cç]ao|poesia|verso|estrofe)$/.test(lc)) {
+              node.setAttribute("data-rf-verse", "1");
+            }
+            const specific = safeStyleRules.get(`${tag}.${lc}`);
+            const generic = safeStyleRules.get(`.${lc}`);
+            if (specific) applySafeEditorialAttributes(node, specific);
+            if (generic) applySafeEditorialAttributes(node, generic);
+          }
+        } else if (clsAttr) {
+          for (const cls of clsAttr.trim().split(/\s+/)) {
+            const lc = cls.toLowerCase();
+            if (/^(?:poem|stanza|verse|song|poetry|musica|cancao|can[cç]ao|poesia|verso|estrofe)$/.test(lc)) {
+              node.setAttribute("data-rf-verse", "1");
+            }
+          }
+        }
       }
       // Strip event handlers, unsafe URI attrs & inline style to enforce Releaf typography and prevent XSS
       for (const attr of [...node.attributes]) {
@@ -932,6 +1168,22 @@ export class EbookDocumentAdapter {
       }
     }
 
+    // Wrap wide tables and standalone <pre> blocks for safe containment in paged columns
+    for (const tbl of [...body.querySelectorAll("table")]) {
+      if (tbl.closest("math") || tbl.parentElement?.classList?.contains("rf-scroll-wrap")) continue;
+      const wrap = doc.createElement("div");
+      wrap.className = "rf-scroll-wrap";
+      tbl.parentNode?.insertBefore(wrap, tbl);
+      wrap.appendChild(tbl);
+    }
+    for (const pre of [...body.querySelectorAll("pre")]) {
+      if (pre.parentElement?.classList?.contains("rf-scroll-wrap") || pre.closest(".md-code-block")) continue;
+      const wrap = doc.createElement("div");
+      wrap.className = "rf-scroll-wrap";
+      pre.parentNode?.insertBefore(wrap, pre);
+      wrap.appendChild(pre);
+    }
+
     // Resolve images to Blob URLs
     const images = [...body.querySelectorAll("img")];
     for (const img of images) {
@@ -949,7 +1201,8 @@ export class EbookDocumentAdapter {
       const blobUrl = await getBlobUrl(path, manifestItem?.mediaType || "");
       if (blobUrl) {
         img.setAttribute("src", blobUrl);
-        img.setAttribute("loading", "lazy");
+        img.setAttribute("decoding", "async");
+        img.removeAttribute("loading");
         img.removeAttribute("width");
         img.removeAttribute("height");
       } else {
@@ -1181,6 +1434,10 @@ export class EbookDocumentAdapter {
     file,
     title,
     author,
+    language = "",
+    description = "",
+    publisher = "",
+    pubDate = "",
     coverUrl = null,
     chapters,
     outline,
@@ -1203,6 +1460,10 @@ export class EbookDocumentAdapter {
       name: file.name,
       title: title || fileStem(file.name),
       author: author || "",
+      language: language || "",
+      description: description || "",
+      publisher: publisher || "",
+      pubDate: pubDate || "",
       coverUrl,
       size: file.size,
       pageCount: chapters.length,

@@ -1,5 +1,6 @@
 /** Sidebar navigation (outline, LRU page thumbnails, tabs, book header) and resizable panel layout. */
 
+import { estimateChapterMinutes } from "./reflow-reader.js";
 import { S, isDesktopWide, isMobileViewport, savePref } from "./state.js";
 import { $, clamp, el } from "./utils.js";
 
@@ -27,6 +28,8 @@ export function createSidebarNav({
   let sidebarThumbsBuiltForDoc = null;
   const sidebarRenderedThumbs = new Map();
   let panelWidths = { sidebar: DEFAULT_SIDEBAR_W, inspector: DEFAULT_INSPECTOR_W };
+  let tocCollapsedParents = new Set();
+  let tocDocRef = null;
 
   function highlightActiveOutline(currentPage) {
     const list = $("sidebarTocList");
@@ -39,9 +42,28 @@ export function createSidebarNav({
         activeIdx = idx;
       }
     });
-    list.querySelectorAll("button").forEach((btn, idx) => {
-      btn.classList.toggle("is-current", S.mode === "read" && idx === activeIdx);
+    let activeBtn = null;
+    list.querySelectorAll("button.outline-item[data-toc-idx]").forEach((btn) => {
+      const idx = Number(btn.dataset.tocIdx);
+      const isCurrent = S.mode === "read" && idx === activeIdx;
+      btn.classList.toggle("is-current", isCurrent);
+      if (isCurrent) activeBtn = btn;
     });
+    if (activeBtn) {
+      const group = activeBtn.closest(".outline-group");
+      const sub = group?.querySelector(":scope > .outline-children");
+      if (sub && sub.hidden && activeIdx !== Number(group?.dataset.parentIdx)) {
+        sub.hidden = false;
+        const pIdx = Number(group.dataset.parentIdx);
+        tocCollapsedParents.delete(pIdx);
+        const toggle = group.querySelector(":scope > .outline-row > .outline-toggle");
+        if (toggle) toggle.setAttribute("aria-expanded", "true");
+        group.classList.remove("is-collapsed");
+      }
+      if (S.sidebarOpen && S.sidebarTab === "outline") {
+        activeBtn.scrollIntoView({ block: "nearest" });
+      }
+    }
   }
 
   function entryRange(idx) {
@@ -64,7 +86,7 @@ export function createSidebarNav({
     const organizer = getOrganizer();
     if (S.doc.isReflow) {
       if (S.mode !== "read") onSetMode("read");
-      reflowReader.goToChapter(entry.chapterIndex ?? entry.page - 1, entry.anchorId || "");
+      reflowReader.goToChapter(entry.chapterIndex ?? entry.page - 1, entry.anchorId || "", { recordJump: true });
     } else if (S.mode === "read") {
       reader.recordJumpFrom(S.readPage, entry.page);
       reader.goToPage(entry.page);
@@ -319,6 +341,11 @@ export function createSidebarNav({
     const count = $("sidebarTocCount");
     if (!container || !list || !count) return;
 
+    if (tocDocRef !== S.doc) {
+      tocDocRef = S.doc;
+      tocCollapsedParents = new Set();
+    }
+
     list.replaceChildren();
     if (!S.doc) {
       container.hidden = true;
@@ -329,20 +356,99 @@ export function createSidebarNav({
     count.textContent = String(S.doc.outline.length);
 
     if (!S.doc.outline.length) {
-      list.appendChild(el("li", "outline-empty", "Sem marcadores válidos. Use a aba Páginas."));
+      list.appendChild(
+        el(
+          "li",
+          "outline-empty",
+          S.doc.isReflow ? "Sem capítulos identificados neste arquivo." : "Sem marcadores válidos. Use a aba Páginas.",
+        ),
+      );
       return;
     }
 
-    S.doc.outline.forEach((entry, idx) => {
-      const li = el("li");
+    const isReflow = Boolean(S.doc.isReflow);
+    const formatOutlineMeta = (entry) => {
+      if (!isReflow) return String(entry.page);
+      const chIdx = entry.chapterIndex ?? entry.page - 1;
+      const ch = S.doc.chapters?.[chIdx];
+      const mins = ch ? estimateChapterMinutes(ch.wordCount) : 0;
+      if ((entry.level || 1) === 1 && mins > 0) {
+        return mins >= 60 ? `~${Math.floor(mins / 60)}h${mins % 60 ? `${mins % 60}m` : ""}` : `~${mins}m`;
+      }
+      return String(entry.page);
+    };
+
+    const makeItemBtn = (entry, idx) => {
       const btn = el("button", "outline-item");
       btn.type = "button";
-      btn.style.paddingLeft = `${10 + (entry.level - 1) * 12}px`;
-      btn.append(el("span", "outline-title", entry.title), el("span", "outline-page", String(entry.page)));
+      btn.dataset.tocIdx = String(idx);
+      const indent = 10 + Math.max(0, (entry.level || 1) - 1) * 12;
+      btn.style.paddingLeft = `${indent}px`;
+      btn.append(
+        el("span", "outline-title", entry.title),
+        el("span", "outline-page", formatOutlineMeta(entry)),
+      );
       btn.onclick = () => jumpToOutlineEntry(entry, idx);
-      li.appendChild(btn);
-      list.appendChild(li);
-    });
+      return btn;
+    };
+
+    const outline = S.doc.outline;
+    let i = 0;
+    while (i < outline.length) {
+      const entry = outline[i];
+      const baseLevel = entry.level || 1;
+      const children = [];
+      let j = i + 1;
+      while (j < outline.length && (outline[j].level || 1) > baseLevel) {
+        children.push({ entry: outline[j], idx: j });
+        j++;
+      }
+
+      if (!children.length) {
+        const li = el("li");
+        li.appendChild(makeItemBtn(entry, i));
+        list.appendChild(li);
+      } else {
+        const parentIdx = i;
+        const groupLi = el("li", "outline-group");
+        groupLi.dataset.parentIdx = String(parentIdx);
+        const collapsed = tocCollapsedParents.has(parentIdx);
+        groupLi.classList.toggle("is-collapsed", collapsed);
+
+        const row = el("div", "outline-row");
+        const toggle = el("button", "outline-toggle");
+        toggle.type = "button";
+        toggle.setAttribute("aria-label", "Expandir ou recolher subcapítulos");
+        toggle.setAttribute("aria-expanded", String(!collapsed));
+        toggle.textContent = "▾";
+
+        const subList = el("ul", "outline-children");
+        subList.hidden = collapsed;
+        for (const c of children) {
+          const cli = el("li");
+          cli.appendChild(makeItemBtn(c.entry, c.idx));
+          subList.appendChild(cli);
+        }
+
+        toggle.onclick = (e) => {
+          e.stopPropagation();
+          const nowCollapsed = !subList.hidden;
+          subList.hidden = nowCollapsed;
+          groupLi.classList.toggle("is-collapsed", nowCollapsed);
+          toggle.setAttribute("aria-expanded", String(!nowCollapsed));
+          if (nowCollapsed) tocCollapsedParents.add(parentIdx);
+          else tocCollapsedParents.delete(parentIdx);
+        };
+
+        const itemBtn = makeItemBtn(entry, parentIdx);
+        itemBtn.style.paddingLeft = "4px";
+        row.append(toggle, itemBtn);
+        groupLi.append(row, subList);
+        list.appendChild(groupLi);
+      }
+
+      i = j;
+    }
 
     highlightActiveOutline(S.readPage);
   }

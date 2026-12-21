@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.24.1";
+export const APP_VERSION = "0.27.6";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -302,12 +302,79 @@ export const DEFAULT_EBOOK_PREFS = {
   lineHeight: 1.7, // 1.3..2.2
   width: "comfort", // "narrow" | "comfort" | "wide"
   align: "left", // "left" | "justify"
+  paragraphSpacing: "normal", // "compact" | "normal" | "airy"
+  firstLineIndent: false,
+  dialogueStyle: false,
+  hyphenate: true,
+  preserveStyles: true,
+  dimImagesDark: true,
+  readingRuler: false,
+  tapMode: "standard", // "standard" | "lefthanded" | "off"
 };
+
+export const EBOOK_PRESETS = {
+  romance: {
+    id: "romance",
+    label: "Romance",
+    prefs: {
+      font: "serif",
+      align: "justify",
+      paragraphSpacing: "compact",
+      firstLineIndent: true,
+      dialogueStyle: true,
+      hyphenate: true,
+      width: "comfort",
+      lineHeight: 1.65,
+    },
+  },
+  study: {
+    id: "study",
+    label: "Estudo",
+    prefs: {
+      font: "sans",
+      align: "left",
+      paragraphSpacing: "airy",
+      firstLineIndent: false,
+      dialogueStyle: false,
+      hyphenate: false,
+      width: "wide",
+      lineHeight: 1.6,
+    },
+  },
+  night: {
+    id: "night",
+    label: "Noite",
+    paper: "night",
+    prefs: {
+      font: "serif",
+      align: "left",
+      paragraphSpacing: "normal",
+      firstLineIndent: true,
+      dialogueStyle: false,
+      hyphenate: true,
+      width: "comfort",
+      lineHeight: 1.75,
+      dimImagesDark: true,
+    },
+  },
+};
+
+export function matchEbookPreset(prefs, paper = "") {
+  if (!prefs) return "";
+  for (const [key, preset] of Object.entries(EBOOK_PRESETS)) {
+    if (preset.paper && paper !== preset.paper) continue;
+    const match = Object.entries(preset.prefs).every(([k, v]) => prefs[k] === v);
+    if (match) return key;
+  }
+  return "";
+}
 
 const EBOOK_FONTS = ["serif", "sans", "dyslexic", "mono"];
 const EBOOK_WIDTHS = ["narrow", "comfort", "wide"];
 const EBOOK_LAYOUTS = ["scroll", "paged", "spread"];
 const EBOOK_ALIGNS = ["left", "justify"];
+const EBOOK_PARAGRAPH_SPACING = ["compact", "normal", "airy"];
+const EBOOK_TAP_MODES = ["standard", "lefthanded", "off"];
 
 export function isEbookPaged(prefs = S.ebookPrefs) {
   return prefs?.layout === "paged" || prefs?.layout === "spread";
@@ -329,6 +396,30 @@ export function loadEbookPrefs() {
         : DEFAULT_EBOOK_PREFS.lineHeight,
       width: EBOOK_WIDTHS.includes(parsed?.width) ? parsed.width : DEFAULT_EBOOK_PREFS.width,
       align: EBOOK_ALIGNS.includes(parsed?.align) ? parsed.align : DEFAULT_EBOOK_PREFS.align,
+      paragraphSpacing: EBOOK_PARAGRAPH_SPACING.includes(parsed?.paragraphSpacing)
+        ? parsed.paragraphSpacing
+        : DEFAULT_EBOOK_PREFS.paragraphSpacing,
+      firstLineIndent: typeof parsed?.firstLineIndent === "boolean"
+        ? parsed.firstLineIndent
+        : DEFAULT_EBOOK_PREFS.firstLineIndent,
+      dialogueStyle: typeof parsed?.dialogueStyle === "boolean"
+        ? parsed.dialogueStyle
+        : DEFAULT_EBOOK_PREFS.dialogueStyle,
+      hyphenate: typeof parsed?.hyphenate === "boolean"
+        ? parsed.hyphenate
+        : DEFAULT_EBOOK_PREFS.hyphenate,
+      preserveStyles: typeof parsed?.preserveStyles === "boolean"
+        ? parsed.preserveStyles
+        : DEFAULT_EBOOK_PREFS.preserveStyles,
+      dimImagesDark: typeof parsed?.dimImagesDark === "boolean"
+        ? parsed.dimImagesDark
+        : DEFAULT_EBOOK_PREFS.dimImagesDark,
+      readingRuler: typeof parsed?.readingRuler === "boolean"
+        ? parsed.readingRuler
+        : DEFAULT_EBOOK_PREFS.readingRuler,
+      tapMode: EBOOK_TAP_MODES.includes(parsed?.tapMode)
+        ? parsed.tapMode
+        : DEFAULT_EBOOK_PREFS.tapMode,
     };
   } catch {
     return { ...DEFAULT_EBOOK_PREFS };

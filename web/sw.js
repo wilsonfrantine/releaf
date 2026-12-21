@@ -7,7 +7,7 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.24.1";
+const SHELL_CACHE = "releaf-shell-v0.27.6";
 const VENDOR_CACHE = "releaf-vendor-v2";
 const OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v1";
 const FONT_CACHE = "releaf-fonts-v1";
@@ -85,7 +85,11 @@ const OPTIONAL_VENDOR_ASSETS = [
 self.addEventListener("install", (event) => {
   event.waitUntil(
     Promise.all([
-      caches.open(SHELL_CACHE).then((cache) => cache.addAll(SHELL_ASSETS)),
+      caches
+        .open(SHELL_CACHE)
+        .then((cache) =>
+          cache.addAll(SHELL_ASSETS.map((url) => new Request(url, { cache: "no-cache" }))),
+        ),
       caches.open(VENDOR_CACHE).then((cache) => cache.addAll(VENDOR_ASSETS)),
     ]),
   );
@@ -223,7 +227,7 @@ async function handleShareTargetGet(url) {
 async function networkFirst(request, cacheName, isNavigation) {
   const cache = await caches.open(cacheName);
   try {
-    const response = await fetch(request);
+    const response = await fetch(new Request(request, { cache: "no-cache" }));
     const hasSearch = Boolean(new URL(request.url).search);
     if (response && response.status === 200 && !(isNavigation && hasSearch)) {
       cache.put(request, response.clone()).catch(() => {});

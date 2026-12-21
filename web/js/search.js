@@ -240,7 +240,8 @@ export class SearchController {
         if (!jumped) {
           jumped = true;
           this.currentHit = 0;
-          this.#jumpToPage(p);
+          await this.#jumpToPage(p);
+          if (seq !== this.seq) return;
           this.updateCountUI();
           this.highlightAllMounted();
         }
@@ -260,9 +261,9 @@ export class SearchController {
     this.highlightAllMounted();
   }
 
-  #jumpToPage(pageNo) {
+  async #jumpToPage(pageNo) {
     if (S.doc?.isReflow) {
-      this.reflowReader?.goToPage(pageNo);
+      await this.reflowReader?.goToPage(pageNo, { recordJump: true });
     } else {
       this.reader.goToPage(pageNo);
     }
@@ -286,21 +287,25 @@ export class SearchController {
     return -1;
   }
 
-  next() {
+  async next() {
     if (!this.totalHits) return;
+    const seq = (this._jumpSeq = (this._jumpSeq || 0) + 1);
     this.currentHit = (this.currentHit + 1) % this.totalHits;
     const page = this.pageForHit(this.currentHit);
-    if (page) this.#jumpToPage(page);
     this.updateCountUI();
+    if (page) await this.#jumpToPage(page);
+    if (seq !== this._jumpSeq) return;
     this.highlightAllMounted();
   }
 
-  prev() {
+  async prev() {
     if (!this.totalHits) return;
+    const seq = (this._jumpSeq = (this._jumpSeq || 0) + 1);
     this.currentHit = (this.currentHit - 1 + this.totalHits) % this.totalHits;
     const page = this.pageForHit(this.currentHit);
-    if (page) this.#jumpToPage(page);
     this.updateCountUI();
+    if (page) await this.#jumpToPage(page);
+    if (seq !== this._jumpSeq) return;
     this.highlightAllMounted();
   }
 
@@ -414,14 +419,17 @@ export class SearchController {
     if (activeMark) {
       if (isEbookPaged() && this.reflowReader?.viewport) {
         if (S.ebookRotation) {
-          activeMark.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "start" });
+          activeMark.scrollIntoView({ behavior: "instant", block: "nearest", inline: "start" });
+          const stride = Math.max(1, this.reflowReader.viewport.clientWidth);
+          const col = Math.round(this.reflowReader.viewport.scrollLeft / stride);
+          this.reflowReader.goToPagedColumn(col, true);
         } else {
           const vp = this.reflowReader.viewport;
           const stride = Math.max(1, vp.clientWidth);
           const vpRect = vp.getBoundingClientRect();
           const mRect = activeMark.getBoundingClientRect();
           const absLeft = mRect.left - vpRect.left + vp.scrollLeft;
-          const col = Math.floor(Math.max(0, absLeft) / stride);
+          const col = Math.floor(Math.max(0, absLeft + 2) / stride);
           this.reflowReader.goToPagedColumn(col, true);
         }
       } else {

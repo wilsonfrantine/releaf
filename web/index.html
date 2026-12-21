@@ -498,6 +498,13 @@
             <span class="home-resume-meta" id="homeResumeMeta"></span>
           </button>
         </div>
+        <div class="home-suggest-banner" id="homeShelfSuggestBanner" role="status" aria-live="polite" hidden>
+          <span class="home-suggest-text">Guardar <strong id="homeShelfSuggestTitle"></strong> na estante?</span>
+          <div class="home-suggest-actions">
+            <button type="button" class="home-suggest-btn is-primary" id="homeShelfSuggestAcceptBtn">Guardar</button>
+            <button type="button" class="home-suggest-btn" id="homeShelfSuggestDismissBtn">Agora não</button>
+          </div>
+        </div>
       </header>
 
       <section class="home-shelf" id="homeShelfSection" aria-label="Estante local" hidden>
@@ -890,8 +897,8 @@
         <div class="scrubber-tooltip is-top" id="scrubberTooltip" hidden></div>
       </div>
 
-      <button type="button" class="jump-back-pill" id="jumpBackBtn" title="Voltar à página anterior (Alt+←)" hidden>
-        ← Voltar pág. <span id="jumpBackPageNum">1</span>
+      <button type="button" class="jump-back-pill" id="jumpBackBtn" title="Voltar à posição anterior (Alt+←)" hidden>
+        <span id="jumpBackPrefix">← Voltar pág. </span><span id="jumpBackPageNum">1</span>
       </button>
 
       <div class="annot-popover pdf-native-note-pop" id="pdfNativeNotePopover" role="dialog" aria-label="Anotação do PDF" hidden>
@@ -1222,21 +1229,14 @@
         <button type="button" class="page-bookmark-ribbon is-reflow-ribbon" id="reflowBookmarkRibbon" aria-label="Editar marca-página" title="Editar marca-página" hidden>
           <svg viewBox="0 0 24 34" aria-hidden="true"><path d="M2 0h20a1 1 0 0 1 1 1v31.5a1 1 0 0 1-1.64.77L12 25.5l-9.36 7.77A1 1 0 0 1 1 32.5V1a1 1 0 0 1 1-1Z"/></svg>
         </button>
+        <div class="reflow-running-header" id="reflowRunningHeader" aria-hidden="true" hidden></div>
+        <div class="reflow-reading-ruler" id="reflowReadingRuler" aria-hidden="true" hidden></div>
         <div class="reflow-viewport" id="reflowViewport">
           <article class="reflow-article" id="reflowArticle">
             <div class="reflow-chapter-meta" id="reflowChapterMeta"></div>
             <div class="reflow-content" id="reflowContent"></div>
             <div class="reflow-margin-comments" id="reflowMarginComments" hidden></div>
             <div class="reflow-pins-layer" id="reflowPinsLayer"></div>
-            <div class="reflow-finish-card" id="reflowFinishCard" role="region" aria-label="Leitura concluída" hidden>
-              <span class="finish-card-eyebrow">Leitura concluída</span>
-              <strong class="finish-card-title" id="reflowFinishTitle">Você chegou ao final!</strong>
-              <p class="finish-card-meta" id="reflowFinishMeta"></p>
-              <div class="finish-card-actions">
-                <button type="button" class="btn btn-primary sm" id="reflowFinishExportBtn" hidden>Exportar minhas notas</button>
-                <button type="button" class="btn btn-ghost sm" id="reflowFinishHomeBtn">Voltar à estante</button>
-              </div>
-            </div>
             <footer class="reflow-footer-nav" id="reflowFooterNav">
               <button type="button" class="btn btn-ghost sm" id="rfPrevChapterBtn">← Capítulo anterior</button>
               <span class="rf-chapter-pos" id="rfChapterPosLabel">Capítulo 1 de 1</span>
@@ -1244,6 +1244,18 @@
             </footer>
           </article>
           <div class="reflow-paged-sentinel" id="reflowPagedSentinel" aria-hidden="true"></div>
+        </div>
+        <div class="reflow-finish-card" id="reflowFinishCard" role="region" aria-label="Leitura concluída" hidden>
+          <div class="finish-card-head">
+            <span class="finish-card-eyebrow">Leitura concluída</span>
+            <button type="button" class="icon-mini-btn" id="reflowFinishDismissBtn" aria-label="Fechar aviso">✕</button>
+          </div>
+          <strong class="finish-card-title" id="reflowFinishTitle">Você chegou ao final!</strong>
+          <p class="finish-card-meta" id="reflowFinishMeta"></p>
+          <div class="finish-card-actions">
+            <button type="button" class="btn btn-primary sm" id="reflowFinishExportBtn" hidden>Exportar minhas notas</button>
+            <button type="button" class="btn btn-ghost sm" id="reflowFinishHomeBtn">Voltar à estante</button>
+          </div>
         </div>
         <button type="button" class="rf-edge-nav rf-edge-prev" id="rfPagedEdgePrev" aria-label="Página anterior" title="Página anterior (←)" hidden>
           <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
@@ -1446,7 +1458,86 @@
                   </label>
                 </div>
 
-                <div class="opt-subgroup" id="ebookAdvancedOpts" hidden></div>
+                <div class="opt-subgroup" id="ebookAdvancedOpts" hidden>
+                  <p class="pill-menu-heading">TIPOGRAFIA</p>
+                  <div class="opt-row-inline">
+                    <span class="opt-row-label">Entrelinha</span>
+                    <div class="seg-group">
+                      <button type="button" class="icon-btn sm" id="rfLineDecBtn" aria-label="Diminuir entrelinha">−</button>
+                      <span class="zoom-readout" id="rfLineHeightLabel">1.7</span>
+                      <button type="button" class="icon-btn sm" id="rfLineIncBtn" aria-label="Aumentar entrelinha">+</button>
+                    </div>
+                  </div>
+                  <div class="opt-row-inline">
+                    <span class="opt-row-label">Coluna</span>
+                    <div class="seg-group" role="group" aria-label="Largura do texto">
+                      <button type="button" class="seg-btn" data-ebook-width="narrow">Estreita</button>
+                      <button type="button" class="seg-btn is-active" data-ebook-width="comfort">Média</button>
+                      <button type="button" class="seg-btn" data-ebook-width="wide">Larga</button>
+                    </div>
+                  </div>
+                  <div class="opt-row-inline">
+                    <span class="opt-row-label">Parágrafos</span>
+                    <div class="seg-group" role="group" aria-label="Espaçamento entre parágrafos">
+                      <button type="button" class="seg-btn" data-ebook-spacing="compact">Curto</button>
+                      <button type="button" class="seg-btn is-active" data-ebook-spacing="normal">Padrão</button>
+                      <button type="button" class="seg-btn" data-ebook-spacing="airy">Amplo</button>
+                    </div>
+                  </div>
+                  <div class="opt-row-inline">
+                    <span class="opt-row-label">Alinhamento</span>
+                    <div class="seg-group" role="group" aria-label="Alinhamento do texto">
+                      <button type="button" class="seg-btn is-active" data-ebook-align="left">Esquerda</button>
+                      <button type="button" class="seg-btn" data-ebook-align="justify">Justificado</button>
+                    </div>
+                  </div>
+                  <label class="pref-toggle">
+                    <span>Recuo de primeira linha</span>
+                    <input type="checkbox" id="prefEbookIndent">
+                  </label>
+                  <label class="pref-toggle">
+                    <span>Formatar falas e diálogos</span>
+                    <input type="checkbox" id="prefEbookDialogue">
+                  </label>
+                  <label class="pref-toggle">
+                    <span>Hifenização automática</span>
+                    <input type="checkbox" id="prefEbookHyphenate" checked>
+                  </label>
+                  <label class="pref-toggle">
+                    <span>Respeitar estilo original do livro</span>
+                    <input type="checkbox" id="prefEbookPreserveStyles" checked>
+                  </label>
+                  <div class="pill-menu-divider"></div>
+                  <p class="pill-menu-heading">CONFORTO E NAVEGAÇÃO</p>
+                  <label class="pref-toggle">
+                    <span>Suavizar imagens no modo escuro</span>
+                    <input type="checkbox" id="prefEbookDimImages" checked>
+                  </label>
+                  <label class="pref-toggle">
+                    <span>Guia de foco (régua de leitura)</span>
+                    <input type="checkbox" id="prefEbookRuler">
+                  </label>
+                  <div class="opt-row-inline">
+                    <span class="opt-row-label">Toque lateral</span>
+                    <div class="seg-group" role="group" aria-label="Modo de toque lateral">
+                      <button type="button" class="seg-btn is-active" data-ebook-tap="standard">Padrão</button>
+                      <button type="button" class="seg-btn" data-ebook-tap="lefthanded">Canhoto</button>
+                      <button type="button" class="seg-btn" data-ebook-tap="off">Off</button>
+                    </div>
+                  </div>
+                  <div class="opt-row-inline">
+                    <span class="opt-row-label">Rotação</span>
+                    <div class="seg-group" role="group" aria-label="Rotacionar página">
+                      <button type="button" class="icon-btn sm" id="rfRotateLeftBtn" title="Girar 90° à esquerda" aria-label="Girar 90° à esquerda">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                      </button>
+                      <button type="button" class="zoom-readout" id="rfRotateResetBtn" title="Restaurar rotação (0°)">0°</button>
+                      <button type="button" class="icon-btn sm" id="rfRotateRightBtn" title="Girar 90° à direita" aria-label="Girar 90° à direita">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </details>
 
@@ -1740,24 +1831,20 @@
     </div>
 
     <div class="pill-pop-section" id="pillViewEbook" hidden>
+      <div class="pill-pop-stack">
+        <span class="pill-pop-label">Perfil</span>
+        <div class="choice-row compact-aa-row" role="group" aria-label="Perfis rápidos de leitura">
+          <button type="button" class="choice-chip" data-ebook-preset="romance">Romance</button>
+          <button type="button" class="choice-chip" data-ebook-preset="study">Estudo</button>
+          <button type="button" class="choice-chip" data-ebook-preset="night">Noite</button>
+        </div>
+      </div>
       <div class="pill-pop-row">
         <span class="pill-pop-label">Paginação</span>
         <div class="seg-group" role="group" aria-label="Modo de paginação do livro">
           <button type="button" class="seg-btn is-active" data-ebook-layout="scroll" title="Rolagem vertical por capítulo">Rolagem</button>
           <button type="button" class="seg-btn" data-ebook-layout="paged" title="Página única horizontal">Página</button>
           <button type="button" class="seg-btn" data-ebook-layout="spread" title="Duas páginas lado a lado">2 págs.</button>
-        </div>
-      </div>
-      <div class="pill-pop-row">
-        <span class="pill-pop-label">Rotação</span>
-        <div class="seg-group" role="group" aria-label="Rotacionar página">
-          <button type="button" class="icon-btn sm" id="rfRotateLeftBtn" title="Girar 90° à esquerda" aria-label="Girar 90° à esquerda">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-          </button>
-          <button type="button" class="zoom-readout" id="rfRotateResetBtn" title="Restaurar rotação (0°)">0°</button>
-          <button type="button" class="icon-btn sm" id="rfRotateRightBtn" title="Girar 90° à direita" aria-label="Girar 90° à direita">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
-          </button>
         </div>
       </div>
       <div class="pill-pop-row">
@@ -1775,29 +1862,6 @@
           <button type="button" class="choice-chip" data-ebook-font="sans">Inter</button>
           <button type="button" class="choice-chip" data-ebook-font="dyslexic">Atkinson</button>
           <button type="button" class="choice-chip" data-ebook-font="mono">Mono</button>
-        </div>
-      </div>
-      <div class="pill-pop-row">
-        <span class="pill-pop-label">Entrelinha</span>
-        <div class="seg-group">
-          <button type="button" class="icon-btn sm" id="rfLineDecBtn" aria-label="Diminuir entrelinha">−</button>
-          <span class="zoom-readout" id="rfLineHeightLabel">1.7</span>
-          <button type="button" class="icon-btn sm" id="rfLineIncBtn" aria-label="Aumentar entrelinha">+</button>
-        </div>
-      </div>
-      <div class="pill-pop-row">
-        <span class="pill-pop-label">Coluna</span>
-        <div class="seg-group" role="group" aria-label="Largura do texto">
-          <button type="button" class="seg-btn" data-ebook-width="narrow">Estreita</button>
-          <button type="button" class="seg-btn is-active" data-ebook-width="comfort">Média</button>
-          <button type="button" class="seg-btn" data-ebook-width="wide">Larga</button>
-        </div>
-      </div>
-      <div class="pill-pop-row">
-        <span class="pill-pop-label">Alinhamento</span>
-        <div class="seg-group" role="group" aria-label="Alinhamento do texto">
-          <button type="button" class="seg-btn is-active" data-ebook-align="left">Esquerda</button>
-          <button type="button" class="seg-btn" data-ebook-align="justify">Justificado</button>
         </div>
       </div>
     </div>
@@ -1820,6 +1884,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
       <span id="pillBookmarkLabel">Marcar página</span>
     </button>
+    <button type="button" class="pill-menu-item" id="pillBookInfoBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"/></svg>
+      <span>Sobre o livro</span>
+    </button>
     <button type="button" class="pill-menu-item" id="pillToggleBalloonsBtn" role="menuitem" aria-pressed="true" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
       <span id="pillToggleBalloonsLabel">Ocultar balões de comentários</span>
@@ -1837,6 +1905,10 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
       <span>Anotações</span>
       <span class="count-pill" id="pillMoreAnnotCount" hidden>0</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="toggleDocShelfBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span id="toggleDocShelfLabel">Guardar na estante</span>
     </button>
     <button type="button" class="pill-menu-item" id="pinDocOfflineBtn" role="menuitem" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
@@ -2349,6 +2421,40 @@
 <div class="app-tooltip" id="appTooltip" role="tooltip" hidden></div>
 <div class="back-exit-hint" id="backExitHint" role="status" aria-live="polite" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<!-- ── Book Info Modal ("Sobre o livro") ────────────────────────────── -->
+<div class="large-warning-backdrop" id="bookInfoModal" role="dialog" aria-modal="true" aria-labelledby="bookInfoTitle" hidden>
+  <div class="large-warning-dialog book-info-dialog">
+    <div class="od-picker-head">
+      <strong id="bookInfoHeading">Sobre o livro</strong>
+      <button type="button" class="icon-btn sm" id="bookInfoCloseBtn" aria-label="Fechar informações" title="Fechar">✕</button>
+    </div>
+    <div class="book-info-body">
+      <div class="book-info-cover" id="bookInfoCover"></div>
+      <div class="book-info-meta">
+        <h3 id="bookInfoTitle"></h3>
+        <p class="book-info-author" id="bookInfoAuthor"></p>
+        <dl class="book-info-facts" id="bookInfoFacts"></dl>
+      </div>
+    </div>
+    <p class="book-info-desc" id="bookInfoDesc" hidden></p>
+  </div>
+</div>
+
+<!-- ── Image Lightbox Modal ──────────────────────────────────────────── -->
+<div class="lightbox-backdrop" id="imageLightboxModal" role="dialog" aria-modal="true" aria-label="Visualizador de imagem" hidden>
+  <div class="lightbox-toolbar">
+    <button type="button" class="icon-btn sm" id="lightboxZoomOutBtn" aria-label="Diminuir zoom" title="Diminuir zoom">−</button>
+    <span class="lightbox-zoom-label" id="lightboxZoomLabel">100%</span>
+    <button type="button" class="icon-btn sm" id="lightboxZoomInBtn" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>
+    <button type="button" class="icon-btn sm" id="lightboxResetBtn" aria-label="Ajustar à tela" title="Ajustar">1:1</button>
+    <button type="button" class="icon-btn sm" id="lightboxCloseBtn" aria-label="Fechar imagem" title="Fechar (Esc)">✕</button>
+  </div>
+  <div class="lightbox-stage" id="lightboxStage">
+    <img id="lightboxImg" alt="" draggable="false">
+  </div>
+  <p class="lightbox-caption" id="lightboxCaption" hidden></p>
+</div>
 
 <div class="reflow-print-all" id="reflowPrintAll" aria-hidden="true" hidden></div>
 
