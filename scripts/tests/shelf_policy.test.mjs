@@ -17,6 +17,8 @@ const {
   selectRecentsMaintenance,
   mergeShelfState,
   mergeUserCategory,
+  selectRecentsStripItems,
+  partitionShelfAndRecents,
 } = mod;
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -84,5 +86,29 @@ assert.deepEqual(mergeUserCategory({ docCategory: "reading", docCategorySource: 
 assert.equal(mergeUserCategory({ docCategorySource: "auto" }, u("document", 5)).docCategory, "document");
 assert.equal(mergeUserCategory(u("reading", 9), u("document", 5)).docCategory, undefined);
 assert.equal(mergeUserCategory(u("reading", 3), u("document", 5)).docCategory, "document");
+
+// Recents strip ordering and limit (includes both shelf and non-shelf items)
+const stripSource = Array.from({ length: 14 }, (_, i) => ({
+  key: `s${i}`,
+  inShelf: i % 2 === 0,
+  lastOpenedAt: i * 100,
+}));
+const strip = selectRecentsStripItems(stripSource, { limit: 10 });
+assert.equal(strip.length, 10);
+assert.equal(strip[0].key, "s13");
+assert.equal(strip[9].key, "s4");
+
+// Partitioning shelf vs recents-only respects showRecents toggle
+const mixed = [
+  { key: "legacy" },
+  { key: "saved", inShelf: true },
+  { key: "recent", inShelf: false },
+];
+const partOn = partitionShelfAndRecents(mixed, { showRecents: true });
+assert.deepEqual(partOn.shelfItems.map((x) => x.key), ["legacy", "saved"]);
+assert.deepEqual(partOn.recentsOnly.map((x) => x.key), ["recent"]);
+const partOff = partitionShelfAndRecents(mixed, { showRecents: false });
+assert.deepEqual(partOff.shelfItems.map((x) => x.key), ["legacy", "saved", "recent"]);
+assert.deepEqual(partOff.recentsOnly, []);
 
 console.log("shelf_policy.test.mjs: ok");

@@ -302,6 +302,10 @@
         </summary>
         <div class="opt-body">
           <label class="pref-toggle lib-autosave-toggle">
+            <span>Separar recentes da estante</span>
+            <input type="checkbox" id="libShowRecentsCheck" checked>
+          </label>
+          <label class="pref-toggle lib-autosave-toggle">
             <span>Guardar últimas leituras offline</span>
             <input type="checkbox" id="libAutoSaveCheck" checked>
           </label>
@@ -508,12 +512,27 @@
             </button>
           </div>
           <div class="shelf-toolbar-right">
+            <button type="button" class="annots-bar-btn shelf-recents-btn" id="libRecentsToggleBtn" aria-expanded="false" aria-controls="libRecentsPopover" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+              <span>Recentes</span>
+              <span class="shelf-recents-dot" id="libRecentsDot" aria-hidden="true" hidden></span>
+            </button>
             <button type="button" class="annots-bar-btn shelf-filter-btn" id="libFilterToggleBtn" aria-expanded="false" aria-controls="libFilterPanel">
               <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
               <span id="libFilterBtnLabel">Filtros</span>
             </button>
             <span class="lib-storage-info" id="libStorageInfo">0 arquivos</span>
           </div>
+        </div>
+
+        <div class="lib-recents-popover" id="libRecentsPopover" role="region" aria-label="Arquivos recentes" hidden>
+          <div class="lib-recents-popover-head">
+            <span class="lib-recents-popover-title">Últimos arquivos abertos</span>
+            <button type="button" class="icon-btn lib-recents-close-btn" id="libRecentsCloseBtn" aria-label="Fechar recentes">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+            </button>
+          </div>
+          <div class="lib-recents-list" id="libRecentsList" role="list"></div>
         </div>
 
         <div class="shelf-filter-panel" id="libFilterPanel" hidden>
@@ -549,8 +568,15 @@
         <div class="lib-grid" id="libGrid"></div>
         <div class="lib-empty" id="libEmptyState" hidden>
           <p class="lib-empty-msg" id="libEmptyMsg">Não encontramos nada com esses filtros.</p>
-          <button type="button" class="btn btn-ghost sm" id="libClearFiltersBtn">Limpar filtros</button>
+          <div class="lib-empty-actions">
+            <button type="button" class="btn btn-ghost sm" id="libOpenRecentsEmptyBtn" hidden>Ver recentes</button>
+            <button type="button" class="btn btn-ghost sm" id="libClearFiltersBtn">Limpar filtros</button>
+          </div>
         </div>
+        <section class="lib-recents-search" id="libRecentsSearchSection" aria-label="Resultados em Recentes" hidden>
+          <h2 class="lib-recents-search-title">Também em Recentes</h2>
+          <div class="lib-grid" id="libRecentsSearchGrid"></div>
+        </section>
       </section>
 
       <div class="home-launchpad" id="homeEmptyState">
@@ -1955,6 +1981,10 @@
     </div>
   </details>
   <div class="pill-menu-divider"></div>
+  <button type="button" class="pill-menu-item" id="bookCtxToggleShelfBtn" role="menuitem" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+    <span id="bookCtxToggleShelfLabel">Guardar na estante</span>
+  </button>
   <button type="button" class="pill-menu-item" id="bookCtxToggleCategoryBtn" role="menuitem">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
     <span id="bookCtxToggleCategoryLabel">Marcar como documento rápido</span>
@@ -1965,7 +1995,7 @@
   </button>
   <button type="button" class="pill-menu-item danger-text" id="bookCtxDeleteBtn" role="menuitem">
     <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
-    <span>Tirar da estante</span>
+    <span id="bookCtxDeleteLabel">Tirar da estante</span>
   </button>
 </div>
 

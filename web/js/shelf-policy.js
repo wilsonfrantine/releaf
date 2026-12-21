@@ -133,3 +133,35 @@ function pickCategory(src) {
     docCategoryUpdatedAt: Number(src.docCategoryUpdatedAt || 0),
   };
 }
+
+/**
+ * Seleciona os itens para a faixa compacta de Recentes (ordenada por `lastOpenedAt`).
+ * Inclui tanto itens da estante quanto itens fora dela (memória dos últimos trabalhos).
+ */
+export function selectRecentsStripItems(items = [], { limit = 10 } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  return [...list]
+    .filter((it) => it?.key)
+    .sort((a, b) => Number(b.lastOpenedAt || 0) - Number(a.lastOpenedAt || 0))
+    .slice(0, Math.max(0, limit));
+}
+
+/**
+ * Separa itens em Estante vs. Recentes fora da estante.
+ * Quando `showRecents` está desligado, toda a lista vai para a Estante (comportamento clássico).
+ */
+export function partitionShelfAndRecents(items = [], { showRecents = true } = {}) {
+  const list = Array.isArray(items) ? items : [];
+  if (!showRecents) {
+    return { shelfItems: list, recentsOnly: [] };
+  }
+  const shelfItems = [];
+  const recentsOnly = [];
+  for (const item of list) {
+    if (!item) continue;
+    if (isInShelf(item)) shelfItems.push(item);
+    else recentsOnly.push(item);
+  }
+  return { shelfItems, recentsOnly };
+}
+

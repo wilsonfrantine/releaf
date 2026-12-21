@@ -8,7 +8,9 @@ import {
   applyAutoPromotion,
   initialShelfState,
   isInShelf,
+  partitionShelfAndRecents,
   selectRecentsMaintenance,
+  selectRecentsStripItems,
   sortEvictionCandidates,
   withShelfState,
 } from "./shelf-policy.js";
@@ -426,6 +428,12 @@ export class LibraryController {
         e.currentTarget.scrollIntoView?.({ block: "nearest" });
       }
     });
+    $("bookCtxToggleShelfBtn")?.addEventListener("click", async () => {
+      const item = this._contextMenuItem;
+      this.closeContextMenu();
+      if (!item?.key) return;
+      await this.setInShelf(item.key, !isInShelf(item));
+    });
     $("bookCtxToggleCategoryBtn")?.addEventListener("click", async () => {
       const item = this._contextMenuItem;
       this.closeContextMenu();
@@ -493,11 +501,43 @@ export class LibraryController {
     $("libSettingsCloseBtn")?.addEventListener("click", () => setSettingsDrawerOpen(false));
     $("libSettingsBackdrop")?.addEventListener("click", () => setSettingsDrawerOpen(false));
 
+    const setRecentsPopoverOpen = (open, { persist = true } = {}) => {
+      const pop = $("libRecentsPopover");
+      const btn = $("libRecentsToggleBtn");
+      const next = Boolean(open && S.libraryPrefs.showRecents);
+      if (persist && S.libraryPrefs.showRecents) {
+        S.libraryPrefs.recentsOpen = next;
+        saveLibraryPrefs(S.libraryPrefs);
+      }
+      if (pop) pop.hidden = !next;
+      if (btn) {
+        btn.setAttribute("aria-expanded", String(next));
+        btn.classList.toggle("is-active", next);
+      }
+      if (next) {
+        const filterPanel = $("libFilterPanel");
+        const filterBtn = $("libFilterToggleBtn");
+        if (filterPanel) filterPanel.hidden = true;
+        if (filterBtn) {
+          filterBtn.setAttribute("aria-expanded", "false");
+          filterBtn.classList.remove("is-active");
+        }
+      }
+    };
+    this._setRecentsPopoverOpen = setRecentsPopoverOpen;
+    $("libRecentsToggleBtn")?.addEventListener("click", () => {
+      const pop = $("libRecentsPopover");
+      setRecentsPopoverOpen(pop ? pop.hidden : false);
+    });
+    $("libRecentsCloseBtn")?.addEventListener("click", () => setRecentsPopoverOpen(false));
+    $("libOpenRecentsEmptyBtn")?.addEventListener("click", () => setRecentsPopoverOpen(true));
+
     $("libFilterToggleBtn")?.addEventListener("click", () => {
       const panel = $("libFilterPanel");
       const btn = $("libFilterToggleBtn");
       if (!panel || !btn) return;
       const open = panel.hidden;
+      if (open) setRecentsPopoverOpen(false);
       panel.hidden = !open;
       btn.setAttribute("aria-expanded", String(open));
       btn.classList.toggle("is-active", open);
@@ -557,6 +597,12 @@ export class LibraryController {
     this.#syncSortUI();
     this.#syncFilterToggleBadge();
 
+    $("libShowRecentsCheck")?.addEventListener("change", (e) => {
+      S.libraryPrefs.showRecents = Boolean(e.target.checked);
+      saveLibraryPrefs(S.libraryPrefs);
+      if (!S.libraryPrefs.showRecents) setRecentsPopoverOpen(false, { persist: false });
+      this.renderShelf();
+    });
     $("libAutoSaveCheck")?.addEventListener("change", (e) => {
       S.libraryPrefs.autoSave = Boolean(e.target.checked);
       saveLibraryPrefs(S.libraryPrefs);
@@ -651,6 +697,8 @@ export class LibraryController {
   }
 
   syncPrefsUI() {
+    const showRecentsCheck = $("libShowRecentsCheck");
+    if (showRecentsCheck) showRecentsCheck.checked = Boolean(S.libraryPrefs.showRecents);
     const autoCheck = $("libAutoSaveCheck");
     const cacheSel = $("libCacheLimitSelect");
     if (autoCheck) autoCheck.checked = Boolean(S.libraryPrefs.autoSave);
@@ -1688,6 +1736,19 @@ export class LibraryController {
     if ($("bookCtxOpenLabel")) {
       $("bookCtxOpenLabel").textContent = !item.hasFile && !item.hasHandle && hasCloud ? "Baixar e abrir" : "Abrir";
     }
+    if ($("bookCtxToggleShelfBtn")) {
+      const showRecents = Boolean(S.libraryPrefs.showRecents);
+      const inShelf = isInShelf(item);
+      $("bookCtxToggleShelfBtn").hidden = !showRecents;
+      if ($("bookCtxToggleShelfLabel")) {
+        $("bookCtxToggleShelfLabel").textContent = inShelf ? "Tirar da estante" : "Guardar na estante";
+      }
+    }
+    if ($("bookCtxDeleteLabel")) {
+      $("bookCtxDeleteLabel").textContent = S.libraryPrefs.showRecents
+        ? "Apagar dos registros"
+        : "Tirar da estante";
+    }
     if ($("bookCtxToggleCategoryLabel")) {
       const profile = resolveDocumentProfile(item);
       $("bookCtxToggleCategoryLabel").textContent =
@@ -1996,63 +2057,107 @@ export class LibraryController {
     }
   }
 
-  renderShelf() {
-    const shelfSec = $("homeShelfSection");
-    const emptyHome = $("homeEmptyState");
-    const homeCard = document.querySelector(".home-card");
-    const grid = $("libGrid");
-    const empty = $("libEmptyState");
-    const clearBtn = $("libClearAllBtn");
-    const clearRecentBtn = $("libClearRecentBtn");
+  #renderRecentsStrip(items) {
+    const toggleBtn = $("libRecentsToggleBtn");
+    const dotEl = $("libRecentsDot");
+    const pop = $("libRecentsPopover");
+    const listEl = $("libRecentsList");
+    const showRecents = Boolean(S.libraryPrefs.showRecents);
 
-    const hasItems = S.libraryItems.length > 0;
-    const hasRecentCache = S.libraryItems.some((it) => it.hasFile && !it.pinned);
-    if (shelfSec) shelfSec.hidden = !hasItems;
-    if (emptyHome) emptyHome.hidden = hasItems;
-    homeCard?.classList.toggle("has-books", hasItems);
-    if (clearBtn) clearBtn.disabled = !hasItems;
-    if (clearRecentBtn) clearRecentBtn.disabled = !hasRecentCache;
-    if (!grid) return;
-
-    const viewMode = LIB_VIEW_MODES.includes(this.viewMode) ? this.viewMode : "covers";
-    grid.dataset.view = viewMode;
-    grid.replaceChildren();
-    if (!hasItems) {
-      if (empty) empty.hidden = true;
-      this.#renderHomeGreeting({ hasItems: false, ongoingItem: null });
+    if (!showRecents || !items.length) {
+      if (toggleBtn) {
+        toggleBtn.hidden = true;
+        toggleBtn.setAttribute("aria-expanded", "false");
+        toggleBtn.classList.remove("is-active");
+      }
+      if (dotEl) dotEl.hidden = true;
+      if (pop) pop.hidden = true;
+      if (listEl) listEl.replaceChildren();
       return;
     }
 
-    const filtered = filterAndSortLibraryItems(S.libraryItems, {
-      format: this.filter,
-      onlyOffline: this.onlyOffline,
-      onlyWithNotes: this.onlyWithNotes,
-      query: this.query,
-      sortBy: this.sortBy,
-    });
-
-    const isFiltering = Boolean(
-      this.query || this.filter !== "all" || this.onlyOffline || this.onlyWithNotes,
-    );
-    const ongoingItem = !isFiltering
-      ? [...S.libraryItems]
-          .sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0))
-          .find((it) => resolveDocumentProfile(it) === "reading" && (it.progressPct || 0) < 100)
-      : null;
-
-    this.#renderHomeGreeting({
-      hasItems: true,
-      ongoingItem: ongoingItem || null,
-    });
-
-    if (empty) {
-      empty.hidden = filtered.length > 0;
-      const msgEl = $("libEmptyMsg");
-      if (msgEl) msgEl.textContent = "Não encontramos nada com esses filtros.";
+    if (toggleBtn) toggleBtn.hidden = false;
+    const isOpen = Boolean(S.libraryPrefs.recentsOpen);
+    if (pop) pop.hidden = !isOpen;
+    if (toggleBtn) {
+      toggleBtn.setAttribute("aria-expanded", String(isOpen));
+      toggleBtn.classList.toggle("is-active", isOpen);
     }
+    const hasUnsaved = items.some((it) => it?.key && !isInShelf(it));
+    if (dotEl) dotEl.hidden = !hasUnsaved;
+    if (!listEl) return;
 
+    const ordered = selectRecentsStripItems(items, { limit: 10 });
     const currentKey = docKey(S.doc);
-    for (const item of filtered) {
+    listEl.replaceChildren();
+
+    for (const item of ordered) {
+      const inShelf = isInShelf(item);
+      const isCurrent = Boolean(currentKey && currentKey === item.key);
+      const docTitle = item.title || item.name || "";
+      const pct = clamp(Math.round(item.progressPct || 0), 0, 100);
+
+      const row = el("div", `lib-recent-row${isCurrent ? " is-current-doc" : ""}`);
+      row.setAttribute("role", "listitem");
+
+      const openBtn = el("button", "lib-recent-row-main");
+      openBtn.type = "button";
+      openBtn.addEventListener("click", () => {
+        this.openLibraryEntry(item.key);
+      });
+      openBtn.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        this.openContextMenu(item, { clientX: e.clientX, clientY: e.clientY });
+      });
+
+      const coverWrap = el("div", "lib-recent-thumb");
+      coverWrap.appendChild(this.#buildCoverNode(item));
+
+      const body = el("div", "lib-recent-body");
+      body.appendChild(el("span", "lib-recent-title", docTitle));
+
+      const metaParts = [];
+      if (inShelf) metaParts.push("Na estante");
+      if (item.progressLabel) metaParts.push(item.progressLabel);
+      else if (pct > 0) metaParts.push(`${pct}%`);
+      if (item.lastOpenedAt) metaParts.push(relativeTimeLabel(item.lastOpenedAt));
+      body.appendChild(el("span", "lib-recent-meta", metaParts.join(" · ")));
+
+      const prog = el("div", "recent-progress");
+      const fill = el("span");
+      fill.style.width = `${pct}%`;
+      prog.appendChild(fill);
+      body.appendChild(prog);
+
+      openBtn.append(coverWrap, body);
+      row.appendChild(openBtn);
+
+      if (!inShelf) {
+        const saveBtn = el("button", "lib-recent-save-btn", "Guardar");
+        saveBtn.type = "button";
+        saveBtn.setAttribute("aria-label", `Guardar ${docTitle} na estante`);
+        saveBtn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          await this.setInShelf(item.key, true);
+        });
+        row.appendChild(saveBtn);
+      } else {
+        const moreBtn = el("button", "lib-card-more-btn");
+        moreBtn.type = "button";
+        moreBtn.setAttribute("aria-label", `Opções de ${docTitle}`);
+        moreBtn.appendChild(this.#buildMoreDotsIcon());
+        moreBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          this.openContextMenu(item, { anchorEl: moreBtn });
+        });
+        row.appendChild(moreBtn);
+      }
+
+      listEl.appendChild(row);
+    }
+  }
+
+  #buildLibraryCard(item, viewMode, currentKey) {
       const isCurrent = Boolean(currentKey && currentKey === item.key);
       const card = el("article", `lib-card${isCurrent ? " is-current-doc" : ""}${item.hasFile ? " is-offline" : ""}`);
       const openBtn = el("button", "lib-card-main");
@@ -2217,7 +2322,107 @@ export class LibraryController {
 
       foot.append(leftFoot, moreBtn);
       card.append(openBtn, foot);
-      grid.appendChild(card);
+      return card;
+  }
+
+  renderShelf() {
+    const shelfSec = $("homeShelfSection");
+    const emptyHome = $("homeEmptyState");
+    const homeCard = document.querySelector(".home-card");
+    const grid = $("libGrid");
+    const empty = $("libEmptyState");
+    const clearFiltersBtn = $("libClearFiltersBtn");
+    const openRecentsEmptyBtn = $("libOpenRecentsEmptyBtn");
+    const recentsSearchSec = $("libRecentsSearchSection");
+    const recentsSearchGrid = $("libRecentsSearchGrid");
+    const clearBtn = $("libClearAllBtn");
+    const clearRecentBtn = $("libClearRecentBtn");
+
+    const showRecents = Boolean(S.libraryPrefs.showRecents);
+    const hasItems = S.libraryItems.length > 0;
+    const hasRecentCache = S.libraryItems.some((it) => it.hasFile && !it.pinned);
+    if (shelfSec) shelfSec.hidden = !hasItems;
+    if (emptyHome) emptyHome.hidden = hasItems;
+    homeCard?.classList.toggle("has-books", hasItems);
+    if (clearBtn) clearBtn.disabled = !hasItems;
+    if (clearRecentBtn) clearRecentBtn.disabled = !hasRecentCache;
+    if (!grid) return;
+
+    const viewMode = LIB_VIEW_MODES.includes(this.viewMode) ? this.viewMode : "covers";
+    grid.dataset.view = viewMode;
+    grid.replaceChildren();
+    if (recentsSearchGrid) {
+      recentsSearchGrid.dataset.view = viewMode;
+      recentsSearchGrid.replaceChildren();
+    }
+    if (recentsSearchSec) recentsSearchSec.hidden = true;
+
+    if (!hasItems) {
+      if (empty) empty.hidden = true;
+      this.#renderRecentsStrip([]);
+      this.#renderHomeGreeting({ hasItems: false, ongoingItem: null });
+      return;
+    }
+
+    const { shelfItems, recentsOnly } = partitionShelfAndRecents(S.libraryItems, { showRecents });
+    const filteredShelf = filterAndSortLibraryItems(shelfItems, {
+      format: this.filter,
+      onlyOffline: this.onlyOffline,
+      onlyWithNotes: this.onlyWithNotes,
+      query: this.query,
+      sortBy: this.sortBy,
+    });
+
+    const isFiltering = Boolean(
+      this.query || this.filter !== "all" || this.onlyOffline || this.onlyWithNotes,
+    );
+    const filteredRecents =
+      showRecents && this.query
+        ? filterAndSortLibraryItems(recentsOnly, {
+            format: this.filter,
+            onlyOffline: this.onlyOffline,
+            onlyWithNotes: this.onlyWithNotes,
+            query: this.query,
+            sortBy: "recent",
+          })
+        : [];
+
+    const ongoingItem = !isFiltering
+      ? [...S.libraryItems]
+          .sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0))
+          .find((it) => resolveDocumentProfile(it) === "reading" && (it.progressPct || 0) < 100)
+      : null;
+
+    this.#renderHomeGreeting({
+      hasItems: true,
+      ongoingItem: ongoingItem || null,
+    });
+    this.#renderRecentsStrip(S.libraryItems);
+
+    if (empty) {
+      const noShelfMatches = filteredShelf.length === 0;
+      const shelfReallyEmpty = showRecents && shelfItems.length === 0 && !isFiltering;
+      empty.hidden = !noShelfMatches || filteredRecents.length > 0;
+      const msgEl = $("libEmptyMsg");
+      if (msgEl) {
+        msgEl.textContent = shelfReallyEmpty
+          ? "Seus arquivos abertos recentemente estão em Recentes. Toque em “Guardar” para montar sua estante."
+          : "Não encontramos nada com esses filtros.";
+      }
+      if (clearFiltersBtn) clearFiltersBtn.hidden = shelfReallyEmpty;
+      if (openRecentsEmptyBtn) openRecentsEmptyBtn.hidden = !shelfReallyEmpty;
+    }
+
+    const currentKey = docKey(S.doc);
+    for (const item of filteredShelf) {
+      grid.appendChild(this.#buildLibraryCard(item, viewMode, currentKey));
+    }
+
+    if (recentsSearchSec && recentsSearchGrid && filteredRecents.length > 0) {
+      for (const item of filteredRecents) {
+        recentsSearchGrid.appendChild(this.#buildLibraryCard(item, viewMode, currentKey));
+      }
+      recentsSearchSec.hidden = false;
     }
   }
 }

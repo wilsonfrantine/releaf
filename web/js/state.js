@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.23.0";
+export const APP_VERSION = "0.24.1";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -347,9 +347,11 @@ export const DEFAULT_LIBRARY_PREFS = {
   autoSave: true,
   cacheMaxMb: 500, // 250 | 500 | 1024 | 2048
   recentCollapsed: false,
-  // Recentes separados da Estante: novos arquivos abertos NÃO entram na estante automaticamente.
-  // Desligado por padrão até a interface de Recentes (v0.24.0); desligado = comportamento clássico.
-  showRecents: false,
+  // Estado aberto/fechado do popover de Recentes na barra da estante (persistido).
+  recentsOpen: false,
+  // Recentes separados da Estante: novos arquivos abertos entram primeiro em Recentes.
+  // Desligar oculta a faixa de Recentes e volta ao comportamento clássico.
+  showRecents: true,
   sortBy: "recent", // "recent" | "title" | "progress"
   viewMode: "covers", // "covers" | "compact" | "list"
 };
@@ -375,6 +377,10 @@ export function loadLibraryPrefs() {
         typeof parsed?.recentCollapsed === "boolean"
           ? parsed.recentCollapsed
           : DEFAULT_LIBRARY_PREFS.recentCollapsed,
+      recentsOpen:
+        typeof parsed?.recentsOpen === "boolean"
+          ? parsed.recentsOpen
+          : DEFAULT_LIBRARY_PREFS.recentsOpen,
       showRecents:
         typeof parsed?.showRecents === "boolean"
           ? parsed.showRecents
