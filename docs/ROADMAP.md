@@ -45,8 +45,13 @@ Recentes é uma lista de memória (por `lastOpenedAt`); a Estante guarda só o q
   - **GUI de demarcação assistida**: zonas globais + caixas pontuais (*Figura*, *Quadro*, *Tabela*, *Ignorar*); regiões complexas recortadas em PNG/WebP e inseridas na posição exata do fluxo.
   - **Empacotamento**: saída `.md` ou `.epub` via `JSZip` pronto para abrir no leitor refluxível.
 
+### Ciclo G — Ergonomia e Fidelidade do Leitor de EPUB (`v0.26.0`–`v0.28.0`, concluído)
+- [x] **Paginação e navegação (`v0.26.0`)**: âncora estável de posição ao redimensionar/alterar tipografia/alternar modo, paginação discreta (1 gesto = 1 página), fim do `scroll-behavior: smooth` em saltos instantâneos, histórico de saltos (`Alt+←`), scrubber exato com preview de trecho, bookmarks com posição/snippet, fim das race conditions em busca/anotações, TOC vivo colapsável com tempo por capítulo, *running header* discreto e pré-carregamento do próximo capítulo.
+- [x] **Fidelidade editorial, presets e conforto (`v0.27.0`–`v0.27.6`)**: preservação segura de CSS editorial (`align`, `italic`, `bold`, `small-caps`, `indent`, `blockIndent`, `verse`, `breakBefore`), `<dc:language>` para hifenização correta, modal **"Sobre o livro"**, MathML nativo, contenção de tabelas/código (`.rf-scroll-wrap`), Lightbox de imagens, atenuação no modo escuro, popover `Aa` reorganizado com **3 perfis rápidos** (*Romance*, *Estudo*, *Noite*), guia de foco (régua de leitura), zonas de toque configuráveis, formatação editorial de diálogos (`emdash`/`hyphen`/`quote` com `padding-top` anti-colapso), `sup`/`sub` sem quebrar entrelinha, `figure`/`figcaption` e quebras de cena ornamentais.
+- [x] **Polimento avançado e TTS (`v0.28.0`, no working tree — pronto para commit)**: atalho `Rolagem ↕` ao selecionar no paginado, pílula *"N notas nesta pág."* no paginado/estreito, **TTS nativo (`web/js/tts-reader.js`)** via Web Speech API com mini-player/velocidade/voz/destaque/auto-avanço, pinch-to-zoom no Lightbox mobile, inversão inteligente P&B (Lightbox + toggle global), acabamento editorial restante (`blockEndIndent`, `small`, `underline`/`line-through`, `pre-line`, capitular em Rolagem, `<dl>/<dt>/<dd>`), preview de trecho no scrubber e tabelas altas sem `break-inside: avoid` no wrapper.
+
 ### Ciclo E — Estudo & Acessibilidade
-- [ ] **Leitura em voz alta (TTS nativo via Web Speech API)**: controle de velocidade (`0.8x–2.0x`), play/pause na pílula do Modo Foco e destaque do parágrafo sendo lido, sem dependências externas.
+- [x] **Leitura em voz alta (TTS nativo via Web Speech API)**: entregue em `v0.28.0` (`web/js/tts-reader.js` — controle de velocidade `0.8×–2.0×`, seletor de voz priorizando idioma do livro/`pt-BR`, play/pause, destaque do parágrafo e avanço automático de capítulo).
 - [ ] **Tema de alto contraste & auditoria WCAG**: focus-trap em modais/drawers, skip-links e anúncios contextuais para leitores de tela.
 
 ---
@@ -56,11 +61,11 @@ Recentes é uma lista de memória (por `lastOpenedAt`); a Estante guarda só o q
 > Inclusão aqui não significa compromisso de implementação; serve como reservatório enxuto para necessidades futuras.
 
 ### Leitura & Formatos
-- [ ] Importação de fontes customizadas e ajuste independente de margens/espaçamento entre parágrafos.
+- [ ] Importação de fontes customizadas (ajustes de espaçamento entre parágrafos/recuo já entregues em `v0.27.0`).
 - [ ] Tempo restante estimado também para PDFs.
-- [ ] Seleção de texto entre páginas contíguas e melhor leitura de artigos científicos em múltiplas colunas.
-- [ ] Lightbox/zoom em imagens de EPUB/Markdown e resolução de imagens locais relativas em `.md`.
-- [ ] Filtro e expandir/recolher seções diretamente no Sumário da sidebar.
+- [ ] Melhor leitura de artigos científicos em múltiplas colunas (no EPUB paginado, atalho `Rolagem ↕` para estender seleção entregue em `v0.28.0`).
+- [ ] Resolução de imagens locais relativas em `.md` (Lightbox/zoom e pinça mobile já entregues em `v0.27.0`/`v0.28.0`).
+- [ ] Filtro diretamente no Sumário da sidebar (expandir/recolher seções já entregue em `v0.26.0`).
 
 ### Estudo & Estante
 - [ ] Tags simples e status de leitura (`não lido` / `lendo` / `lido`).

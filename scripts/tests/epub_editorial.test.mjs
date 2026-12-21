@@ -27,6 +27,20 @@ test("extractSafeStyleProps keeps editorial styling and strips unsafe/layout pro
   // Small margin-left does not trigger blockIndent
   assert.deepEqual(extractSafeStyleProps("margin-left: 0.4em;"), {});
 
+  // Epigraphs/letters: blockEndIndent, small font-size, underline/line-through, pre-line
+  assert.deepEqual(
+    extractSafeStyleProps("margin-right: 2em; font-size: 0.85em; text-decoration: underline; white-space: pre-line;"),
+    {
+      blockEndIndent: true,
+      small: true,
+      decoration: "underline",
+      ws: "pre-line",
+    }
+  );
+  assert.deepEqual(extractSafeStyleProps("text-decoration-line: line-through;"), {
+    decoration: "line-through",
+  });
+
   // Any url(), expression(), or javascript: declaration is discarded
   assert.deepEqual(
     extractSafeStyleProps("background: url(javascript:alert(1)); text-align: center;"),

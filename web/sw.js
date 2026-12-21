@@ -7,7 +7,7 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.27.6";
+const SHELL_CACHE = "releaf-shell-v0.28.0";
 const VENDOR_CACHE = "releaf-vendor-v2";
 const OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v1";
 const FONT_CACHE = "releaf-fonts-v1";
@@ -63,6 +63,7 @@ const SHELL_ASSETS = [
   "./js/state.js",
   "./js/storage.js",
   "./js/tooltip.js",
+  "./js/tts-reader.js",
   "./js/utils.js",
   "./js/vendor-loader.js",
   "./js/adapters/ebook-adapter.js",

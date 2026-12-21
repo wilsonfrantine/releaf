@@ -11,6 +11,7 @@ import {
   getSlotColor,
   getSlotColorLabel,
   hexToRgba,
+  isEbookPaged,
   isMobileViewport,
   loadAnnotPrefs,
   normalizeAnnotColorName,
@@ -2849,6 +2850,10 @@ export class AnnotationsController {
     }
     pop.hidden = false;
     $("viewWorkspace")?.classList.add("has-selection-popover");
+    const contScrollBtn = $("selContinueScrollBtn");
+    if (contScrollBtn) {
+      contScrollBtn.hidden = !(S.doc?.isReflow && isEbookPaged());
+    }
     if (!this._pulsedSelPopoverOnce && S.doc?.isReflow) {
       this._pulsedSelPopoverOnce = true;
       pop.classList.remove("is-guide-pulse");

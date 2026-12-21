@@ -11,6 +11,7 @@ import {
   createWheelPageGate,
   detectDialogueKind,
   estimateChapterMinutes,
+  extractReflowScrubberSnippet,
   isSceneBreakText,
   mapRotatedAxis,
   mapRotatedSwipe,
@@ -212,4 +213,13 @@ test("isSceneBreakText matches ornamental breaks without matching regular prose"
   assert.equal(isSceneBreakText("Capítulo 1"), false);
   assert.equal(isSceneBreakText("— Olá!"), false);
   assert.equal(isSceneBreakText(""), false);
+});
+
+test("extractReflowScrubberSnippet returns clean text snippets without mid-word starts", () => {
+  const txt = "Em uma toca no chão vivia um hobbit. Não era uma toca desagradável, suja e úmida, cheia de pontas de minhoca.";
+  const head = extractReflowScrubberSnippet(txt, 0, 32);
+  assert.ok(head.startsWith("Em uma toca"));
+  const mid = extractReflowScrubberSnippet(txt, 0.45, 36);
+  assert.ok(mid.length > 0 && mid.length <= 37);
+  assert.equal(extractReflowScrubberSnippet("", 0.5, 40), "");
 });

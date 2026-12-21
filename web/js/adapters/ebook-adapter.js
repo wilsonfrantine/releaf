@@ -123,6 +123,29 @@ export function extractSafeStyleProps(declText) {
         else if ((unit === "px" || unit === "pt") && num >= 18) props.blockIndent = true;
         else if (unit === "%" && num >= 4) props.blockIndent = true;
       }
+    } else if (key === "margin-right" || key === "padding-right") {
+      const m = val.match(/^(\d+(?:\.\d+)?)(em|rem|px|%|pt|ch)?$/);
+      if (m) {
+        const num = Number(m[1]);
+        const unit = m[2] || "px";
+        if ((unit === "em" || unit === "rem" || unit === "ch") && num >= 1.2) props.blockEndIndent = true;
+        else if ((unit === "px" || unit === "pt") && num >= 18) props.blockEndIndent = true;
+        else if (unit === "%" && num >= 4) props.blockEndIndent = true;
+      }
+    } else if (key === "font-size") {
+      const m = val.match(/^(\d+(?:\.\d+)?)(em|rem|%|px|pt)?$/);
+      if (m) {
+        const num = Number(m[1]);
+        const unit = m[2] || "px";
+        if ((unit === "em" || unit === "rem") && num > 0 && num <= 0.92) props.small = true;
+        else if (unit === "%" && num > 0 && num <= 92) props.small = true;
+        else if ((unit === "px" || unit === "pt") && num > 0 && num <= 14) props.small = true;
+      }
+    } else if (key === "text-decoration" || key === "text-decoration-line") {
+      if (val.includes("underline")) props.decoration = "underline";
+      else if (val.includes("line-through")) props.decoration = "line-through";
+    } else if (key === "white-space") {
+      if (val === "pre-line" || val === "pre-wrap") props.ws = "pre-line";
     }
   }
   return props;
@@ -176,6 +199,18 @@ function applySafeEditorialAttributes(node, props) {
   }
   if (props.blockIndent && !node.hasAttribute("data-rf-block-indent")) {
     node.setAttribute("data-rf-block-indent", "1");
+  }
+  if (props.blockEndIndent && !node.hasAttribute("data-rf-block-end-indent")) {
+    node.setAttribute("data-rf-block-end-indent", "1");
+  }
+  if (props.small && !node.hasAttribute("data-rf-small")) {
+    node.setAttribute("data-rf-small", "1");
+  }
+  if (props.decoration && !node.hasAttribute("data-rf-decoration")) {
+    node.setAttribute("data-rf-decoration", props.decoration);
+  }
+  if (props.ws && !node.hasAttribute("data-rf-ws")) {
+    node.setAttribute("data-rf-ws", props.ws);
   }
 }
 
@@ -1127,6 +1162,8 @@ export class EbookDocumentAdapter {
             if (!lc) continue;
             if (/^(?:poem|stanza|verse|song|poetry|musica|cancao|can[cç]ao|poesia|verso|estrofe)$/.test(lc)) {
               node.setAttribute("data-rf-verse", "1");
+            } else if (/^(?:dropcap|drop-cap|capitular|inicial|first-letter|letra-capitular)$/.test(lc)) {
+              node.setAttribute("data-rf-dropcap", "1");
             }
             const specific = safeStyleRules.get(`${tag}.${lc}`);
             const generic = safeStyleRules.get(`.${lc}`);
@@ -1138,6 +1175,8 @@ export class EbookDocumentAdapter {
             const lc = cls.toLowerCase();
             if (/^(?:poem|stanza|verse|song|poetry|musica|cancao|can[cç]ao|poesia|verso|estrofe)$/.test(lc)) {
               node.setAttribute("data-rf-verse", "1");
+            } else if (/^(?:dropcap|drop-cap|capitular|inicial|first-letter|letra-capitular)$/.test(lc)) {
+              node.setAttribute("data-rf-dropcap", "1");
             }
           }
         }

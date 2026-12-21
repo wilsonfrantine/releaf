@@ -42,6 +42,19 @@ export function isSceneBreakText(text) {
   return /^(?:[*•·▪▫◆◇◈§~≈]+|[-\u2010\u2011\u2012\u2013\u2014\u2015\u2212]{2,}|[❧❦❖✦✧]+)$/.test(cleaned);
 }
 
+export function extractReflowScrubberSnippet(chapterText, scrollRatio = 0, maxLen = 68) {
+  const raw = String(chapterText || "");
+  if (!raw.trim()) return "";
+  const ratio = clamp(Number(scrollRatio) || 0, 0, 1);
+  const start = Math.floor(ratio * Math.max(0, raw.length - maxLen));
+  const slice = raw.slice(start, start + maxLen * 3).replace(/\s+/g, " ").trim();
+  if (!slice) return "";
+  // Avoid starting mid-word when jumping into the middle of a chapter
+  const cleanStart = start > 0 ? slice.replace(/^\S*\s+/, "") : slice;
+  const candidate = (cleanStart || slice).trim();
+  return candidate.length > maxLen ? `${candidate.slice(0, maxLen).trim()}…` : candidate;
+}
+
 export function detectDialogueKind(text) {
   const cleaned = String(text || "").replace(/^[\s\u00A0\u200B\uFEFF]+/, "");
   if (!cleaned || cleaned.length < 2) return "";
@@ -285,6 +298,10 @@ export class ReflowReaderController {
     this.readingRuler = $("reflowReadingRuler");
     this.content = $("reflowContent");
     this.marginComments = $("reflowMarginComments");
+    this.pageNotesBtn = $("reflowPageNotesBtn");
+    this.pageNotesPopover = $("reflowPageNotesPopover");
+    this.pageNotesList = $("reflowPageNotesList");
+    this.pageNotesCloseBtn = $("reflowPageNotesCloseBtn");
     this.pinsLayer = $("reflowPinsLayer");
     this.pagedSentinel = $("reflowPagedSentinel");
     this.edgePrevBtn = $("rfPagedEdgePrev");
@@ -345,6 +362,7 @@ export class ReflowReaderController {
             return;
           }
           this.closeFootnotePopover();
+    this.closePageNotesPopover();
           this.goToChapter(targetCh, anchorId, { recordJump: true });
         }
         return;
@@ -405,6 +423,21 @@ export class ReflowReaderController {
     });
 
     this.footnoteCloseBtn?.addEventListener("click", () => this.closeFootnotePopover());
+    this.pageNotesBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.togglePageNotesPopover();
+    });
+    this.pageNotesCloseBtn?.addEventListener("click", () => this.closePageNotesPopover());
+    document.addEventListener("pointerdown", (e) => {
+      if (
+        this.pageNotesPopover &&
+        !this.pageNotesPopover.hidden &&
+        !this.pageNotesPopover.contains(e.target) &&
+        !e.target.closest("#reflowPageNotesBtn")
+      ) {
+        this.closePageNotesPopover();
+      }
+    });
     this.metricsBar?.addEventListener("click", () => {
       if (!isMobileViewport()) return;
       this._metricsCompactMode = this._metricsCompactMode === "book" ? "chapter" : "book";
@@ -413,6 +446,7 @@ export class ReflowReaderController {
     this.footnoteJumpBtn?.addEventListener("click", () => {
       const tgt = this._pendingFootnoteTarget;
       this.closeFootnotePopover();
+    this.closePageNotesPopover();
       if (tgt) this.goToChapter(tgt.chapterIndex, tgt.anchorId, { recordJump: true });
     });
     document.addEventListener("pointerdown", (e) => {
@@ -423,6 +457,7 @@ export class ReflowReaderController {
         !e.target.closest("a[data-rf-anchor]")
       ) {
         this.closeFootnotePopover();
+    this.closePageNotesPopover();
       }
     });
 
@@ -700,6 +735,7 @@ export class ReflowReaderController {
         if (!S.doc?.isReflow) return;
         const anchor = this.captureReadingAnchor();
         this.closeFootnotePopover();
+    this.closePageNotesPopover();
         this.#syncSpreadClass();
         if (this.isPaged()) {
           this.measurePagedColumns({ keepIndex: false });
@@ -775,6 +811,8 @@ export class ReflowReaderController {
     if (this.edgeNextBtn) this.edgeNextBtn.hidden = true;
     if (this.metricsBar) this.metricsBar.textContent = "";
     this.closeFootnotePopover();
+    this.closePageNotesPopover();
+    if (this.pageNotesBtn) this.pageNotesBtn.hidden = true;
     this.clearJumpHistory();
     this._wheelGate.reset();
     this.pagedIndex = 0;
@@ -1047,6 +1085,7 @@ export class ReflowReaderController {
     this.reflowView.style.setProperty("--rf-hyphens", p.hyphenate !== false ? "auto" : "none");
     this.reflowView.classList.toggle("rf-original-styles", p.preserveStyles !== false);
     this.reflowView.classList.toggle("rf-dim-images-dark", p.dimImagesDark !== false);
+    this.reflowView.classList.toggle("rf-invert-images-dark", Boolean(p.invertImagesDark));
     this.reflowView.classList.toggle("rf-has-indent", Boolean(p.firstLineIndent));
     this.reflowView.classList.toggle("rf-dialogue-style", Boolean(p.dialogueStyle));
     if (p.dialogueStyle && hasDoc && this.content) {
@@ -1165,6 +1204,7 @@ export class ReflowReaderController {
       if (seq !== this._renderSeq || !S.doc?.isReflow) return false;
 
       this.closeFootnotePopover();
+    this.closePageNotesPopover();
       const chapter = loaded || chapters[chIdx];
       this.#renderChapterMeta(chapter, chIdx, chapters.length);
       this.content.innerHTML = chapter?.html || "";
@@ -1297,6 +1337,91 @@ export class ReflowReaderController {
     this._pendingFootnoteTarget = null;
   }
 
+  closePageNotesPopover() {
+    if (this.pageNotesPopover) this.pageNotesPopover.hidden = true;
+  }
+
+  togglePageNotesPopover() {
+    if (!this.pageNotesPopover) return;
+    if (!this.pageNotesPopover.hidden) {
+      this.closePageNotesPopover();
+      return;
+    }
+    this.#renderPageNotesPopover();
+    this.pageNotesPopover.hidden = false;
+  }
+
+  #getVisiblePageNotes() {
+    if (!this.content || !this.viewport || !S.doc?.isReflow) return [];
+    const commented = S.annotations
+      .filter((a) => a.chapterIndex === S.chapterIndex && (a.comment || a.note)?.trim())
+      .sort((a, b) => (a.startOffset ?? 0) - (b.startOffset ?? 0));
+    if (!commented.length) return [];
+    const vpRect = this.viewport.getBoundingClientRect();
+    const visible = [];
+    for (const annot of commented) {
+      const mark = this.content.querySelector(`mark.rf-highlight[data-annot-id="${CSS.escape(annot.id)}"]`);
+      if (!mark) continue;
+      const r = mark.getBoundingClientRect();
+      const inView =
+        r.right > vpRect.left + 4 &&
+        r.left < vpRect.right - 4 &&
+        r.bottom > vpRect.top + 4 &&
+        r.top < vpRect.bottom - 4;
+      if (inView) visible.push({ annot, mark });
+    }
+    return visible;
+  }
+
+  #renderPageNotesPopover() {
+    if (!this.pageNotesList) return;
+    this.pageNotesList.replaceChildren();
+    const items = this.#getVisiblePageNotes();
+    if (!items.length) {
+      this.pageNotesList.appendChild(el("li", "outline-empty", "Nenhuma nota visível nesta página."));
+      return;
+    }
+    for (const { annot, mark } of items) {
+      const li = el("li", "page-notes-item");
+      const btn = el("button", "page-notes-jump");
+      btn.type = "button";
+      const style = resolveAnnotStyle(annot);
+      btn.style.setProperty("--annot-color", style.stroke);
+      const q = annot.quote ? `“${annot.quote.slice(0, 64)}${annot.quote.length > 64 ? "…" : ""}”` : "Nota";
+      btn.append(
+        el("span", "margin-card-quote", q),
+        el("span", "margin-card-note", annot.comment || annot.note),
+      );
+      btn.onclick = () => {
+        this.closePageNotesPopover();
+        window.dispatchEvent(
+          new CustomEvent("releaf:open-annot", { detail: { id: annot.id, rect: mark.getBoundingClientRect() } }),
+        );
+      };
+      li.appendChild(btn);
+      this.pageNotesList.appendChild(li);
+    }
+  }
+
+  #syncPageNotesPill() {
+    if (!this.pageNotesBtn) return;
+    const isWideScroll = window.innerWidth >= 1280 && !this.isPaged() && !S.ebookRotation;
+    if (!S.doc?.isReflow || isWideScroll) {
+      this.pageNotesBtn.hidden = true;
+      this.closePageNotesPopover();
+      return;
+    }
+    const items = this.#getVisiblePageNotes();
+    if (!items.length) {
+      this.pageNotesBtn.hidden = true;
+      this.closePageNotesPopover();
+      return;
+    }
+    this.pageNotesBtn.hidden = false;
+    this.pageNotesBtn.textContent =
+      items.length === 1 ? "1 nota nesta pág." : `${items.length} notas nesta pág.`;
+  }
+
   async #tryOpenFootnote(link, targetCh, anchorId) {
     if (!this.footnotePopover || !this.footnoteBody || !this.reflowView || !anchorId) return false;
     const clean = anchorId.replace(/^#/, "");
@@ -1422,6 +1547,7 @@ export class ReflowReaderController {
     this.metricsBar.textContent = m.label;
     const interactive = Boolean(m.isMultiChapter && isMobileViewport());
     this.metricsBar.classList.toggle("is-interactive", interactive);
+    this.#syncPageNotesPill();
     if (interactive) {
       this.metricsBar.title =
         this._metricsCompactMode === "book"

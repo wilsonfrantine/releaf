@@ -1060,6 +1060,7 @@
         <button type="button" class="icon-btn sm sel-core" id="selSearchBtn" title="Buscar no documento" aria-label="Buscar no documento">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><circle cx="11.5" cy="14" r="2.5"/><path d="M13.3 15.8L15.5 18"/></svg>
         </button>
+        <button type="button" class="btn btn-ghost sm sel-continue-scroll-btn" id="selContinueScrollBtn" title="Alternar para modo Rolagem mantendo a posição" hidden>Rolagem ↕</button>
         <button type="button" class="icon-btn sm sel-mobile-only" id="selMoreBtn" title="Mais opções" aria-label="Mais opções" aria-expanded="false">
           <svg class="sel-more-open" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>
           <svg class="sel-more-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -1263,6 +1264,23 @@
         <button type="button" class="rf-edge-nav rf-edge-next" id="rfPagedEdgeNext" aria-label="Próxima página" title="Próxima página (→)" hidden>
           <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
+        <button type="button" class="reflow-page-notes-btn" id="reflowPageNotesBtn" aria-label="Notas nesta página" hidden></button>
+        <div class="reflow-page-notes-pop" id="reflowPageNotesPopover" role="dialog" aria-label="Notas nesta página" hidden>
+          <div class="footnote-pop-head">
+            <span>Notas desta página</span>
+            <button type="button" class="icon-mini-btn" id="reflowPageNotesCloseBtn" aria-label="Fechar notas">✕</button>
+          </div>
+          <ul class="page-notes-list" id="reflowPageNotesList"></ul>
+        </div>
+        <div class="tts-player-bar" id="ttsPlayerBar" role="region" aria-label="Leitura em voz alta" hidden>
+          <button type="button" class="icon-btn sm" id="ttsPrevBtn" title="Parágrafo anterior" aria-label="Parágrafo anterior">⏮</button>
+          <button type="button" class="icon-btn sm tts-play-btn" id="ttsPlayPauseBtn" title="Iniciar leitura" aria-label="Iniciar leitura">▶</button>
+          <button type="button" class="icon-btn sm" id="ttsNextBtn" title="Próximo parágrafo" aria-label="Próximo parágrafo">⏭</button>
+          <button type="button" class="tts-rate-btn" id="ttsRateBtn" title="Velocidade da leitura" aria-label="Velocidade da leitura">1.0×</button>
+          <select class="tts-voice-select" id="ttsVoiceSelect" aria-label="Voz da leitura"></select>
+          <span class="tts-status-label" id="ttsStatusLabel">—</span>
+          <button type="button" class="icon-mini-btn" id="ttsCloseBtn" title="Fechar leitura em voz alta" aria-label="Fechar leitura em voz alta">✕</button>
+        </div>
         <div class="reflow-metrics-bar" id="reflowMetricsBar" aria-live="polite"></div>
         <div class="footnote-popover" id="footnotePopover" role="dialog" aria-label="Nota de rodapé" hidden>
           <div class="footnote-pop-head">
@@ -1512,6 +1530,10 @@
                   <label class="pref-toggle">
                     <span>Suavizar imagens no modo escuro</span>
                     <input type="checkbox" id="prefEbookDimImages" checked>
+                  </label>
+                  <label class="pref-toggle">
+                    <span>Inverter imagens claras no modo escuro</span>
+                    <input type="checkbox" id="prefEbookInvertImages">
                   </label>
                   <label class="pref-toggle">
                     <span>Guia de foco (régua de leitura)</span>
@@ -1887,6 +1909,10 @@
     <button type="button" class="pill-menu-item" id="pillBookInfoBtn" role="menuitem" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"/></svg>
       <span>Sobre o livro</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="pillTtsBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+      <span>Ouvir em voz alta</span>
     </button>
     <button type="button" class="pill-menu-item" id="pillToggleBalloonsBtn" role="menuitem" aria-pressed="true" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
@@ -2444,6 +2470,7 @@
 <!-- ── Image Lightbox Modal ──────────────────────────────────────────── -->
 <div class="lightbox-backdrop" id="imageLightboxModal" role="dialog" aria-modal="true" aria-label="Visualizador de imagem" hidden>
   <div class="lightbox-toolbar">
+    <button type="button" class="icon-btn sm" id="lightboxInvertBtn" title="Inverter cores (diagramas P&amp;B)" aria-label="Inverter cores" aria-pressed="false">◐</button>
     <button type="button" class="icon-btn sm" id="lightboxZoomOutBtn" aria-label="Diminuir zoom" title="Diminuir zoom">−</button>
     <span class="lightbox-zoom-label" id="lightboxZoomLabel">100%</span>
     <button type="button" class="icon-btn sm" id="lightboxZoomInBtn" aria-label="Aumentar zoom" title="Aumentar zoom">+</button>

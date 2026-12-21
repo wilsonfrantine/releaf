@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.27.6";
+export const APP_VERSION = "0.28.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -308,6 +308,7 @@ export const DEFAULT_EBOOK_PREFS = {
   hyphenate: true,
   preserveStyles: true,
   dimImagesDark: true,
+  invertImagesDark: false,
   readingRuler: false,
   tapMode: "standard", // "standard" | "lefthanded" | "off"
 };
@@ -414,6 +415,9 @@ export function loadEbookPrefs() {
       dimImagesDark: typeof parsed?.dimImagesDark === "boolean"
         ? parsed.dimImagesDark
         : DEFAULT_EBOOK_PREFS.dimImagesDark,
+      invertImagesDark: typeof parsed?.invertImagesDark === "boolean"
+        ? parsed.invertImagesDark
+        : DEFAULT_EBOOK_PREFS.invertImagesDark,
       readingRuler: typeof parsed?.readingRuler === "boolean"
         ? parsed.readingRuler
         : DEFAULT_EBOOK_PREFS.readingRuler,
