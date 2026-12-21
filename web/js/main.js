@@ -1017,7 +1017,19 @@ function buildCommandList() {
         ]
       : []),
     { group: "Modo", label: "Juntar PDFs", shortcut: "4", run: () => setMode("join") },
-    { group: "Anotar", label: S.annotBarOpen ? "Ocultar barra de anotações" : "Abrir barra de anotações", shortcut: "A", requiresDoc: true, run: () => toggleAnnotDock() },
+    {
+      group: "Anotar",
+      label: isReflow
+        ? S.annotPrefs.selectionPopover
+          ? "Desativar anotação ao selecionar"
+          : "Ativar anotação ao selecionar"
+        : S.annotBarOpen
+          ? "Ocultar barra de anotações"
+          : "Abrir barra de anotações",
+      shortcut: "A",
+      requiresDoc: true,
+      run: () => toggleAnnotDock(),
+    },
     ...(!isReflow
       ? [
           { group: "Anotar", label: "Ferramenta: Selecionar texto", shortcut: "V", requiresDoc: true, run: () => ensureReadAnnotTool("select") },
@@ -1029,7 +1041,11 @@ function buildCommandList() {
           { group: "Anotar", label: "Ferramenta: Borracha (apagar)", shortcut: "E", requiresDoc: true, run: () => ensureReadAnnotTool("eraser") },
         ]
       : []),
-    { group: "Anotar", label: "Alternar menu rápido ao selecionar texto", requiresDoc: true, run: () => annotations.setSelectionPopoverEnabled(!S.annotPrefs.selectionPopover) },
+    ...(!isReflow
+      ? [
+          { group: "Anotar", label: "Alternar menu rápido ao selecionar texto", requiresDoc: true, run: () => annotations.setSelectionPopoverEnabled(!S.annotPrefs.selectionPopover) },
+        ]
+      : []),
     { group: "Anotar", label: "Alternar balões de comentários", requiresDoc: true, run: () => annotations.setShowCommentBalloons(!annotations.areCommentBalloonsVisible()) },
     { group: "Anotar", label: isReflow ? "Personalizar cores e transparência" : "Personalizar cores, caneta e transparência", requiresDoc: true, run: () => { setMode("read"); setInspectorOpen(true); $("annotPrefsSection")?.scrollIntoView({ behavior: "smooth" }); } },
     { group: "Anotar", label: S.sidebarOpen && S.sidebarTab === "annotations" ? "Fechar anotações do livro" : "Abrir anotações do livro", requiresDoc: true, run: () => { setMode("read"); toggleSidebarTab("annotations"); } },
@@ -1087,6 +1103,13 @@ function buildCommandList() {
 function toggleAnnotDock() {
   if (!S.doc) return;
   if (S.mode !== "read") setMode("read");
+  if (S.doc.isReflow) {
+    const next = !S.annotPrefs.selectionPopover;
+    annotations.setSelectionPopoverEnabled(next);
+    toast(next ? "Anotação ao selecionar ativada." : "Anotação ao selecionar desativada.");
+    syncAnnotMobileNav();
+    return;
+  }
   if (!S.annotBarOpen) {
     setPillPopover(null);
     setTopbarHidden(false);

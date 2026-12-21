@@ -323,6 +323,14 @@ export class ReadContextMenuController {
       if ($("readCtxPaperLabel")) {
         $("readCtxPaperLabel").textContent = PAPER_NEXT_LABELS[S.paper] || "Aparência da página";
       }
+      const ctxAnnotSpan = $("readCtxAnnotDockBtn")?.querySelector("span");
+      if (ctxAnnotSpan) {
+        ctxAnnotSpan.textContent = isReflow
+          ? S.annotPrefs?.selectionPopover
+            ? "Desativar anotação ao selecionar"
+            : "Ativar anotação ao selecionar"
+          : "Barra de anotação";
+      }
     }
 
     menu.hidden = false;

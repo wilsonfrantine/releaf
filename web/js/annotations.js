@@ -2469,6 +2469,11 @@ export class AnnotationsController {
   }
 
   setDockOpen(open) {
+    if (S.doc?.isReflow) {
+      S.annotBarOpen = false;
+      this.syncDockUI();
+      return;
+    }
     S.annotBarOpen = open;
     if (open) {
       this.hideSelectionPopover();
@@ -2532,8 +2537,13 @@ export class AnnotationsController {
   }
 
   syncDockUI() {
+    const isReflow = Boolean(S.doc?.isReflow);
+    if (isReflow) {
+      S.annotBarOpen = false;
+      if (S.annotTool !== "select") S.annotTool = "select";
+    }
     const dock = $("annotDock");
-    const dockVisible = S.annotBarOpen && S.mode === "read" && Boolean(S.doc);
+    const dockVisible = !isReflow && S.annotBarOpen && S.mode === "read" && Boolean(S.doc);
     if (dock) dock.hidden = !dockVisible;
     $("viewWorkspace")?.classList.toggle("has-annot-dock", dockVisible);
     if (!dockVisible) {
@@ -2548,11 +2558,6 @@ export class AnnotationsController {
     const shapeIcon = $("annotShapeToolIcon");
     if (shapeIcon) {
       shapeIcon.innerHTML = SHAPE_TOOL_SVGS[S.shapeKind] || SHAPE_TOOL_SVGS.rect;
-    }
-
-    const isReflow = Boolean(S.doc?.isReflow);
-    if (isReflow && S.annotTool !== "select") {
-      S.annotTool = "select";
     }
 
     const ebookHint = $("annotDockEbookHint");
@@ -2621,7 +2626,26 @@ export class AnnotationsController {
       layer.classList.toggle("is-active", S.annotTool !== "select");
     });
 
-    $("readAnnotBtn")?.classList.toggle("is-active", S.annotBarOpen);
+    const readAnnotBtn = $("readAnnotBtn");
+    if (readAnnotBtn) {
+      if (isReflow) {
+        const selOn = Boolean(S.annotPrefs.selectionPopover);
+        readAnnotBtn.classList.toggle("is-active", selOn);
+        readAnnotBtn.setAttribute("aria-pressed", String(selOn));
+        readAnnotBtn.title = selOn
+          ? "Anotação ao selecionar: ativada (clique para desativar · A)"
+          : "Anotação ao selecionar: desativada (clique para ativar · A)";
+        readAnnotBtn.setAttribute(
+          "aria-label",
+          selOn ? "Desativar anotação ao selecionar" : "Ativar anotação ao selecionar"
+        );
+      } else {
+        readAnnotBtn.classList.toggle("is-active", S.annotBarOpen);
+        readAnnotBtn.setAttribute("aria-pressed", String(S.annotBarOpen));
+        readAnnotBtn.title = "Anotar documento (A)";
+        readAnnotBtn.setAttribute("aria-label", "Anotar documento");
+      }
+    }
 
     if ($("annotStylePopover") && !$("annotStylePopover").hidden) {
       requestAnimationFrame(() => this.positionStylePopover());
