@@ -8726,6 +8726,16 @@ button.lib-status-badge.is-notes-only:hover {
   color: var(--ink);
   text-decoration: underline;
 }
+.home-legal-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font-family: inherit;
+  cursor: pointer;
+}
+.settings-manual-btn {
+  margin-top: 2px;
+}
 
 /* OneDrive native-themed browser modal */
 .od-picker-dialog {
@@ -10353,6 +10363,18 @@ button.lib-status-badge.is-notes-only:hover {
   --md-hl-ink: inherit;
 }
 
+.reflow-view[data-doc-kind="md"]:not([data-paper="sepia"]):not([data-paper="dark"]):not([data-paper="night"]) {
+  --rf-bg: #f2f1eb;
+  --rf-ink: #232528;
+  --rf-muted: #595e68;
+  --rf-code-bg: #e9e8e1;
+  --rf-head-bg: #e0dfd7;
+}
+
+.reflow-view[data-doc-kind="md"] .reflow-viewport:not(.is-paged) .reflow-article {
+  padding-left: 52px;
+}
+
 .reflow-view[data-doc-kind="md"][data-paper="sepia"] {
   --md-tok-com: #7c6f5d;
   --md-tok-str: #3f6a2e;
@@ -10504,21 +10526,24 @@ button.lib-status-badge.is-notes-only:hover {
   font-weight: 650;
   margin-top: 1.2em;
   margin-bottom: 0.4em;
+  margin-left: 14px;
 }
-.reflow-view[data-doc-kind="md"] .reflow-content > h4 { font-size: 1.08em; font-weight: 600; }
-.reflow-view[data-doc-kind="md"] .reflow-content > h5 { font-size: 0.98em; font-weight: 600; }
-.reflow-view[data-doc-kind="md"] .reflow-content > h6 { font-size: 0.9em; font-weight: 600; opacity: 0.8; }
+.reflow-view[data-doc-kind="md"] .reflow-content > h4 { font-size: 1.08em; font-weight: 600; margin-left: 24px; }
+.reflow-view[data-doc-kind="md"] .reflow-content > h5 { font-size: 0.98em; font-weight: 600; margin-left: 34px; }
+.reflow-view[data-doc-kind="md"] .reflow-content > h6 { font-size: 0.9em; font-weight: 600; opacity: 0.8; margin-left: 42px; }
 
 .reflow-content .md-fold-btn {
   display: none;
   position: absolute;
-  left: -1.35em;
-  top: 0.28em;
-  width: 1.15em;
-  height: 1.15em;
-  padding: 0;
+  left: -26px;
+  top: 0.62em;
+  transform: translateY(-50%);
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  padding: 2px;
   border: none;
-  border-radius: 4px;
+  border-radius: 100%;
   background: transparent;
   color: var(--rf-muted);
   cursor: pointer;
@@ -10539,6 +10564,17 @@ button.lib-status-badge.is-notes-only:hover {
 .reflow-view.md-folding-enabled .reflow-content .md-fold-btn:focus-visible,
 .reflow-view.md-folding-enabled .reflow-content .is-folded > .md-fold-btn {
   opacity: 0.95;
+}
+.reflow-view.md-accordion-mode.md-folding-enabled .reflow-content > h2 {
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.14s var(--ease), border-color 0.14s var(--ease);
+}
+.reflow-view.md-accordion-mode.md-folding-enabled .reflow-content > h2:hover {
+  color: var(--rf-link);
+}
+.reflow-view.md-accordion-mode.md-folding-enabled .reflow-content > h2 .md-fold-btn {
+  opacity: 0.65;
 }
 .reflow-content .md-fold-btn:hover {
   background: var(--rf-hover);
@@ -10833,8 +10869,15 @@ button.lib-status-badge.is-notes-only:hover {
 
 /* Mobile spacing for fold buttons */
 @media (max-width: 768px) {
+  .reflow-view[data-doc-kind="md"] .reflow-viewport:not(.is-paged) .reflow-article {
+    padding-left: 34px;
+  }
+  .reflow-view[data-doc-kind="md"] .reflow-content > h3 { margin-left: 10px; }
+  .reflow-view[data-doc-kind="md"] .reflow-content > h4 { margin-left: 18px; }
+  .reflow-view[data-doc-kind="md"] .reflow-content > h5 { margin-left: 24px; }
+  .reflow-view[data-doc-kind="md"] .reflow-content > h6 { margin-left: 30px; }
   .reflow-content .md-fold-btn {
-    left: -1.1em;
+    left: -24px;
     opacity: 0.62;
   }
   .reflow-content .md-prop-row {

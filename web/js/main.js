@@ -93,7 +93,6 @@ import {
 import { initTooltips } from "./tooltip.js";
 import {
   $,
-  WELCOME_GUIDE_MARKDOWN,
   clamp,
   classifyDocumentProfile,
   debounce,
@@ -188,6 +187,42 @@ const APP_BASE_URL = new URL("../", import.meta.url);
 
 const APP_DOC_GUIDES = [
   {
+    slug: "manual",
+    fileName: "Manual-do-Releaf.md",
+    path: "./docs/manual.md",
+    aliases: ["manual", "manual-do-releaf", "ajuda", "indice", "índice"],
+  },
+  {
+    slug: "primeiros-passos",
+    fileName: "Guia-Rapido-Releaf.md",
+    path: "./docs/primeiros-passos.md",
+    aliases: ["primeiros-passos", "primeiros passos", "guia-rapido", "guia rapido", "guia-rapido-releaf", "bem-vindo"],
+  },
+  {
+    slug: "estante-e-organizacao",
+    fileName: "Estante-e-Organizacao.md",
+    path: "./docs/estante-e-organizacao.md",
+    aliases: ["estante-e-organizacao", "estante e organizacao", "estante e organização", "estante", "recentes"],
+  },
+  {
+    slug: "leitura-e-aparencia",
+    fileName: "Leitura-e-Aparencia.md",
+    path: "./docs/leitura-e-aparencia.md",
+    aliases: ["leitura-e-aparencia", "leitura e aparencia", "leitura e aparência", "aparencia", "aparência"],
+  },
+  {
+    slug: "anotacoes-e-estudo",
+    fileName: "Anotacoes-e-Estudo.md",
+    path: "./docs/anotacoes-e-estudo.md",
+    aliases: ["anotacoes-e-estudo", "anotacoes e estudo", "anotações e estudo", "anotacoes", "anotações"],
+  },
+  {
+    slug: "markdown-e-notas",
+    fileName: "Markdown-e-Notas.md",
+    path: "./docs/markdown-e-notas.md",
+    aliases: ["markdown-e-notas", "markdown e notas", "markdown"],
+  },
+  {
     slug: "pasta-de-notas",
     fileName: "Guia-Pasta-de-Notas.md",
     path: "./docs/pasta-de-notas.md",
@@ -200,10 +235,28 @@ const APP_DOC_GUIDES = [
     aliases: ["exemplo-nota-conectada", "exemplo nota conectada"],
   },
   {
+    slug: "ferramentas-pdf",
+    fileName: "Ferramentas-PDF.md",
+    path: "./docs/ferramentas-pdf.md",
+    aliases: ["ferramentas-pdf", "ferramentas pdf", "utilitarios pdf", "utilitários pdf"],
+  },
+  {
     slug: "nuvem-e-drive",
     fileName: "Guia-Nuvem-e-Drive.md",
     path: "./docs/nuvem-e-drive.md",
     aliases: ["nuvem-e-drive", "guia-nuvem-e-drive", "nuvem e drive"],
+  },
+  {
+    slug: "arquivos-backup-privacidade",
+    fileName: "Arquivos-Backup-e-Privacidade.md",
+    path: "./docs/arquivos-backup-privacidade.md",
+    aliases: ["arquivos-backup-privacidade", "arquivos backup privacidade", "backup", "privacidade"],
+  },
+  {
+    slug: "atalhos-e-duvidas",
+    fileName: "Atalhos-e-Duvidas.md",
+    path: "./docs/atalhos-e-duvidas.md",
+    aliases: ["atalhos-e-duvidas", "atalhos e duvidas", "atalhos e dúvidas", "atalhos", "duvidas", "dúvidas", "faq"],
   },
 ];
 
@@ -240,13 +293,14 @@ async function openAppDocGuide(slugOrTarget) {
     if (text == null) return false;
     library._setSettingsDrawerOpen?.(false);
     setInspectorOpen(false);
+    setPillPopover(null);
     const cloudPop = $("homeCloudPopover");
     if (cloudPop && !cloudPop.hidden) {
       cloudPop.hidden = true;
       $("homeCloudBtn")?.setAttribute("aria-expanded", "false");
     }
     const file = new File([text], guide.fileName, { type: "text/markdown" });
-    return await openPrimaryFile(file, { forceRead: true });
+    return await openPrimaryFile(file, { forceRead: true, skipLibrary: true });
   } catch (err) {
     toast(reportFriendlyError("open", err), 3600);
     return false;
@@ -1249,6 +1303,8 @@ function buildCommandList() {
     { group: "Tema", label: "Tema: Escuro (Linear)", run: () => syncTheme("dark") },
     { group: "Tema", label: "Tema: Claro", run: () => syncTheme("light") },
     { group: "Tema", label: "Tema: Sépia editorial", run: () => syncTheme("sepia") },
+    { group: "Ajuda", label: "Abrir Manual de ajuda do Releaf", keywords: "ajuda manual guia documentacao help duvidas", run: () => openAppDocGuide("manual") },
+    { group: "Ajuda", label: "Abrir Primeiros passos (Guia rápido)", keywords: "ajuda guia rapido inicio bem-vindo tour", run: () => openAppDocGuide("primeiros-passos") },
   ];
 
   if (S.doc?.outline?.length) {
@@ -2890,7 +2946,7 @@ async function promptAutoCacheConfirmIfNeeded(file, libRes) {
   }
 }
 
-async function openPrimaryFile(file, { forceRead = false, targetMode = null } = {}) {
+async function openPrimaryFile(file, { forceRead = false, targetMode = null, skipLibrary = false } = {}) {
   setHomeAppearanceOpen(false);
   const isMd = MarkdownDocumentAdapter.canHandle(file);
   const isEbook = isMd || EbookDocumentAdapter.canHandle(file);
@@ -2901,6 +2957,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
       const adapter = isMd
         ? await new MarkdownDocumentAdapter().open(file)
         : await new EbookDocumentAdapter().open(file);
+      if (skipLibrary) adapter.isBuiltInGuide = true;
       const prevDoc = S.doc;
       reader.teardown();
       reflowReader.clear();
@@ -2937,7 +2994,11 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null } = 
       setMode("read");
       reflowReader.open(adapter, savedReading);
       bookmarks.syncButtons();
-      await library.recordOpenedDocument(adapter, getCurrentDocProgress());
+      if (skipLibrary) {
+        library.syncCurrentDocPinUI();
+      } else {
+        await library.recordOpenedDocument(adapter, getCurrentDocProgress());
+      }
       syncSidebarBookHeader();
 
       setTopbarHidden(false);
@@ -3898,10 +3959,13 @@ function bindEvents() {
     hideFinishFeedback();
   });
   $("homeWelcomeGuideBtn")?.addEventListener("click", () => {
-    const file = new File([WELCOME_GUIDE_MARKDOWN], "Guia-Rapido-Releaf.md", {
-      type: "text/markdown",
-    });
-    openPrimaryFile(file, { forceRead: true });
+    openAppDocGuide("primeiros-passos");
+  });
+  $("homeFooterManualBtn")?.addEventListener("click", () => openAppDocGuide("manual"));
+  $("settingsManualBtn")?.addEventListener("click", () => openAppDocGuide("manual"));
+  $("pillManualBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    openAppDocGuide("manual");
   });
   const pulseGuideTarget = (node) => {
     if (!node) return;
@@ -3939,6 +4003,13 @@ function bindEvents() {
     } else if (action === "cloud") {
       showHome();
       $("homeCloudBtn")?.click();
+    } else if (action === "backup") {
+      showHome();
+      library._setSettingsDrawerOpen?.(true);
+      const d = $("libBackupDetails");
+      if (d) d.open = true;
+    } else if (action === "join") {
+      setMode("join");
     } else if (action === "home") {
       showHome();
     }

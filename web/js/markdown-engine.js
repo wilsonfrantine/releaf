@@ -388,14 +388,13 @@ function renderPropertyValue(prop) {
 /** Render Obsidian-style YAML frontmatter properties panel. */
 export function renderFrontmatterHtml(properties) {
   if (!Array.isArray(properties) || !properties.length) return "";
-  const isOpen = properties.length <= 6 ? " open" : "";
   const rows = properties
     .map(
       (p) =>
         `<div class="md-prop-row"><dt class="md-prop-key">${escapeHtml(p.key)}</dt><dd class="md-prop-val">${renderPropertyValue(p)}</dd></div>`
     )
     .join("");
-  return `<details class="md-properties"${isOpen}><summary class="md-properties-head"><span class="md-properties-title">Propriedades</span><span class="md-properties-count">${properties.length}</span></summary><dl class="md-properties-grid">${rows}</dl></details>`;
+  return `<details class="md-properties"><summary class="md-properties-head"><span class="md-properties-title">Propriedades</span><span class="md-properties-count">${properties.length}</span></summary><dl class="md-properties-grid">${rows}</dl></details>`;
 }
 
 /** Pure-JS HTML sanitizer for embedded HTML fragments inside Markdown. */

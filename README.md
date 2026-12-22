@@ -42,6 +42,7 @@ Suíte de documentos no navegador para **ler** (**PDF**, **EPUB**, **Markdown** 
 - `web/index.html`, `web/style.css`, `web/theme-boot.js`, `web/manifest.webmanifest`, `web/sw.js`, `web/privacy.html`, `web/terms.html` e `web/onedrive-callback.html` — shell responsivo (`100dvh`) com CSP e anti-flash de tema, PWA instalável com ativação controlada do *Service Worker* e cache offline, páginas legais e callback OAuth PKCE.
 - `web/vendor/` — bibliotecas locais essenciais embutidas (`pdf.min.mjs`, `pdf.worker.min.mjs`, `pdf-lib.min.js` e `jszip.min.js`) pré-cacheadas pelo `sw.js`, além de `web/vendor/optional/` (`@embedpdf/pdfium` WASM para edição de PDFs `>= 250 MB`, **KaTeX** + fontes `.woff2` para matemática LaTeX e **Mermaid** para diagramas em Markdown), carregadas sob demanda.
 - `web/icons/` — ícones SVG, PNG, `maskable` e pacotes `.ico` multi-resolução para Windows (app + associação de arquivos `.pdf`, `.epub`, `.md`, `.txt`) com a logo unificada de folha/pena.
+- `web/docs/` — **Manual de Ajuda interativo offline** em Markdown (12 arquivos pré-cacheados pelo `sw.js`, com índice sanfona em [`manual.md`](web/docs/manual.md), guia rápido, guias de pasta de notas, nuvem e perguntas frequentes).
 - `docs/` — documentação viva do projeto ([`UX_PHILOSOPHY.md`](docs/UX_PHILOSOPHY.md), [`ARCHITECTURE.md`](docs/ARCHITECTURE.md) e [`ROADMAP.md`](docs/ROADMAP.md)).
 - `web/app.js` e `web/js/` — ES Modules puros:
   - `js/state.js`, `js/utils.js` e `js/vendor-loader.js`

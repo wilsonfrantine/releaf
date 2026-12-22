@@ -32,4 +32,6 @@ Pronto para voltar de onde parou?
 
 [[pasta-de-notas|← Voltar para Pasta de notas]]
 
+[[manual|← Índice do Manual]]
+
 [Voltar para a Estante](#releaf-action-home)

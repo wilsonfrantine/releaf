@@ -519,6 +519,11 @@
           </div>
         </div>
       </details>
+      <div class="pill-menu-divider"></div>
+      <button type="button" class="pill-menu-item settings-manual-btn" id="settingsManualBtn">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>
+        <span>Manual de ajuda</span>
+      </button>
     </div>
     <input type="file" id="backupImportInput" accept=".json,.zip,application/json,application/zip" hidden>
   </aside>
@@ -646,6 +651,7 @@
       <footer class="home-foot">
         <span class="privacy-pill"><span class="dot"></span> Processamento local · Sem conta · Grátis</span>
         <div class="home-foot-meta">
+          <button type="button" class="home-legal-link home-legal-btn" id="homeFooterManualBtn">Manual</button>
           <a class="home-legal-link" href="./privacy.html">Privacidade</a>
           <a class="home-legal-link" href="./terms.html">Termos</a>
           <span class="shortcut-hint hide-touch">Dica: pressione <kbd>⌘K</kbd> a qualquer momento</span>
@@ -2056,6 +2062,10 @@
     <button type="button" class="pill-menu-item" id="pillInspectorBtn" role="menuitem">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>
       <span>Preferências</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="pillManualBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>
+      <span>Manual de ajuda</span>
     </button>
   </div>
 

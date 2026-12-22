@@ -846,8 +846,8 @@ export class LibraryController {
     const btn = $("pinDocOfflineBtn");
     const lbl = $("pinDocOfflineLabel");
     if (!btn) return;
-    btn.hidden = !S.doc;
-    if (!S.doc) return;
+    btn.hidden = !S.doc || Boolean(S.doc.isBuiltInGuide);
+    if (btn.hidden) return;
     const isPinned = this._currentHasFile && this._currentPinned;
     const isRecent = this._currentHasFile && !this._currentPinned;
     const text = isPinned
@@ -864,7 +864,7 @@ export class LibraryController {
     const btn = $("toggleDocShelfBtn");
     const lbl = $("toggleDocShelfLabel");
     if (!btn) return;
-    const show = Boolean(S.doc && S.libraryPrefs.showRecents);
+    const show = Boolean(S.doc && !S.doc.isBuiltInGuide && S.libraryPrefs.showRecents);
     btn.hidden = !show;
     if (!show) return;
     const key = docKey(S.doc);
@@ -1074,6 +1074,7 @@ export class LibraryController {
   }
 
   async recordOpenedDocument(doc, { progressPct = 0, progressLabel = "", annotCount = 0 } = {}) {
+    if (doc?.isBuiltInGuide) return { skippedBuiltInGuide: true, hasHandle: false, hasFile: false };
     const key = docKey(doc);
     if (!key) return { skippedLargePdf: false, hasHandle: false, hasFile: false };
 
@@ -1289,7 +1290,7 @@ export class LibraryController {
   }
 
   updateDocumentProgress(doc, stats) {
-    if (!doc) return;
+    if (!doc || doc.isBuiltInGuide) return;
     this._debouncedProgress(doc, stats);
   }
 

@@ -442,9 +442,19 @@ export class ReflowReaderController {
         e.stopPropagation();
         const heading = foldBtn.closest("h1, h2, h3, h4, h5, h6");
         if (heading) {
-          this.toggleHeadingFold(heading);
+          const isAccordion = this.#isManualIndexDoc() && /^H2$/i.test(heading.tagName);
+          this.toggleHeadingFold(heading, { accordion: isAccordion });
         }
         return;
+      }
+
+      if (this.#isManualIndexDoc() && S.markdownPrefs?.foldHeadings !== false) {
+        const idxHeading = e.target.closest(".reflow-content > h2");
+        if (idxHeading && !e.target.closest("a")) {
+          e.preventDefault();
+          this.toggleHeadingFold(idxHeading, { accordion: true });
+          return;
+        }
       }
 
       const tagBtn = e.target.closest(".md-tag[data-md-tag]");
@@ -487,12 +497,20 @@ export class ReflowReaderController {
         const chAttr = link.getAttribute("data-rf-chapter");
         const anchorId = link.getAttribute("data-rf-anchor") || "";
         const GUIDE_DOC_NAMES = new Set([
+          "Manual-do-Releaf.md",
           "Guia-Rapido-Releaf.md",
+          "Estante-e-Organizacao.md",
+          "Leitura-e-Aparencia.md",
+          "Anotacoes-e-Estudo.md",
+          "Markdown-e-Notas.md",
           "Guia-Pasta-de-Notas.md",
           "Exemplo-Nota-Conectada.md",
+          "Ferramentas-PDF.md",
           "Guia-Nuvem-e-Drive.md",
+          "Arquivos-Backup-e-Privacidade.md",
+          "Atalhos-e-Duvidas.md",
         ]);
-        if (anchorId.startsWith("releaf-action-") && GUIDE_DOC_NAMES.has(S.doc?.name || "")) {
+        if (anchorId.startsWith("releaf-action-") && (S.doc?.isBuiltInGuide || GUIDE_DOC_NAMES.has(S.doc?.name || ""))) {
           window.dispatchEvent(
             new CustomEvent("releaf:guide-action", {
               detail: { action: anchorId.slice("releaf-action-".length) },
@@ -961,7 +979,7 @@ export class ReflowReaderController {
       this.marginComments.hidden = true;
     }
     if (this.pinsLayer) this.pinsLayer.innerHTML = "";
-    this.reflowView?.classList.remove("has-margin-comments", "is-paged-mode", "is-spread-mode", "md-hide-properties", "md-folding-enabled");
+    this.reflowView?.classList.remove("has-margin-comments", "is-paged-mode", "is-spread-mode", "md-hide-properties", "md-folding-enabled", "md-accordion-mode");
     this.viewport?.classList.remove("is-paged", "is-spread");
     if (this.reflowView) {
       this.reflowView.dataset.rotation = "0";
@@ -1394,7 +1412,23 @@ export class ReflowReaderController {
           if (seq !== this._renderSeq || !S.doc?.isReflow) return false;
         }
       }
-      if (S.doc?.name === "Guia-Rapido-Releaf.md") {
+      if (
+        S.doc?.isBuiltInGuide ||
+        new Set([
+          "Manual-do-Releaf.md",
+          "Guia-Rapido-Releaf.md",
+          "Estante-e-Organizacao.md",
+          "Leitura-e-Aparencia.md",
+          "Anotacoes-e-Estudo.md",
+          "Markdown-e-Notas.md",
+          "Guia-Pasta-de-Notas.md",
+          "Exemplo-Nota-Conectada.md",
+          "Ferramentas-PDF.md",
+          "Guia-Nuvem-e-Drive.md",
+          "Arquivos-Backup-e-Privacidade.md",
+          "Atalhos-e-Duvidas.md",
+        ]).has(S.doc?.name || "")
+      ) {
         this.#decorateGuideActionLinks();
       }
       if (this.pinsLayer) this.pinsLayer.innerHTML = "";
@@ -1833,6 +1867,11 @@ export class ReflowReaderController {
       home: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
       "notes-folder": `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`,
       cloud: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`,
+      cmdk: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+      export: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+      backup: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>`,
+      join: `<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/></svg>`,
+      bookmark: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>`,
     };
     for (const a of this.content.querySelectorAll('a[data-rf-anchor^="releaf-action-"]')) {
       const action = (a.getAttribute("data-rf-anchor") || "").slice("releaf-action-".length);
@@ -2119,8 +2158,14 @@ export class ReflowReaderController {
     }
   }
 
+  #isManualIndexDoc() {
+    return S.doc?.name === "Manual-do-Releaf.md";
+  }
+
   #attachMarkdownHeadingFolds() {
     if (!this.content) return;
+    const isManualIndex = this.#isManualIndexDoc();
+    this.reflowView?.classList.toggle("md-accordion-mode", isManualIndex);
     const chevronSvg = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6l3.5 3.5L11.5 6"/></svg>';
     for (const heading of this.content.querySelectorAll(":scope > h1, :scope > h2, :scope > h3, :scope > h4, :scope > h5, :scope > h6")) {
       if (heading.querySelector(":scope > .md-fold-btn")) continue;
@@ -2132,14 +2177,25 @@ export class ReflowReaderController {
       btn.innerHTML = chevronSvg;
       heading.insertBefore(btn, heading.firstChild);
     }
+    if (isManualIndex && S.markdownPrefs?.foldHeadings !== false) {
+      for (const h2 of this.content.querySelectorAll(":scope > h2")) {
+        h2.classList.add("is-folded");
+        const btn = h2.querySelector(":scope > .md-fold-btn");
+        if (btn) btn.setAttribute("aria-expanded", "false");
+      }
+      this.#applyMarkdownFoldState();
+    }
   }
 
   #applyMarkdownFoldState() {
     if (!this.content) return;
     const children = [...this.content.children];
+    const isManualIndex = this.#isManualIndexDoc();
+    const lastHr = isManualIndex ? children.filter((c) => c.tagName === "HR").pop() : null;
+    let seenH2 = false;
     const foldStack = []; // stack of folded heading levels
     for (const child of children) {
-      if (child.classList.contains("md-footnotes")) {
+      if (child.classList.contains("md-footnotes") || (isManualIndex && seenH2 && child === lastHr)) {
         foldStack.length = 0;
         child.classList.remove("md-is-folded-item");
         continue;
@@ -2147,6 +2203,7 @@ export class ReflowReaderController {
       const levelMatch = child.tagName?.match(/^H([1-6])$/i);
       const level = levelMatch ? Number(levelMatch[1]) : 0;
       if (level > 0) {
+        if (level === 2) seenH2 = true;
         while (foldStack.length && foldStack[foldStack.length - 1] >= level) {
           foldStack.pop();
         }
@@ -2161,9 +2218,18 @@ export class ReflowReaderController {
     }
   }
 
-  toggleHeadingFold(headingEl) {
+  toggleHeadingFold(headingEl, { accordion = false } = {}) {
     if (!headingEl || !this.content) return;
     const nowFolded = !headingEl.classList.contains("is-folded");
+    if (accordion && !nowFolded) {
+      const levelTag = headingEl.tagName;
+      for (const sibling of this.content.querySelectorAll(`:scope > ${levelTag}`)) {
+        if (sibling === headingEl) continue;
+        sibling.classList.add("is-folded");
+        const sBtn = sibling.querySelector(":scope > .md-fold-btn");
+        if (sBtn) sBtn.setAttribute("aria-expanded", "false");
+      }
+    }
     headingEl.classList.toggle("is-folded", nowFolded);
     const btn = headingEl.querySelector(":scope > .md-fold-btn");
     if (btn) btn.setAttribute("aria-expanded", String(!nowFolded));
@@ -2356,24 +2422,24 @@ export class ReflowReaderController {
         darkMode: false,
         background: "transparent",
         fontFamily,
-        primaryColor: "#f1f0eb",
-        primaryTextColor: "#1e2026",
+        primaryColor: "#e8e7e0",
+        primaryTextColor: "#232528",
         primaryBorderColor: "#9aa1ae",
-        secondaryColor: "#f5f4f0",
+        secondaryColor: "#edebe4",
         secondaryTextColor: "#252830",
         secondaryBorderColor: "#b4bac5",
-        tertiaryColor: "#faf9f6",
-        tertiaryTextColor: "#1e2026",
+        tertiaryColor: "#f2f1eb",
+        tertiaryTextColor: "#232528",
         tertiaryBorderColor: "#c8cdd6",
         lineColor: "#5c6473",
-        edgeLabelBackground: "#fcfbf8",
-        clusterBkg: "#f4f3ee",
+        edgeLabelBackground: "#f2f1eb",
+        clusterBkg: "#eae9e2",
         clusterBorder: "#cfd3db",
-        actorBkg: "#f1f0eb",
+        actorBkg: "#e8e7e0",
         actorBorder: "#9aa1ae",
-        actorTextColor: "#1e2026",
+        actorTextColor: "#232528",
         actorLineColor: "#8b93a1",
-        noteBkgColor: "#fbf7e8",
+        noteBkgColor: "#f5efdc",
         noteTextColor: "#2b2a24",
         noteBorderColor: "#d6c89d",
       },

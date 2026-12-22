@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   HOME_GREETINGS_EMPTY,
   HOME_GREETINGS_SHELF,
-  WELCOME_GUIDE_MARKDOWN,
   classifyDocumentProfile,
   pickHomeGreeting,
   resolveDocumentProfile,
@@ -69,11 +71,15 @@ test("pickHomeGreeting selects curated Releaf phrases for shelf and empty states
   assert.equal(pickHomeGreeting({ hasItems: false, rng: () => 0.99 }), HOME_GREETINGS_EMPTY[2]);
 });
 
-test("WELCOME_GUIDE_MARKDOWN is non-empty and includes interactive guide actions", () => {
-  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("# Bem-vindo ao Releaf"));
-  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("Essencial"));
-  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("#releaf-action-topbar"));
-  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("#releaf-action-sidebar"));
-  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("#releaf-action-appearance"));
-  assert.ok(WELCOME_GUIDE_MARKDOWN.includes("#releaf-action-more"));
+test("primeiros-passos.md replaces inline welcome guide with interactive actions", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const guidePath = path.resolve(here, "../../web/docs/primeiros-passos.md");
+  const guideText = fs.readFileSync(guidePath, "utf8");
+  assert.ok(guideText.includes("# Bem-vindo ao Releaf"));
+  assert.ok(guideText.includes("Essencial"));
+  assert.ok(guideText.includes("#releaf-action-topbar"));
+  assert.ok(guideText.includes("#releaf-action-sidebar"));
+  assert.ok(guideText.includes("#releaf-action-appearance"));
+  assert.ok(guideText.includes("#releaf-action-more"));
+  assert.ok(guideText.includes("#releaf-action-home"));
 });

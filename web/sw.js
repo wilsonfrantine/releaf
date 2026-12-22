@@ -7,7 +7,7 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.32.1";
+const SHELL_CACHE = "releaf-shell-v0.33.1";
 const VENDOR_CACHE = "releaf-vendor-v2";
 const OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v1";
 const FONT_CACHE = "releaf-fonts-v1";
@@ -24,9 +24,18 @@ const SHELL_ASSETS = [
   "./theme-boot.js",
   "./app.js",
   "./manifest.webmanifest",
+  "./docs/manual.md",
+  "./docs/primeiros-passos.md",
+  "./docs/estante-e-organizacao.md",
+  "./docs/leitura-e-aparencia.md",
+  "./docs/anotacoes-e-estudo.md",
+  "./docs/markdown-e-notas.md",
   "./docs/pasta-de-notas.md",
   "./docs/exemplo-nota-conectada.md",
+  "./docs/ferramentas-pdf.md",
   "./docs/nuvem-e-drive.md",
+  "./docs/arquivos-backup-privacidade.md",
+  "./docs/atalhos-e-duvidas.md",
   "./icons/icon.svg",
   "./icons/icon-32.png",
   "./icons/icon-192.png",

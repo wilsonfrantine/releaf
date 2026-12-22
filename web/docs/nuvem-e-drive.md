@@ -7,6 +7,8 @@ tags:
   - gdrive
 ---
 
+[[manual|← Índice do Manual]]
+
 # Nuvem e Drive: suas notas sempre com você
 
 Enquanto você usa o Releaf no navegador, suas anotações e a lista da estante ficam salvas na memória do próprio aparelho — **pesa quase nada**, mas se você limpar os dados ou restaurar o navegador pode perder essas informações.
@@ -47,6 +49,10 @@ flowchart LR
 Quer entender também como conectar pastas locais de notas `.md`?
 
 [[pasta-de-notas|← Ver também: Pasta de notas (.md)]]
+
+[[arquivos-backup-privacidade|Próximo: Onde ficam seus arquivos, backup e privacidade →]]
+
+[[manual|← Voltar ao índice do Manual]]
 
 [Abrir opções de nuvem](#releaf-action-cloud)
 

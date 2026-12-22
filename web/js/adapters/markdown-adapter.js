@@ -29,6 +29,16 @@ function extractPlainText(html) {
     .trim();
 }
 
+function cleanHeadingOutlineTitle(raw) {
+  return String(raw || "")
+    .replace(/!?\[\[([^\]|]+)\|([^\]]+)\]\]/g, "$2")
+    .replace(/!?\[\[([^\]]+)\]\]/g, "$1")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/[`*_~=]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export class MarkdownDocumentAdapter {
   static resolveExt(file) {
     const rawName = String(file?.name || "");
@@ -71,7 +81,7 @@ export class MarkdownDocumentAdapter {
 
     const outline = (rendered.headings || []).map((h) => ({
       level: h.level,
-      title: h.title,
+      title: cleanHeadingOutlineTitle(h.title),
       page: 1,
       chapterIndex: 0,
       anchorId: h.anchorId,

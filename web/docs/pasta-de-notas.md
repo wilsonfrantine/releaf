@@ -5,6 +5,8 @@ tags:
   - pasta-de-notas
 ---
 
+[[manual|← Índice do Manual]] · [[markdown-e-notas|Lendo notas Markdown]]
+
 # Pasta de notas: seus textos e imagens no mesmo lugar
 
 Quando você conecta uma pasta ao Releaf, ele passa a **mostrar imagens guardadas junto dos seus arquivos `.md`** e a **abrir menções entre uma nota e outra** — sem você precisar procurar nada manualmente.
@@ -79,5 +81,7 @@ Quer deixar tudo protegido e sincronizado entre computador e celular?
 Pronto para testar?
 
 [Escolher minha pasta agora](#releaf-action-notes-folder)
+
+[[manual|← Voltar ao índice do Manual]]
 
 [Voltar para a Estante](#releaf-action-home)
