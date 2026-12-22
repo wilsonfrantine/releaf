@@ -518,6 +518,17 @@ const TOPBAR_TOOL_ITEMS = [
   { key: "pin", btnId: "topbarPinBtn", prefId: "prefTopbarPin" },
 ];
 
+function syncPillMoreRedundancy() {
+  const searchBtn = $("pillSearchBtn");
+  if (searchBtn) {
+    searchBtn.hidden = !isMobileViewport() && S.topbarTools.search !== false;
+  }
+  const viewBtn = $("pillViewBtn");
+  if (viewBtn) {
+    viewBtn.hidden = S.topbarTools.view !== false;
+  }
+}
+
 function syncTopbarTools() {
   for (const { key, btnId, prefId } of TOPBAR_TOOL_ITEMS) {
     const visible = S.topbarTools[key] !== false;
@@ -526,6 +537,7 @@ function syncTopbarTools() {
     const input = $(prefId);
     if (input) input.checked = visible;
   }
+  syncPillMoreRedundancy();
 }
 
 function hideBackExitHint() {
@@ -1884,7 +1896,10 @@ function setPillPopover(which) {
   }
   if (morePop) {
     morePop.hidden = !showMore;
-    if (showMore) morePop.scrollTop = 0;
+    if (showMore) {
+      syncPillMoreRedundancy();
+      morePop.scrollTop = 0;
+    }
   }
   if (jumpPop) jumpPop.hidden = !showJump;
   const viewBtn = $("desktopViewBtn");
@@ -2571,10 +2586,12 @@ function syncDocumentKindUI() {
 
   if ($("pdfAdvancedOpts")) $("pdfAdvancedOpts").hidden = isReflow;
   if ($("ebookAdvancedOpts")) $("ebookAdvancedOpts").hidden = !isReflow;
+  if ($("pdfComfortOpts")) $("pdfComfortOpts").hidden = isReflow;
+  if ($("ebookComfortOpts")) $("ebookComfortOpts").hidden = !isReflow;
   if ($("ebookOnlyPrefsGroup")) $("ebookOnlyPrefsGroup").hidden = isTextDoc;
   if ($("prefEbookPreserveStylesRow")) $("prefEbookPreserveStylesRow").hidden = isTextDoc;
   if ($("prefEbookRotateRow")) $("prefEbookRotateRow").hidden = isTextDoc;
-  if ($("markdownOnlyPrefsGroup")) $("markdownOnlyPrefsGroup").hidden = !isMarkdown;
+  if ($("optSectionMarkdown")) $("optSectionMarkdown").hidden = !isMarkdown;
   if ($("pdfPenOnlyOpts")) $("pdfPenOnlyOpts").hidden = isReflow;
   if ($("optSectionRec")) $("optSectionRec").hidden = isReflow;
   if ($("pillPdfModesGroup")) $("pillPdfModesGroup").hidden = isReflow;
@@ -2702,7 +2719,7 @@ function setMode(mode) {
     chapters: "Dividir por capítulos",
     join: "Combinar arquivos",
   };
-  $("inspectorTitle").textContent = titleMap[mode] || "Opções";
+  $("inspectorTitle").textContent = titleMap[mode] || "Preferências";
 
   if (isMobileViewport()) {
     setInspectorOpen(false);
@@ -4006,8 +4023,11 @@ function bindEvents() {
     } else if (action === "backup") {
       showHome();
       library._setSettingsDrawerOpen?.(true);
-      const d = $("libBackupDetails");
+      const d = $("libStorageDetails");
       if (d) d.open = true;
+      requestAnimationFrame(() => {
+        $("libBackupSubgroup")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
     } else if (action === "join") {
       setMode("join");
     } else if (action === "home") {
@@ -4290,10 +4310,6 @@ async function runExtractPdfText() {
   $("pillInspectorBtn")?.addEventListener("click", () => {
     setPillPopover(null);
     setInspectorOpen(!S.inspectorOpen);
-  });
-  $("settingsCmdkBtn")?.addEventListener("click", () => {
-    library.closeModal();
-    palette.toggle();
   });
   $("libPrecacheHeavyEditorBtn")?.addEventListener("click", async () => {
     const btn = $("libPrecacheHeavyEditorBtn");

@@ -24,7 +24,7 @@ Ao selecionar qualquer trecho, uma barra rápida aparece com as ações principa
 - **Traduzir / Definir / Buscar no doc:** veja mais detalhes logo abaixo.
 
 > [!tip] Prefere ler sem a barra flutuante?
-> Você pode desligar **Ações ao selecionar texto** em *Preferências → Leitura e texto* (ou pelo menu de estilo da barra de anotações). As ações continuam acessíveis pelo botão direito do mouse.
+> Você pode desligar **Ações ao selecionar texto** em *Preferências → Leitura e conforto* (ou pelo menu de estilo da barra de anotações). As ações continuam acessíveis pelo botão direito do mouse.
 
 ---
 
@@ -68,7 +68,7 @@ Toque em **Anotar** (ou pressione `A`) em um PDF para abrir a barra de ferrament
 | **Nota** | `N` | Colocar um balão de comentário em qualquer ponto da página. |
 | **Borracha** | `E` | Apagar traços e formas com 1 clique. |
 
-Errou um traço? Pressione `⌘Z` (ou `Ctrl+Z`) para desfazer na hora. Em *Preferências → Desenho inteligente*, há também uma opção experimental para converter traços livres em formas automaticamente.
+Errou um traço? Pressione `⌘Z` (ou `Ctrl+Z`) para desfazer na hora. Em *Preferências → Anotações e caneta*, há também uma opção experimental para converter traços livres em formas automaticamente.
 
 ---
 

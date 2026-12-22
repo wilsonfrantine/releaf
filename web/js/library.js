@@ -470,10 +470,6 @@ export class LibraryController {
         toast(msg, 2200);
       });
     });
-    $("bookCtxGuideBtn")?.addEventListener("click", () => {
-      this.closeContextMenu();
-      this.onOpenStorageGuide?.();
-    });
     $("bookCtxDeleteBtn")?.addEventListener("click", () => {
       const item = this._contextMenuItem;
       this.closeContextMenu();

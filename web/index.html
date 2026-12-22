@@ -285,8 +285,8 @@
           </div>
         </div>
       </div>
-      <button type="button" class="icon-btn" id="libSettingsBtn" aria-label="Configurações da estante" aria-expanded="false" aria-controls="libSettingsPanel" title="Configurações da estante">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.75" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.75" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.75" fill="currentColor" stroke="none"/></svg>
+      <button type="button" class="icon-btn" id="libSettingsBtn" aria-label="Configurações" aria-expanded="false" aria-controls="libSettingsPanel" title="Configurações">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>
       </button>
     </div>
   </header>
@@ -299,7 +299,7 @@
     </div>
 
     <div class="lib-drawer-body">
-      <details class="opt-section" name="home-settings-acc">
+      <details class="opt-section" id="libShelfCloudDetails" name="home-settings-acc">
         <summary class="opt-summary">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
           <span>Estante e nuvem</span>
@@ -321,20 +321,6 @@
           <div class="md-folder-help-row">
             <button type="button" class="link-reset-btn md-folder-example-btn" id="homeCloudGuideBtn">Como funciona a nuvem?</button>
           </div>
-          <div class="pill-menu-divider"></div>
-          <button type="button" class="pill-menu-item" id="settingsStorageGuideBtn">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5.5M12 7.5h.01"/></svg>
-            <span>Onde ficam seus arquivos?</span>
-          </button>
-          <button type="button" class="pill-menu-item hide-touch" id="settingsCmdkBtn" title="Busca rápida (⌘K)">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-            <span>Busca rápida</span>
-            <kbd class="opt-kbd">⌘K</kbd>
-          </button>
-          <button type="button" class="pill-menu-item" id="settingsInstallBtn" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>Instalar aplicativo</span>
-          </button>
         </div>
       </details>
 
@@ -385,9 +371,10 @@
         <details class="opt-section" id="libStorageDetails" name="home-settings-acc">
           <summary class="opt-summary">
             <svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
-            <span>Armazenamento</span>
+            <span>Armazenamento e backup</span>
           </summary>
           <div class="opt-body">
+            <p class="pill-menu-heading">USO E ESPAÇO</p>
             <p class="opt-hint" id="libSettingsStorageSummary">Nenhum arquivo salvo offline ainda.</p>
             <label class="pref-toggle">
               <span>Espaço neste aparelho</span>
@@ -408,11 +395,29 @@
                 <option value="0">Sem limite</option>
               </select>
             </label>
-            <div class="pill-menu-divider"></div>
             <button type="button" class="pill-menu-item" id="libPrecacheHeavyEditorBtn">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
               <span>Preparar edição offline de PDFs grandes (4,8 MB)</span>
             </button>
+            <div class="pill-menu-divider"></div>
+            <div class="opt-subgroup" id="libBackupSubgroup">
+              <p class="pill-menu-heading">BACKUP E RESTAURAÇÃO</p>
+              <p class="opt-hint">O backup leve (.json) salva suas notas e a lista de arquivos; o completo (.zip) leva também as cópias offline.</p>
+              <button type="button" class="pill-menu-item" id="libExportBackupBtn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+                <span>Exportar notas (.json)</span>
+              </button>
+              <button type="button" class="pill-menu-item" id="libExportZipBtn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                <span>Exportar biblioteca (.zip)</span>
+              </button>
+              <button type="button" class="pill-menu-item" id="libImportBackupBtn">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                <span>Restaurar (.json ou .zip)</span>
+              </button>
+            </div>
+            <div class="pill-menu-divider"></div>
+            <p class="pill-menu-heading">LIMPEZA</p>
             <button type="button" class="pill-menu-item" id="libClearRecentBtn">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
               <span>Liberar recentes</span>
@@ -429,32 +434,10 @@
         </details>
       </div>
 
-      <details class="opt-section" id="libBackupDetails" name="home-settings-acc">
-        <summary class="opt-summary">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-          <span>Backup</span>
-        </summary>
-        <div class="opt-body">
-          <p class="opt-hint">O backup leve (.json) salva suas notas e a lista de arquivos; o completo (.zip) leva também as cópias offline.</p>
-          <button type="button" class="pill-menu-item" id="libExportBackupBtn">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
-            <span>Exportar notas (.json)</span>
-          </button>
-          <button type="button" class="pill-menu-item" id="libExportZipBtn">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            <span>Exportar biblioteca (.zip)</span>
-          </button>
-          <button type="button" class="pill-menu-item" id="libImportBackupBtn">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>Restaurar (.json ou .zip)</span>
-          </button>
-        </div>
-      </details>
-
       <details class="opt-section" id="libMarkdownDetails" name="home-settings-acc">
         <summary class="opt-summary">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 15v-4l2 2 2-2v4M16 11v4m0 0-1.5-1.5M16 15l1.5-1.5"/></svg>
-          <span>Pasta de notas</span>
+          <span>Notas Markdown (.md)</span>
         </summary>
         <div class="opt-body">
           <p class="pill-menu-heading">IMAGENS E LINKS EM NOTAS (.MD)</p>
@@ -481,12 +464,19 @@
         </div>
       </details>
 
-      <details class="opt-section" name="home-settings-acc">
-        <summary class="opt-summary">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>
-          <span>Ícones dos livros</span>
-        </summary>
-        <div class="opt-body">
+      <div class="pill-menu-divider"></div>
+      <div class="lib-drawer-footer-group">
+        <p class="pill-menu-heading">AJUDA E REFERÊNCIA</p>
+        <button type="button" class="pill-menu-item settings-manual-btn" id="settingsManualBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>
+          <span>Manual de ajuda</span>
+        </button>
+        <button type="button" class="pill-menu-item" id="settingsStorageGuideBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5.5M12 7.5h.01"/></svg>
+          <span>Onde ficam seus arquivos?</span>
+        </button>
+        <details class="opt-sub-disclosure" id="libIconsLegendDetails">
+          <summary>Legenda dos ícones dos livros</summary>
           <div class="lib-status-legend opt-padded" aria-label="Legenda dos ícones de disponibilidade">
             <span class="lib-legend-item">
               <svg class="lib-legend-icon is-pinned" viewBox="0 0 20 20" aria-hidden="true">
@@ -517,13 +507,12 @@
               <span>Só notas (outro dispositivo)</span>
             </span>
           </div>
-        </div>
-      </details>
-      <div class="pill-menu-divider"></div>
-      <button type="button" class="pill-menu-item settings-manual-btn" id="settingsManualBtn">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>
-        <span>Manual de ajuda</span>
-      </button>
+        </details>
+        <button type="button" class="pill-menu-item" id="settingsInstallBtn" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10m0 0-4-4m4 4 4-4M4 17v2a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span>Instalar aplicativo</span>
+        </button>
+      </div>
     </div>
     <input type="file" id="backupImportInput" accept=".json,.zip,application/json,application/zip" hidden>
   </aside>
@@ -1384,21 +1373,169 @@
     <div class="drawer-backdrop" id="inspectorBackdrop" hidden></div>
 
     <!-- Right Contextual Inspector -->
-    <aside class="inspector" id="inspector" aria-label="Opções e ferramentas">
-      <div class="panel-resizer is-left" id="inspectorResizer" role="separator" aria-orientation="vertical" aria-label="Ajustar largura do painel de opções" title="Arraste para redimensionar · Duplo clique para restaurar"></div>
+    <aside class="inspector" id="inspector" aria-label="Preferências e ferramentas">
+      <div class="panel-resizer is-left" id="inspectorResizer" role="separator" aria-orientation="vertical" aria-label="Ajustar largura do painel de preferências" title="Arraste para redimensionar · Duplo clique para restaurar"></div>
       <div class="inspector-head">
-        <h2 id="inspectorTitle">Opções</h2>
-        <button type="button" class="icon-btn sm" id="inspectorClose" aria-label="Fechar opções">✕</button>
+        <h2 id="inspectorTitle">Preferências</h2>
+        <button type="button" class="icon-btn sm" id="inspectorClose" aria-label="Fechar preferências">✕</button>
       </div>
 
       <div class="inspector-body">
         <!-- Advanced Read & Pen Preferences Pane -->
         <section class="ins-pane" id="paneReadSettings">
           <div class="ins-subpane" id="readTabSettings">
+            <details class="opt-section" id="optSectionTypography" name="read-settings-acc">
+              <summary class="opt-summary">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h6M7 4l-4 16M7 4l4 16M4.5 14h5M15 20v-7a3 3 0 0 1 6 0v7M15 16h6"/></svg>
+                <span>Tipografia e página</span>
+              </summary>
+              <div class="opt-body">
+                <div class="opt-subgroup" id="pdfAdvancedOpts">
+                  <p class="pill-menu-heading">PÁGINAS</p>
+                  <label class="pref-toggle">
+                    <span>Unir páginas sem espaço</span>
+                    <input type="checkbox" id="prefSeamlessPages">
+                  </label>
+                  <label class="pref-slider-row">
+                    <span>Recortar bordas</span>
+                    <input type="range" id="prefTrimVertical" min="0" max="20" value="8">
+                    <output id="prefTrimVerticalVal" for="prefTrimVertical">8%</output>
+                  </label>
+                </div>
+
+                <div class="opt-subgroup" id="ebookAdvancedOpts" hidden>
+                  <p class="pill-menu-heading">TIPOGRAFIA</p>
+                  <div class="opt-row-inline">
+                    <span class="opt-row-label">Entrelinha</span>
+                    <div class="seg-group">
+                      <button type="button" class="icon-btn sm" id="rfLineDecBtn" aria-label="Diminuir entrelinha">−</button>
+                      <span class="zoom-readout" id="rfLineHeightLabel">1.7</span>
+                      <button type="button" class="icon-btn sm" id="rfLineIncBtn" aria-label="Aumentar entrelinha">+</button>
+                    </div>
+                  </div>
+                  <div class="opt-row-inline">
+                    <span class="opt-row-label">Coluna</span>
+                    <div class="seg-group" role="group" aria-label="Largura do texto">
+                      <button type="button" class="seg-btn" data-ebook-width="narrow">Estreita</button>
+                      <button type="button" class="seg-btn is-active" data-ebook-width="comfort">Média</button>
+                      <button type="button" class="seg-btn" data-ebook-width="wide">Larga</button>
+                      <button type="button" class="seg-btn" data-ebook-width="full">Ampla</button>
+                    </div>
+                  </div>
+                  <label class="pref-slider-row" for="rfWidthRange">
+                    <span>Largura</span>
+                    <input type="range" id="rfWidthRange" min="480" max="1400" step="20" value="700">
+                    <output id="rfWidthVal" for="rfWidthRange">700px</output>
+                  </label>
+                  <div class="opt-row-inline">
+                    <span class="opt-row-label">Parágrafos</span>
+                    <div class="seg-group" role="group" aria-label="Espaçamento entre parágrafos">
+                      <button type="button" class="seg-btn" data-ebook-spacing="compact">Curto</button>
+                      <button type="button" class="seg-btn is-active" data-ebook-spacing="normal">Padrão</button>
+                      <button type="button" class="seg-btn" data-ebook-spacing="airy">Amplo</button>
+                    </div>
+                  </div>
+                  <div class="opt-row-inline">
+                    <span class="opt-row-label">Alinhamento</span>
+                    <div class="seg-group" role="group" aria-label="Alinhamento do texto">
+                      <button type="button" class="seg-btn is-active" data-ebook-align="left">Esquerda</button>
+                      <button type="button" class="seg-btn" data-ebook-align="justify">Justificado</button>
+                    </div>
+                  </div>
+                  <div id="ebookOnlyPrefsGroup">
+                    <label class="pref-toggle">
+                      <span>Recuo de primeira linha</span>
+                      <input type="checkbox" id="prefEbookIndent">
+                    </label>
+                    <label class="pref-toggle">
+                      <span>Formatar falas e diálogos</span>
+                      <input type="checkbox" id="prefEbookDialogue">
+                    </label>
+                  </div>
+                  <label class="pref-toggle">
+                    <span>Hifenização automática</span>
+                    <input type="checkbox" id="prefEbookHyphenate" checked>
+                  </label>
+                  <label class="pref-toggle" id="prefEbookPreserveStylesRow">
+                    <span>Respeitar estilo original do livro</span>
+                    <input type="checkbox" id="prefEbookPreserveStyles" checked>
+                  </label>
+                </div>
+              </div>
+            </details>
+
+            <details class="opt-section" id="optSectionComfort" name="read-settings-acc">
+              <summary class="opt-summary">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
+                <span>Leitura e conforto</span>
+              </summary>
+              <div class="opt-body">
+                <p class="pill-menu-heading">SELEÇÃO E CONSULTA</p>
+                <label class="pref-toggle">
+                  <span>Ações ao selecionar texto</span>
+                  <input type="checkbox" id="prefSelPopover" checked>
+                </label>
+                <label class="pref-toggle">
+                  <span>Traduzir e definir online</span>
+                  <input type="checkbox" id="prefOnlineLookup">
+                </label>
+                <div class="opt-subgroup" id="lookupLangsPrefs">
+                  <div class="pill-menu-divider"></div>
+                  <p class="pill-menu-heading">IDIOMAS FREQUENTES</p>
+                  <div class="lang-pref-grid" id="lookupLangsGrid" role="group" aria-label="Idiomas frequentes na tradução"></div>
+                </div>
+
+                <div class="opt-subgroup" id="pdfComfortOpts">
+                  <div class="pill-menu-divider"></div>
+                  <label class="pref-toggle">
+                    <span>Juntar linhas ao copiar</span>
+                    <input type="checkbox" id="prefCleanPdfCopy" checked>
+                  </label>
+                </div>
+
+                <div class="opt-subgroup" id="ebookComfortOpts" hidden>
+                  <div class="pill-menu-divider"></div>
+                  <p class="pill-menu-heading">CONFORTO VISUAL E NAVEGAÇÃO</p>
+                  <label class="pref-toggle">
+                    <span>Suavizar imagens no modo escuro</span>
+                    <input type="checkbox" id="prefEbookDimImages" checked>
+                  </label>
+                  <label class="pref-toggle">
+                    <span>Inverter imagens claras no modo escuro</span>
+                    <input type="checkbox" id="prefEbookInvertImages">
+                  </label>
+                  <label class="pref-toggle">
+                    <span>Guia de foco (régua de leitura)</span>
+                    <input type="checkbox" id="prefEbookRuler">
+                  </label>
+                  <div class="opt-row-inline" id="prefEbookTapRow">
+                    <span class="opt-row-label">Toque lateral</span>
+                    <div class="seg-group" role="group" aria-label="Modo de toque lateral">
+                      <button type="button" class="seg-btn is-active" data-ebook-tap="standard">Padrão</button>
+                      <button type="button" class="seg-btn" data-ebook-tap="lefthanded">Canhoto</button>
+                      <button type="button" class="seg-btn" data-ebook-tap="off">Off</button>
+                    </div>
+                  </div>
+                  <div class="opt-row-inline" id="prefEbookRotateRow">
+                    <span class="opt-row-label">Rotação</span>
+                    <div class="seg-group" role="group" aria-label="Rotacionar página">
+                      <button type="button" class="icon-btn sm" id="rfRotateLeftBtn" title="Girar 90° à esquerda" aria-label="Girar 90° à esquerda">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+                      </button>
+                      <button type="button" class="zoom-readout" id="rfRotateResetBtn" title="Restaurar rotação (0°)">0°</button>
+                      <button type="button" class="icon-btn sm" id="rfRotateRightBtn" title="Girar 90° à direita" aria-label="Girar 90° à direita">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </details>
+
             <details class="opt-section" id="optSectionPen" name="read-settings-acc">
               <summary class="opt-summary">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-                <span>Caneta e destaques</span>
+                <span>Anotações e caneta</span>
               </summary>
               <div class="opt-body" id="annotPrefsSection">
                 <div class="opt-head-row">
@@ -1477,171 +1614,58 @@
                     <input type="checkbox" id="prefHoldToSnap" checked>
                   </label>
                 </div>
+
+                <div class="opt-subgroup" id="optSectionRec">
+                  <div class="pill-menu-divider"></div>
+                  <div class="opt-head-row">
+                    <p class="pill-menu-heading">DESENHO INTELIGENTE</p>
+                    <span class="opt-badge">beta</span>
+                  </div>
+                  <p class="opt-hint">Transforma traços à mão livre em formas geométricas limpas (linhas, setas, retângulos, elipses e triângulos).</p>
+                  <label class="pref-toggle">
+                    <span>Reconhecer formas</span>
+                    <input type="checkbox" id="prefRecShapes">
+                  </label>
+                </div>
               </div>
             </details>
 
-            <details class="opt-section" id="optSectionAdvanced" name="read-settings-acc">
+            <details class="opt-section" id="optSectionMarkdown" name="read-settings-acc" hidden>
               <summary class="opt-summary">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
-                <span>Leitura e texto</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 15v-4l2 2 2-2v4M16 11v4m0 0-1.5-1.5M16 15l1.5-1.5"/></svg>
+                <span>Notas Markdown (.md)</span>
               </summary>
               <div class="opt-body">
                 <label class="pref-toggle">
-                  <span>Ações ao selecionar texto</span>
-                  <input type="checkbox" id="prefSelPopover" checked>
+                  <span>Mostrar propriedades da nota</span>
+                  <input type="checkbox" id="prefMdShowProperties" checked>
                 </label>
                 <label class="pref-toggle">
-                  <span>Traduzir e definir online</span>
-                  <input type="checkbox" id="prefOnlineLookup">
+                  <span>Recolher seções por título</span>
+                  <input type="checkbox" id="prefMdFoldHeadings" checked>
                 </label>
-                <div class="opt-subgroup" id="lookupLangsPrefs">
-                  <div class="pill-menu-divider"></div>
-                  <p class="pill-menu-heading">IDIOMAS FREQUENTES</p>
-                  <div class="lang-pref-grid" id="lookupLangsGrid" role="group" aria-label="Idiomas frequentes na tradução"></div>
-                </div>
-
-                <div class="opt-subgroup" id="pdfAdvancedOpts">
-                  <label class="pref-toggle">
-                    <span>Juntar linhas ao copiar</span>
-                    <input type="checkbox" id="prefCleanPdfCopy" checked>
-                  </label>
-                  <div class="pill-menu-divider"></div>
-                  <p class="pill-menu-heading">PÁGINAS</p>
-                  <label class="pref-toggle">
-                    <span>Unir páginas sem espaço</span>
-                    <input type="checkbox" id="prefSeamlessPages">
-                  </label>
-                  <label class="pref-slider-row">
-                    <span>Recortar bordas</span>
-                    <input type="range" id="prefTrimVertical" min="0" max="20" value="8">
-                    <output id="prefTrimVerticalVal" for="prefTrimVertical">8%</output>
-                  </label>
-                </div>
-
-                <div class="opt-subgroup" id="ebookAdvancedOpts" hidden>
-                  <p class="pill-menu-heading">TIPOGRAFIA</p>
-                  <div class="opt-row-inline">
-                    <span class="opt-row-label">Entrelinha</span>
-                    <div class="seg-group">
-                      <button type="button" class="icon-btn sm" id="rfLineDecBtn" aria-label="Diminuir entrelinha">−</button>
-                      <span class="zoom-readout" id="rfLineHeightLabel">1.7</span>
-                      <button type="button" class="icon-btn sm" id="rfLineIncBtn" aria-label="Aumentar entrelinha">+</button>
-                    </div>
+                <div class="pill-menu-divider" id="mdFolderSectionDivider" hidden></div>
+                <div class="opt-subgroup" id="mdNotesFolderGroup" hidden>
+                  <p class="pill-menu-heading">IMAGENS E LINKS EM NOTAS (.MD)</p>
+                  <p class="opt-hint" id="mdNotesFolderStatus">Conecte uma pasta para exibir imagens e abrir menções entre notas <code>.md</code>. Tudo o mais continua funcionando normalmente.</p>
+                  <div class="md-folder-help-row">
+                    <button type="button" class="link-reset-btn md-folder-info-btn" id="mdFolderInfoBtn" aria-expanded="false" aria-controls="mdFolderInfoBox">
+                      <span>Como funciona?</span>
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"/></svg>
+                    </button>
+                    <button type="button" class="link-reset-btn md-folder-example-btn" id="mdFolderExampleBtn">Veja um exemplo</button>
                   </div>
-                  <div class="opt-row-inline">
-                    <span class="opt-row-label">Coluna</span>
-                    <div class="seg-group" role="group" aria-label="Largura do texto">
-                      <button type="button" class="seg-btn" data-ebook-width="narrow">Estreita</button>
-                      <button type="button" class="seg-btn is-active" data-ebook-width="comfort">Média</button>
-                      <button type="button" class="seg-btn" data-ebook-width="wide">Larga</button>
-                      <button type="button" class="seg-btn" data-ebook-width="full">Ampla</button>
-                    </div>
+                  <div class="md-folder-info-box" id="mdFolderInfoBox" hidden>
+                    <ul>
+                      <li><strong>Imagens e conexões:</strong> mostra imagens externas e abre menções entre arquivos <code>.md</code> que vivem na mesma pasta.</li>
+                      <li><strong>Seus arquivos ficam seguros:</strong> durante a leitura nada é alterado — o Releaf só modifica algo se você realmente mandar.</li>
+                      <li><strong>O resto segue normal:</strong> arquivos avulsos abrem sem precisar conectar pasta.</li>
+                    </ul>
                   </div>
-                  <label class="pref-slider-row" for="rfWidthRange">
-                    <span>Largura</span>
-                    <input type="range" id="rfWidthRange" min="480" max="1400" step="20" value="700">
-                    <output id="rfWidthVal" for="rfWidthRange">700px</output>
-                  </label>
-                  <div class="opt-row-inline">
-                    <span class="opt-row-label">Parágrafos</span>
-                    <div class="seg-group" role="group" aria-label="Espaçamento entre parágrafos">
-                      <button type="button" class="seg-btn" data-ebook-spacing="compact">Curto</button>
-                      <button type="button" class="seg-btn is-active" data-ebook-spacing="normal">Padrão</button>
-                      <button type="button" class="seg-btn" data-ebook-spacing="airy">Amplo</button>
-                    </div>
-                  </div>
-                  <div class="opt-row-inline">
-                    <span class="opt-row-label">Alinhamento</span>
-                    <div class="seg-group" role="group" aria-label="Alinhamento do texto">
-                      <button type="button" class="seg-btn is-active" data-ebook-align="left">Esquerda</button>
-                      <button type="button" class="seg-btn" data-ebook-align="justify">Justificado</button>
-                    </div>
-                  </div>
-                  <div id="ebookOnlyPrefsGroup">
-                    <label class="pref-toggle">
-                      <span>Recuo de primeira linha</span>
-                      <input type="checkbox" id="prefEbookIndent">
-                    </label>
-                    <label class="pref-toggle">
-                      <span>Formatar falas e diálogos</span>
-                      <input type="checkbox" id="prefEbookDialogue">
-                    </label>
-                  </div>
-                  <div id="markdownOnlyPrefsGroup" hidden>
-                    <label class="pref-toggle">
-                      <span>Mostrar propriedades da nota</span>
-                      <input type="checkbox" id="prefMdShowProperties" checked>
-                    </label>
-                    <label class="pref-toggle">
-                      <span>Recolher seções por título</span>
-                      <input type="checkbox" id="prefMdFoldHeadings" checked>
-                    </label>
-                    <div class="pill-menu-divider" id="mdFolderSectionDivider" hidden></div>
-                    <div class="opt-subgroup" id="mdNotesFolderGroup" hidden>
-                      <p class="pill-menu-heading">IMAGENS E LINKS EM NOTAS (.MD)</p>
-                      <p class="opt-hint" id="mdNotesFolderStatus">Conecte uma pasta para exibir imagens e abrir menções entre notas <code>.md</code>. Tudo o mais continua funcionando normalmente.</p>
-                      <div class="md-folder-help-row">
-                        <button type="button" class="link-reset-btn md-folder-info-btn" id="mdFolderInfoBtn" aria-expanded="false" aria-controls="mdFolderInfoBox">
-                          <span>Como funciona?</span>
-                          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"/></svg>
-                        </button>
-                        <button type="button" class="link-reset-btn md-folder-example-btn" id="mdFolderExampleBtn">Veja um exemplo</button>
-                      </div>
-                      <div class="md-folder-info-box" id="mdFolderInfoBox" hidden>
-                        <ul>
-                          <li><strong>Imagens e conexões:</strong> mostra imagens externas e abre menções entre arquivos <code>.md</code> que vivem na mesma pasta.</li>
-                          <li><strong>Seus arquivos ficam seguros:</strong> durante a leitura nada é alterado — o Releaf só modifica algo se você realmente mandar.</li>
-                          <li><strong>O resto segue normal:</strong> arquivos avulsos abrem sem precisar conectar pasta.</li>
-                        </ul>
-                      </div>
-                      <div class="md-folder-actions">
-                        <button type="button" class="btn btn-ghost sm" id="mdPickNotesFolderBtn">Escolher pasta…</button>
-                        <button type="button" class="btn btn-ghost sm" id="mdReauthNotesFolderBtn" hidden>Autorizar acesso</button>
-                        <button type="button" class="btn btn-ghost sm danger-text" id="mdClearNotesFolderBtn" hidden>Desconectar</button>
-                      </div>
-                    </div>
-                  </div>
-                  <label class="pref-toggle">
-                    <span>Hifenização automática</span>
-                    <input type="checkbox" id="prefEbookHyphenate" checked>
-                  </label>
-                  <label class="pref-toggle" id="prefEbookPreserveStylesRow">
-                    <span>Respeitar estilo original do livro</span>
-                    <input type="checkbox" id="prefEbookPreserveStyles" checked>
-                  </label>
-                  <div class="pill-menu-divider"></div>
-                  <p class="pill-menu-heading">CONFORTO E NAVEGAÇÃO</p>
-                  <label class="pref-toggle">
-                    <span>Suavizar imagens no modo escuro</span>
-                    <input type="checkbox" id="prefEbookDimImages" checked>
-                  </label>
-                  <label class="pref-toggle">
-                    <span>Inverter imagens claras no modo escuro</span>
-                    <input type="checkbox" id="prefEbookInvertImages">
-                  </label>
-                  <label class="pref-toggle">
-                    <span>Guia de foco (régua de leitura)</span>
-                    <input type="checkbox" id="prefEbookRuler">
-                  </label>
-                  <div class="opt-row-inline" id="prefEbookTapRow">
-                    <span class="opt-row-label">Toque lateral</span>
-                    <div class="seg-group" role="group" aria-label="Modo de toque lateral">
-                      <button type="button" class="seg-btn is-active" data-ebook-tap="standard">Padrão</button>
-                      <button type="button" class="seg-btn" data-ebook-tap="lefthanded">Canhoto</button>
-                      <button type="button" class="seg-btn" data-ebook-tap="off">Off</button>
-                    </div>
-                  </div>
-                  <div class="opt-row-inline" id="prefEbookRotateRow">
-                    <span class="opt-row-label">Rotação</span>
-                    <div class="seg-group" role="group" aria-label="Rotacionar página">
-                      <button type="button" class="icon-btn sm" id="rfRotateLeftBtn" title="Girar 90° à esquerda" aria-label="Girar 90° à esquerda">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
-                      </button>
-                      <button type="button" class="zoom-readout" id="rfRotateResetBtn" title="Restaurar rotação (0°)">0°</button>
-                      <button type="button" class="icon-btn sm" id="rfRotateRightBtn" title="Girar 90° à direita" aria-label="Girar 90° à direita">
-                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
-                      </button>
-                    </div>
+                  <div class="md-folder-actions">
+                    <button type="button" class="btn btn-ghost sm" id="mdPickNotesFolderBtn">Escolher pasta…</button>
+                    <button type="button" class="btn btn-ghost sm" id="mdReauthNotesFolderBtn" hidden>Autorizar acesso</button>
+                    <button type="button" class="btn btn-ghost sm danger-text" id="mdClearNotesFolderBtn" hidden>Desconectar</button>
                   </div>
                 </div>
               </div>
@@ -1650,24 +1674,16 @@
             <details class="opt-section" id="optSectionInterface" name="read-settings-acc">
               <summary class="opt-summary">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
-                <span>Tela e barra superior</span>
+                <span>Interface e atalhos</span>
               </summary>
               <div class="opt-body">
                 <p class="pill-menu-heading">TEMA DO APP</p>
                 <div class="opt-padded">
-                  <div class="choice-row icon-choice-row" role="group" aria-label="Tema do app">
-                    <button type="button" class="choice-chip icon-chip is-active" data-theme-pick="auto" title="Automático" aria-label="Tema Automático">
-                      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor" stroke="none"/></svg>
-                    </button>
-                    <button type="button" class="choice-chip icon-chip" data-theme-pick="dark" title="Escuro" aria-label="Tema Escuro">
-                      <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-                    </button>
-                    <button type="button" class="choice-chip icon-chip" data-theme-pick="light" title="Claro" aria-label="Tema Claro">
-                      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
-                    </button>
-                    <button type="button" class="choice-chip icon-chip" data-theme-pick="sepia" title="Sépia" aria-label="Tema Sépia">
-                      <svg viewBox="0 0 24 24"><path d="M12 5v3M5.6 10.6l2.1 2.1M18.4 10.6l-2.1 2.1M3 18h18M7 18a5 5 0 0 1 10 0"/></svg>
-                    </button>
+                  <div class="seg-group" role="group" aria-label="Tema do app">
+                    <button type="button" class="seg-btn is-active" data-theme-pick="auto">Auto</button>
+                    <button type="button" class="seg-btn" data-theme-pick="dark">Escuro</button>
+                    <button type="button" class="seg-btn" data-theme-pick="light">Claro</button>
+                    <button type="button" class="seg-btn" data-theme-pick="sepia">Sépia</button>
                   </div>
                 </div>
 
@@ -1715,43 +1731,26 @@
                     <input type="checkbox" id="prefTopbarPin">
                   </label>
                 </div>
-              </div>
-            </details>
 
-            <details class="opt-section" id="optSectionRec" name="read-settings-acc">
-              <summary class="opt-summary">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9Z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8Z"/></svg>
-                <span>Desenho inteligente</span>
-                <span class="opt-badge">beta</span>
-              </summary>
-              <div class="opt-body">
-                <p class="opt-hint">Transforma traços à mão livre em formas geométricas limpas (linhas, setas, retângulos, elipses e triângulos).</p>
-                <label class="pref-toggle">
-                  <span>Reconhecer formas</span>
-                  <input type="checkbox" id="prefRecShapes">
-                </label>
-              </div>
-            </details>
-
-            <details class="opt-section hide-touch" id="optSectionShortcuts" name="read-settings-acc">
-              <summary class="opt-summary">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
-                <span>Atalhos de teclado</span>
-              </summary>
-              <div class="opt-body">
-                <ul class="shortcut-list">
-                  <li><span>Buscar no documento</span><kbd>⌘F</kbd></li>
-                  <li><span>Tela cheia</span><kbd>F</kbd></li>
-                  <li><span>Marcar página</span><kbd>B</kbd></li>
-                  <li><span>Abrir anotações</span><kbd>A</kbd></li>
-                  <li><span>Selecionar / Mover página</span><kbd>V / M</kbd></li>
-                  <li><span>Destaque / Caneta / Formas</span><kbd>H / P / S</kbd></li>
-                  <li><span>Comentário / Borracha</span><kbd>N / E</kbd></li>
-                  <li><span>Desfazer / Refazer</span><kbd>⌘Z / ⌘⇧Z</kbd></li>
-                  <li><span>Painel esquerdo / direito</span><kbd>[ / ]</kbd></li>
-                  <li><span>Busca rápida</span><kbd>⌘K</kbd></li>
-                  <li><span>Página anterior / próxima</span><kbd>← / →</kbd></li>
-                </ul>
+                <div class="opt-subgroup hide-touch">
+                  <div class="pill-menu-divider"></div>
+                  <details class="opt-sub-disclosure" id="optSectionShortcuts">
+                    <summary>Atalhos de teclado</summary>
+                    <ul class="shortcut-list">
+                      <li><span>Buscar no documento</span><kbd>⌘F</kbd></li>
+                      <li><span>Tela cheia</span><kbd>F</kbd></li>
+                      <li><span>Marcar página</span><kbd>B</kbd></li>
+                      <li><span>Abrir anotações</span><kbd>A</kbd></li>
+                      <li><span>Selecionar / Mover página</span><kbd>V / M</kbd></li>
+                      <li><span>Destaque / Caneta / Formas</span><kbd>H / P / S</kbd></li>
+                      <li><span>Comentário / Borracha</span><kbd>N / E</kbd></li>
+                      <li><span>Desfazer / Refazer</span><kbd>⌘Z / ⌘⇧Z</kbd></li>
+                      <li><span>Painel esquerdo / direito</span><kbd>[ / ]</kbd></li>
+                      <li><span>Busca rápida</span><kbd>⌘K</kbd></li>
+                      <li><span>Página anterior / próxima</span><kbd>← / →</kbd></li>
+                    </ul>
+                  </details>
+                </div>
               </div>
             </details>
           </div>
@@ -1979,70 +1978,65 @@
   </div>
 
   <div class="pill-popover pill-popover-menu" id="pillMorePopover" role="menu" aria-label="Opções" hidden>
-    <button type="button" class="pill-menu-item" id="pillSearchBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-      <span>Buscar texto</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillViewBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h6M7 4l-4 16M7 4l4 16M4.5 14h5M15 20v-7a3 3 0 0 1 6 0v7M15 16h6"/></svg>
-      <span>Aparência e leitura</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillBookmarkBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
-      <span id="pillBookmarkLabel">Marcar página</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillBookInfoBtn" role="menuitem" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"/></svg>
-      <span id="pillBookInfoLabel">Sobre o livro</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillTtsBtn" role="menuitem" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
-      <span>Ouvir em voz alta</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillToggleBalloonsBtn" role="menuitem" aria-pressed="true" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-      <span id="pillToggleBalloonsLabel">Ocultar balões de comentários</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillPinTopbarBtn" role="menuitem" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
-      <span id="pillPinTopbarLabel">Fixar barra superior</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillFullscreenBtn" role="menuitem" aria-pressed="false">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
-      <span id="pillFullscreenLabel">Tela cheia</span>
-    </button>
-    <div class="pill-menu-divider"></div>
-    <button type="button" class="pill-menu-item" id="pillAnnotsListBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
-      <span>Anotações</span>
-      <span class="count-pill" id="pillMoreAnnotCount" hidden>0</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="toggleDocShelfBtn" role="menuitem" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-      <span id="toggleDocShelfLabel">Guardar na estante</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pinDocOfflineBtn" role="menuitem" hidden>
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-      <span id="pinDocOfflineLabel">Salvar cópia no aparelho</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillOpenFileBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-      <span>Abrir outro arquivo…</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillPrintBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-      <span>Imprimir</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillExportHubBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-      <span>Exportar e compartilhar…</span>
-    </button>
-    <div id="pillRecentDocsGroup" hidden>
-      <div class="pill-menu-divider"></div>
-      <p class="pill-menu-heading">RECENTES</p>
-      <div class="pill-recent-list" id="pillRecentDocsList"></div>
+    <div class="pill-menu-group" id="pillGroupDoc">
+      <p class="pill-menu-heading">DOCUMENTO</p>
+      <button type="button" class="pill-menu-item" id="pillSearchBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>Buscar texto</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillViewBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h6M7 4l-4 16M7 4l4 16M4.5 14h5M15 20v-7a3 3 0 0 1 6 0v7M15 16h6"/></svg>
+        <span>Aparência e leitura</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillBookmarkBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1Z"/></svg>
+        <span id="pillBookmarkLabel">Marcar página</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillAnnotsListBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+        <span>Anotações</span>
+        <span class="count-pill" id="pillMoreAnnotCount" hidden>0</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillToggleBalloonsBtn" role="menuitem" aria-pressed="true" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        <span id="pillToggleBalloonsLabel">Ocultar balões de comentários</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillTtsBtn" role="menuitem" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+        <span>Ouvir em voz alta</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillBookInfoBtn" role="menuitem" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"/></svg>
+        <span id="pillBookInfoLabel">Sobre o livro</span>
+      </button>
     </div>
-    <div id="pillPdfModesGroup">
+
+    <div class="pill-menu-group" id="pillGroupOutput">
+      <div class="pill-menu-divider"></div>
+      <p class="pill-menu-heading">ESTANTE E SAÍDA</p>
+      <button type="button" class="pill-menu-item" id="toggleDocShelfBtn" role="menuitem" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span id="toggleDocShelfLabel">Guardar na estante</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pinDocOfflineBtn" role="menuitem" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        <span id="pinDocOfflineLabel">Salvar cópia no aparelho</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillPrintBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+        <span>Imprimir</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillExportHubBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Exportar e compartilhar…</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillOpenFileBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Abrir outro arquivo…</span>
+      </button>
+    </div>
+
+    <div class="pill-menu-group" id="pillPdfModesGroup">
       <div class="pill-menu-divider"></div>
       <p class="pill-menu-heading">UTILITÁRIOS PDF</p>
       <button type="button" class="pill-menu-item" id="pillModeExtractBtn" role="menuitem">
@@ -2058,15 +2052,33 @@
         <span>Juntar PDFs</span>
       </button>
     </div>
-    <div class="pill-menu-divider"></div>
-    <button type="button" class="pill-menu-item" id="pillInspectorBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>
-      <span>Preferências</span>
-    </button>
-    <button type="button" class="pill-menu-item" id="pillManualBtn" role="menuitem">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>
-      <span>Manual de ajuda</span>
-    </button>
+
+    <div class="pill-menu-group" id="pillRecentDocsGroup" hidden>
+      <div class="pill-menu-divider"></div>
+      <p class="pill-menu-heading">RECENTES</p>
+      <div class="pill-recent-list" id="pillRecentDocsList"></div>
+    </div>
+
+    <div class="pill-menu-group" id="pillGroupApp">
+      <div class="pill-menu-divider"></div>
+      <p class="pill-menu-heading">JANELA E AJUSTES</p>
+      <button type="button" class="pill-menu-item" id="pillFullscreenBtn" role="menuitem" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+        <span id="pillFullscreenLabel">Tela cheia</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillPinTopbarBtn" role="menuitem" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></svg>
+        <span id="pillPinTopbarLabel">Fixar barra superior</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillInspectorBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.41 1H21a2 2 0 1 1 0 4h-.09c-.64 0-1.15.4-1.51 1Z"/></svg>
+        <span>Preferências</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillManualBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><circle cx="12" cy="17" r="0.8" fill="currentColor" stroke="none"/></svg>
+        <span>Manual de ajuda</span>
+      </button>
+    </div>
   </div>
 
   <form class="pill-popover pill-jump-popover" id="pillJumpPopover" role="dialog" aria-label="Ir para página" hidden>
@@ -2110,80 +2122,86 @@
     <span class="book-ctx-status" id="bookCtxStatus"></span>
   </div>
   <div class="pill-menu-divider"></div>
-  <button type="button" class="pill-menu-item" id="bookCtxOpenBtn" role="menuitem">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
-    <span id="bookCtxOpenLabel">Abrir livro</span>
-  </button>
-  <button type="button" class="pill-menu-item" id="bookCtxOpenWindowBtn" role="menuitem">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v5h5M9 14l6-6"/></svg>
-    <span>Abrir em nova janela</span>
-  </button>
-  <button type="button" class="pill-menu-item" id="bookCtxPinBtn" role="menuitem" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>
-    <span id="bookCtxPinLabel">Manter sempre offline</span>
-  </button>
-  <button type="button" class="pill-menu-item" id="bookCtxUploadCloudBtn" role="menuitem" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/><path d="M12 15v-5m-2.2 2.2L12 10l2.2 2.2"/></svg>
-    <span id="bookCtxUploadCloudLabel">Enviar para a nuvem</span>
-  </button>
-  <button type="button" class="pill-menu-item" id="bookCtxRemoveCloudBtn" role="menuitem" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/><path d="M9.5 13h5"/></svg>
-    <span>Remover cópia da nuvem</span>
-  </button>
-  <button type="button" class="pill-menu-item" id="bookCtxFreeSpaceBtn" role="menuitem" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-    <span id="bookCtxFreeSpaceLabel">Liberar espaço</span>
-  </button>
-  <div class="pill-menu-divider"></div>
-  <button type="button" class="pill-menu-item" id="bookCtxPrintBtn" role="menuitem">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-    <span>Imprimir</span>
-  </button>
-  <button type="button" class="pill-menu-item" id="bookCtxExportMdBtn" role="menuitem" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
-    <span>Exportar notas (.md)</span>
-  </button>
-  <button type="button" class="pill-menu-item" id="bookCtxExportPdfBtn" role="menuitem" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-    <span>Exportar PDF anotado</span>
-  </button>
-  <details class="book-ctx-sub" id="bookCtxPdfTools" hidden>
-    <summary class="pill-menu-item">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
-      <span>Editar PDF</span>
-    </summary>
-    <div class="book-ctx-sub-items">
-      <button type="button" class="pill-menu-item" id="bookCtxExtractBtn" role="menuitem">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 14l2 2 4-4"/></svg>
-        <span>Extrair páginas</span>
-      </button>
-      <button type="button" class="pill-menu-item" id="bookCtxSplitBtn" role="menuitem">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg>
-        <span>Dividir PDF</span>
-      </button>
-      <button type="button" class="pill-menu-item" id="bookCtxJoinBtn" role="menuitem">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/></svg>
-        <span>Juntar com outros PDFs</span>
-      </button>
-    </div>
-  </details>
-  <div class="pill-menu-divider"></div>
-  <button type="button" class="pill-menu-item" id="bookCtxToggleShelfBtn" role="menuitem" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-    <span id="bookCtxToggleShelfLabel">Guardar na estante</span>
-  </button>
-  <div class="book-ctx-category-row" id="bookCtxCategoryGroup" role="group" aria-label="Tipo de documento">
-    <span class="book-ctx-cat-label">Tipo</span>
-    <div class="seg-group">
-      <button type="button" class="seg-btn" data-book-ctx-cat="reading" aria-pressed="false">Leitura</button>
-      <button type="button" class="seg-btn" data-book-ctx-cat="article" aria-pressed="false">Artigo</button>
-      <button type="button" class="seg-btn" data-book-ctx-cat="document" aria-pressed="false">Rápido</button>
-    </div>
+  <div class="pill-menu-group">
+    <p class="pill-menu-heading">ABRIR</p>
+    <button type="button" class="pill-menu-item" id="bookCtxOpenBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
+      <span id="bookCtxOpenLabel">Abrir livro</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="bookCtxOpenWindowBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v5h5M9 14l6-6"/></svg>
+      <span>Abrir em nova janela</span>
+    </button>
   </div>
-  <button type="button" class="pill-menu-item" id="bookCtxGuideBtn" role="menuitem">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5.5M12 7.5h.01"/></svg>
-    <span>Onde ficam seus arquivos?</span>
-  </button>
+  <div class="pill-menu-divider"></div>
+  <div class="pill-menu-group">
+    <p class="pill-menu-heading">ESTANTE E OFFLINE</p>
+    <button type="button" class="pill-menu-item" id="bookCtxToggleShelfBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span id="bookCtxToggleShelfLabel">Guardar na estante</span>
+    </button>
+    <div class="book-ctx-category-row" id="bookCtxCategoryGroup" role="group" aria-label="Tipo de documento">
+      <span class="book-ctx-cat-label">Tipo</span>
+      <div class="seg-group">
+        <button type="button" class="seg-btn" data-book-ctx-cat="reading" aria-pressed="false">Leitura</button>
+        <button type="button" class="seg-btn" data-book-ctx-cat="article" aria-pressed="false">Artigo</button>
+        <button type="button" class="seg-btn" data-book-ctx-cat="document" aria-pressed="false">Rápido</button>
+      </div>
+    </div>
+    <button type="button" class="pill-menu-item" id="bookCtxPinBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>
+      <span id="bookCtxPinLabel">Manter sempre offline</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="bookCtxUploadCloudBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/><path d="M12 15v-5m-2.2 2.2L12 10l2.2 2.2"/></svg>
+      <span id="bookCtxUploadCloudLabel">Enviar para a nuvem</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="bookCtxRemoveCloudBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 18h9.2a3.8 3.8 0 0 0 .5-7.56A5.2 5.2 0 0 0 7.1 9.05 4 4 0 0 0 7.5 18Z"/><path d="M9.5 13h5"/></svg>
+      <span>Remover cópia da nuvem</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="bookCtxFreeSpaceBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span id="bookCtxFreeSpaceLabel">Liberar espaço</span>
+    </button>
+  </div>
+  <div class="pill-menu-divider"></div>
+  <div class="pill-menu-group">
+    <p class="pill-menu-heading">EXPORTAR E PDF</p>
+    <button type="button" class="pill-menu-item" id="bookCtxPrintBtn" role="menuitem">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+      <span>Imprimir</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="bookCtxExportMdBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+      <span>Exportar notas (.md)</span>
+    </button>
+    <button type="button" class="pill-menu-item" id="bookCtxExportPdfBtn" role="menuitem" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span>Exportar PDF anotado</span>
+    </button>
+    <details class="book-ctx-sub" id="bookCtxPdfTools" hidden>
+      <summary class="pill-menu-item">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+        <span>Editar PDF</span>
+      </summary>
+      <div class="book-ctx-sub-items">
+        <button type="button" class="pill-menu-item" id="bookCtxExtractBtn" role="menuitem">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M9 14l2 2 4-4"/></svg>
+          <span>Extrair páginas</span>
+        </button>
+        <button type="button" class="pill-menu-item" id="bookCtxSplitBtn" role="menuitem">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4 8.12 15.88M14.47 14.48 20 20M8.12 8.12 12 12"/></svg>
+          <span>Dividir PDF</span>
+        </button>
+        <button type="button" class="pill-menu-item" id="bookCtxJoinBtn" role="menuitem">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="2"/><rect x="13" y="4" width="8" height="16" rx="2"/></svg>
+          <span>Juntar com outros PDFs</span>
+        </button>
+      </div>
+    </details>
+  </div>
+  <div class="pill-menu-divider"></div>
   <button type="button" class="pill-menu-item danger-text" id="bookCtxDeleteBtn" role="menuitem">
     <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
     <span id="bookCtxDeleteLabel">Tirar da estante</span>

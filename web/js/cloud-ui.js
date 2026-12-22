@@ -361,16 +361,16 @@ export function initCloudUI({
     const panel = $("libSettingsPanel");
     const backdrop = $("libSettingsBackdrop");
     const btn = $("libSettingsBtn");
-    const storageDetails = $("libStorageDetails");
+    const shelfCloudDetails = $("libShelfCloudDetails");
     if (panel) panel.hidden = false;
     if (backdrop) backdrop.hidden = false;
     if (btn) {
       btn.setAttribute("aria-expanded", "true");
       btn.classList.add("is-active");
     }
-    if (storageDetails) storageDetails.open = true;
+    if (shelfCloudDetails) shelfCloudDetails.open = true;
     requestAnimationFrame(() => {
-      $("cloudLibrarySettingsSection")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      $("cloudBooksAutoCheck")?.scrollIntoView({ behavior: "smooth", block: "nearest" });
       $("cloudBooksAutoCheck")?.focus();
     });
   });

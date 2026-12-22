@@ -19,7 +19,7 @@ O Releaf foi desenhado para a interface sair da frente quando você começa a le
 Toque em **`Aa`** para escolher:
 
 - **Aparência da página:** *Original*, *Sépia*, *Escuro* ou *Noturno*. Nos temas escuros, você ainda ajusta a **Intensidade da letra** para suavizar o contraste do jeito que seus olhos preferirem.
-- **Interface:** *Auto* (acompanha o sistema), *Escuro*, *Claro* ou *Sépia*. Em **Configurações → Aparência** (ou em *Preferências → Tela e barra superior*) você também escolhe a cor de destaque (**Verde** ou **Índigo**).
+- **Interface:** *Auto* (acompanha o sistema), *Escuro*, *Claro* ou *Sépia*. Em **Configurações → Aparência** (ou em *Preferências → Interface e atalhos*) você também escolhe a cor de destaque (**Verde** ou **Índigo**).
 
 > [!tip] Cada formato lembra suas próprias escolhas
 > **PDF**, **EPUB** e **Markdown / TXT** guardam separadamente a cor da página e as preferências de leitura. Deixar uma nota `.md` em modo escuro com fonte mono não altera o visual do seu romance em EPUB nem o dos seus PDFs.

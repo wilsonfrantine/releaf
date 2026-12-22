@@ -64,13 +64,13 @@ Para levar notas e até livros entre celular e computador com mais facilidade:
 
 ## Usar sem internet e instalar como aplicativo
 
-Depois da primeira visita, o Releaf funciona normalmente **mesmo sem internet**. Se o seu navegador mostrar o botão **Instalar** (no topo ou em **Configurações → Estante e nuvem**), vale instalar: o Releaf abre em janela própria, direto no celular ou computador, como um aplicativo de leitura dedicado.
+Depois da primeira visita, o Releaf funciona normalmente **mesmo sem internet**. Se o seu navegador mostrar o botão **Instalar** (no topo ou em **Configurações → Ajuda e referência**), vale instalar: o Releaf abre em janela própria, direto no celular ou computador, como um aplicativo de leitura dedicado.
 
 ---
 
 ## Limpar ou apagar dados com segurança
 
-Você tem controle separado sobre cada nível de limpeza (em **Configurações → Armazenamento**):
+Você tem controle separado sobre cada nível de limpeza (em **Configurações → Armazenamento e backup**):
 
 - **Tirar da estante** (no menu do livro): apenas devolve o item para **Recentes**, mantendo suas notas.
 - **Liberar recentes:** limpa só cópias temporárias de arquivos antigos.
