@@ -491,13 +491,6 @@
       <header class="home-hero-head" id="homeHeroHead">
         <h1 class="home-greeting" id="homeGreeting">Olá.</h1>
         <p class="home-greeting-sub" id="homeGreetingSub">Traga um livro, artigo ou documento para ler com calma.</p>
-        <div class="home-resume-row" id="homeResumeRow" hidden>
-          <button type="button" class="home-resume-pill" id="homeResumePill">
-            <span class="home-resume-dot" aria-hidden="true">▸</span>
-            <span class="home-resume-label">Continuar <strong id="homeResumeTitle"></strong></span>
-            <span class="home-resume-meta" id="homeResumeMeta"></span>
-          </button>
-        </div>
         <div class="home-suggest-banner" id="homeShelfSuggestBanner" role="status" aria-live="polite" hidden>
           <span class="home-suggest-text">Guardar <strong id="homeShelfSuggestTitle"></strong> na estante?</span>
           <div class="home-suggest-actions">
@@ -510,6 +503,21 @@
       <section class="home-shelf" id="homeShelfSection" aria-label="Estante local" hidden>
         <div class="shelf-toolbar">
           <div class="shelf-toolbar-left">
+            <div class="shelf-tabs" id="libTabs" role="tablist" aria-label="Seções da biblioteca" hidden>
+              <button type="button" class="shelf-tab is-active" id="libTabShelfBtn" role="tab" data-lib-tab="shelf" aria-selected="true" aria-controls="libGrid" title="Estante">
+                <span class="shelf-tab-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                </span>
+                <span class="shelf-tab-label"><span class="shelf-tab-label-inner">Estante</span></span>
+              </button>
+              <button type="button" class="shelf-tab" id="libTabRecentsBtn" role="tab" data-lib-tab="recents" aria-selected="false" aria-controls="libGrid" title="Recentes">
+                <span class="shelf-tab-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+                  <span class="shelf-recents-dot" id="libRecentsDot" hidden></span>
+                </span>
+                <span class="shelf-tab-label"><span class="shelf-tab-label-inner">Recentes</span></span>
+              </button>
+            </div>
             <div class="lib-search-wrap">
               <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
               <input type="search" id="libSearchInput" placeholder="Buscar título, autor ou arquivo…" autocomplete="off">
@@ -519,27 +527,12 @@
             </button>
           </div>
           <div class="shelf-toolbar-right">
-            <button type="button" class="annots-bar-btn shelf-recents-btn" id="libRecentsToggleBtn" aria-expanded="false" aria-controls="libRecentsPopover" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
-              <span>Recentes</span>
-              <span class="shelf-recents-dot" id="libRecentsDot" aria-hidden="true" hidden></span>
-            </button>
             <button type="button" class="annots-bar-btn shelf-filter-btn" id="libFilterToggleBtn" aria-expanded="false" aria-controls="libFilterPanel">
               <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
               <span id="libFilterBtnLabel">Filtros</span>
             </button>
             <span class="lib-storage-info" id="libStorageInfo">0 arquivos</span>
           </div>
-        </div>
-
-        <div class="lib-recents-popover" id="libRecentsPopover" role="region" aria-label="Arquivos recentes" hidden>
-          <div class="lib-recents-popover-head">
-            <span class="lib-recents-popover-title">Últimos arquivos abertos</span>
-            <button type="button" class="icon-btn lib-recents-close-btn" id="libRecentsCloseBtn" aria-label="Fechar recentes">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
-            </button>
-          </div>
-          <div class="lib-recents-list" id="libRecentsList" role="list"></div>
         </div>
 
         <div class="shelf-filter-panel" id="libFilterPanel" hidden>
@@ -572,7 +565,7 @@
           </svg>
           <span>Carregando estante…</span>
         </div>
-        <div class="lib-grid" id="libGrid"></div>
+        <div class="lib-grid" id="libGrid" role="tabpanel" aria-labelledby="libTabShelfBtn"></div>
         <div class="lib-empty" id="libEmptyState" hidden>
           <p class="lib-empty-msg" id="libEmptyMsg">Não encontramos nada com esses filtros.</p>
           <div class="lib-empty-actions">

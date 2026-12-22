@@ -1863,8 +1863,126 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   display: flex;
   align-items: center;
   gap: 8px;
-  flex: 1 1 260px;
+  flex: 1 1 320px;
   min-width: 0;
+}
+/* ── Home expandable tabs (Estante ↔ Recentes; ready for Descobrir) ── */
+.shelf-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 38px;
+  padding: 3px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  box-shadow: var(--shadow-sm);
+  flex: none;
+}
+.shelf-tabs[hidden] {
+  display: none !important;
+}
+.shelf-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  height: 30px;
+  min-width: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.16s var(--ease), color 0.16s var(--ease), padding 0.22s var(--ease), gap 0.22s var(--ease);
+}
+.shelf-tab-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.shelf-tab-icon svg {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.shelf-tab-icon .shelf-recents-dot {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--accent);
+  box-shadow: 0 0 0 1.5px var(--bg-surface);
+}
+.shelf-tab-icon .shelf-recents-dot[hidden] {
+  display: none !important;
+}
+.shelf-tab-label {
+  display: grid;
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition: grid-template-columns 0.22s var(--ease), opacity 0.16s var(--ease);
+}
+.shelf-tab-label-inner {
+  overflow: hidden;
+  white-space: nowrap;
+}
+.shelf-tab.is-active,
+.shelf-tab:hover,
+.shelf-tab:focus-visible {
+  gap: 6px;
+  padding: 0 12px;
+}
+.shelf-tab.is-active .shelf-tab-label,
+.shelf-tab:hover .shelf-tab-label,
+.shelf-tab:focus-visible .shelf-tab-label {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+.shelf-tab:hover:not(.is-active) {
+  background: var(--bg-hover);
+  color: var(--ink);
+}
+.shelf-tab.is-active {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.shelf-tab:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 1px;
+}
+@media (hover: none), (pointer: coarse) {
+  .shelf-tab {
+    gap: 6px;
+    padding: 0 11px;
+  }
+  .shelf-tab-label {
+    grid-template-columns: 1fr;
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shelf-tab,
+  .shelf-tab-label {
+    transition: none;
+  }
 }
 .shelf-view-btn {
   width: 38px;
@@ -8867,9 +8985,10 @@ button.lib-status-badge.is-notes-only:hover {
   }
   .shelf-toolbar-left {
     flex: 1 1 100%;
+    flex-wrap: wrap;
   }
   .shelf-toolbar .lib-search-wrap {
-    flex: 1 1 180px;
+    flex: 1 1 160px;
     max-width: none;
   }
   .shelf-filter-panel .seg-group {
@@ -9766,64 +9885,6 @@ button.lib-status-badge.is-notes-only:hover {
   line-height: 1.45;
 }
 
-.home-resume-row {
-  margin-top: 6px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.home-resume-row[hidden] {
-  display: none !important;
-}
-.home-resume-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  max-width: 100%;
-  padding: 6px 14px 6px 8px;
-  border-radius: 999px;
-  border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--border));
-  background: var(--accent-soft);
-  color: var(--ink);
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background-color 0.15s var(--ease), border-color 0.15s var(--ease), transform 0.12s var(--ease);
-}
-.home-resume-pill:hover {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
-  transform: translateY(-1px);
-}
-.home-resume-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
-  display: grid;
-  place-items: center;
-  font-size: 10px;
-  flex: none;
-}
-.home-resume-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.home-resume-label strong {
-  font-weight: 600;
-}
-.home-resume-meta {
-  flex: none;
-  font-family: var(--mono);
-  font-size: 11px;
-  color: var(--ink-muted);
-}
-
 .home-welcome-bar {
   display: flex;
   align-items: center;
@@ -9880,6 +9941,71 @@ button.lib-status-badge.is-notes-only:hover {
   color: var(--accent);
   font-size: 10.5px;
   font-weight: 600;
+}
+.lib-card.is-ongoing-reading:not(.is-current-doc) .lib-cover {
+  box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 48%, transparent), 0 10px 24px -8px rgba(15, 23, 42, 0.22);
+}
+.lib-reading-badge {
+  position: absolute;
+  left: 7px;
+  top: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
+  backdrop-filter: blur(6px);
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  pointer-events: none;
+  z-index: 2;
+}
+.lib-grid[data-view="compact"] .lib-reading-badge {
+  display: none;
+}
+.lib-list-reading-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+.lib-card-foot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+.lib-card-save-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
+  background: transparent;
+  color: var(--accent);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.25;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.14s var(--ease), color 0.14s var(--ease), border-color 0.14s var(--ease);
+}
+.lib-card-save-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+.lib-grid[data-view="compact"] .lib-card-save-btn {
+  padding: 2px 6px;
+  font-size: 10px;
 }
 
 .export-hub-dialog {
@@ -10108,152 +10234,7 @@ button.lib-status-badge.is-notes-only:hover {
   .lookup-popover.is-mobile-sheet .lookup-footer .btn { min-height: 40px; }
 }
 
-/* ── Home Recents Popover & Two-Section Search (v0.24.0) ──────────── */
-.shelf-recents-btn {
-  position: relative;
-}
-
-.shelf-recents-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--accent);
-  opacity: 0.78;
-  flex-shrink: 0;
-}
-
-.lib-recents-popover {
-  margin: 0 0 14px;
-  padding: 10px 12px 12px;
-  border: 1px solid var(--line, rgba(128, 128, 128, 0.22));
-  border-radius: 12px;
-  background: var(--bg-surface);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.1);
-}
-
-.lib-recents-popover-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 8px;
-}
-
-.lib-recents-popover-title {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: var(--ink-muted, var(--text-muted));
-}
-
-.lib-recents-close-btn {
-  width: 28px;
-  height: 28px;
-}
-
-.lib-recents-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 8px;
-  max-height: 320px;
-  overflow-y: auto;
-  padding-right: 2px;
-}
-
-.lib-recent-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 9px;
-  background: var(--bg-surface-2, rgba(128, 128, 128, 0.06));
-  transition: background-color 0.14s ease;
-}
-
-.lib-recent-row:hover {
-  background: var(--bg-hover, rgba(128, 128, 128, 0.12));
-}
-
-.lib-recent-row.is-current-doc {
-  box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-
-.lib-recent-row-main {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.lib-recent-thumb {
-  position: relative;
-  flex: 0 0 38px;
-  width: 38px;
-  aspect-ratio: 3 / 4;
-  border-radius: 5px;
-  overflow: hidden;
-  background: var(--bg-surface);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
-}
-
-.lib-recent-thumb .lib-cover {
-  width: 100%;
-  height: 100%;
-  border-radius: 0;
-}
-
-.lib-recent-thumb .lib-fmt-badge {
-  display: none;
-}
-
-.lib-recent-body {
-  flex: 1 1 auto;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.lib-recent-title {
-  font-size: 0.82rem;
-  font-weight: 550;
-  line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lib-recent-meta {
-  font-size: 0.7rem;
-  color: var(--ink-muted, var(--text-muted));
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.lib-recent-save-btn {
-  flex: 0 0 auto;
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong, var(--accent));
-  background: transparent;
-  color: var(--accent);
-  font-size: 0.72rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 0.14s ease, color 0.14s ease;
-}
-
-.lib-recent-save-btn:hover {
-  background: var(--accent);
-  color: #fff;
-}
-
+/* ── Home Recents Tab & Two-Section Search (v0.31.0) ──────────────── */
 .lib-empty-actions {
   display: flex;
   align-items: center;
@@ -10275,13 +10256,6 @@ button.lib-status-badge.is-notes-only:hover {
   color: var(--ink-muted, var(--text-muted));
 }
 
-@media (max-width: 640px) {
-  .lib-recents-list {
-    grid-template-columns: 1fr;
-    max-height: 280px;
-  }
-}
-
 /* ── Home Shelf Suggestion Banner (v0.25.0) ────────────────────────── */
 .home-suggest-banner {
   display: inline-flex;
@@ -10298,6 +10272,10 @@ button.lib-status-badge.is-notes-only:hover {
   font-size: 0.8rem;
   color: var(--ink-soft, var(--text));
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+}
+.home-card.has-books .home-suggest-banner {
+  align-self: flex-start;
+  margin: 6px 0 0;
 }
 
 .home-suggest-text strong {

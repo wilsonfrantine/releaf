@@ -152,4 +152,30 @@ assert.equal(pickShelfSuggestionCandidate(sugItems)?.item.key, "newerBook");
 assert.equal(pickShelfSuggestionCandidate(sugItems, { preferredKey: "olderBook" })?.item.key, "olderBook");
 assert.equal(pickShelfSuggestionCandidate(sugItems.slice(0, 3)), null);
 
+// Library tab preferences and migration from legacy recentsOpen flag
+const stateMod = await import(pathToFileURL(path.resolve(__dirname, "../../web/js/state.js")).href);
+const { DEFAULT_LIBRARY_PREFS, LIB_TABS, loadLibraryPrefs } = stateMod;
+assert.deepEqual(LIB_TABS, ["shelf", "recents"]);
+assert.equal(DEFAULT_LIBRARY_PREFS.activeTab, "shelf");
+
+const prevLocalStorage = globalThis.localStorage;
+const store = new Map();
+globalThis.localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+  removeItem: (k) => store.delete(k),
+};
+try {
+  assert.equal(loadLibraryPrefs().activeTab, "shelf");
+  store.set("releaf-library-prefs", JSON.stringify({ recentsOpen: true }));
+  assert.equal(loadLibraryPrefs().activeTab, "recents");
+  store.set("releaf-library-prefs", JSON.stringify({ activeTab: "recents" }));
+  assert.equal(loadLibraryPrefs().activeTab, "recents");
+  store.set("releaf-library-prefs", JSON.stringify({ activeTab: "invalido" }));
+  assert.equal(loadLibraryPrefs().activeTab, "shelf");
+} finally {
+  if (prevLocalStorage === undefined) delete globalThis.localStorage;
+  else globalThis.localStorage = prevLocalStorage;
+}
+
 console.log("shelf_policy.test.mjs: ok");

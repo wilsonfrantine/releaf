@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.30.0";
+export const APP_VERSION = "0.31.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -523,10 +523,10 @@ export const DEFAULT_LIBRARY_PREFS = {
   autoSave: true,
   cacheMaxMb: 500, // 250 | 500 | 1024 | 2048
   recentCollapsed: false,
-  // Estado aberto/fechado do popover de Recentes na barra da estante (persistido).
-  recentsOpen: false,
+  // Aba ativa na Home ("shelf" | "recents"; extensível para futura aba "discover").
+  activeTab: "shelf",
   // Recentes separados da Estante: novos arquivos abertos entram primeiro em Recentes.
-  // Desligar oculta a faixa de Recentes e volta ao comportamento clássico.
+  // Desligar oculta a aba de Recentes e volta ao comportamento clássico.
   showRecents: true,
   sortBy: "recent", // "recent" | "title" | "progress"
   viewMode: "covers", // "covers" | "compact" | "list"
@@ -534,6 +534,7 @@ export const DEFAULT_LIBRARY_PREFS = {
 
 const LIB_CACHE_LIMITS = [250, 500, 1024, 2048];
 const LIB_SORT_MODES = ["recent", "title", "progress"];
+export const LIB_TABS = ["shelf", "recents"];
 export const LIB_VIEW_MODES = ["covers", "compact", "list"];
 
 export function loadLibraryPrefs() {
@@ -541,6 +542,11 @@ export function loadLibraryPrefs() {
     const raw = localStorage.getItem("releaf-library-prefs");
     if (!raw) return { ...DEFAULT_LIBRARY_PREFS };
     const parsed = JSON.parse(raw);
+    const activeTab = LIB_TABS.includes(parsed?.activeTab)
+      ? parsed.activeTab
+      : parsed?.recentsOpen === true
+        ? "recents"
+        : DEFAULT_LIBRARY_PREFS.activeTab;
     return {
       autoSave:
         typeof parsed?.autoSave === "boolean"
@@ -553,10 +559,7 @@ export function loadLibraryPrefs() {
         typeof parsed?.recentCollapsed === "boolean"
           ? parsed.recentCollapsed
           : DEFAULT_LIBRARY_PREFS.recentCollapsed,
-      recentsOpen:
-        typeof parsed?.recentsOpen === "boolean"
-          ? parsed.recentsOpen
-          : DEFAULT_LIBRARY_PREFS.recentsOpen,
+      activeTab,
       showRecents:
         typeof parsed?.showRecents === "boolean"
           ? parsed.showRecents

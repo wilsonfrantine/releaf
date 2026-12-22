@@ -12,11 +12,10 @@ import {
   partitionShelfAndRecents,
   pickShelfSuggestionCandidate,
   selectRecentsMaintenance,
-  selectRecentsStripItems,
   sortEvictionCandidates,
   withShelfState,
 } from "./shelf-policy.js";
-import { LIB_VIEW_MODES, S, getDeviceMemoryProfile, saveLibraryPrefs } from "./state.js";
+import { LIB_TABS, LIB_VIEW_MODES, S, getDeviceMemoryProfile, saveLibraryPrefs } from "./state.js";
 import {
   docKey,
   estimateStorageUsage,
@@ -503,43 +502,37 @@ export class LibraryController {
     $("libSettingsCloseBtn")?.addEventListener("click", () => setSettingsDrawerOpen(false));
     $("libSettingsBackdrop")?.addEventListener("click", () => setSettingsDrawerOpen(false));
 
-    const setRecentsPopoverOpen = (open, { persist = true } = {}) => {
-      const pop = $("libRecentsPopover");
-      const btn = $("libRecentsToggleBtn");
-      const next = Boolean(open && S.libraryPrefs.showRecents);
-      if (persist && S.libraryPrefs.showRecents) {
-        S.libraryPrefs.recentsOpen = next;
-        saveLibraryPrefs(S.libraryPrefs);
-      }
-      if (pop) pop.hidden = !next;
-      if (btn) {
-        btn.setAttribute("aria-expanded", String(next));
-        btn.classList.toggle("is-active", next);
-      }
-      if (next) {
-        const filterPanel = $("libFilterPanel");
-        const filterBtn = $("libFilterToggleBtn");
-        if (filterPanel) filterPanel.hidden = true;
-        if (filterBtn) {
-          filterBtn.setAttribute("aria-expanded", "false");
-          filterBtn.classList.remove("is-active");
-        }
-      }
-    };
-    this._setRecentsPopoverOpen = setRecentsPopoverOpen;
-    $("libRecentsToggleBtn")?.addEventListener("click", () => {
-      const pop = $("libRecentsPopover");
-      setRecentsPopoverOpen(pop ? pop.hidden : false);
+    const tabBtns = [...document.querySelectorAll("[data-lib-tab]")];
+    for (const btn of tabBtns) {
+      btn.addEventListener("click", () => {
+        this.#setActiveTab(btn.dataset.libTab || "shelf");
+      });
+    }
+    $("libTabs")?.addEventListener("keydown", (e) => {
+      const keys = ["ArrowLeft", "ArrowRight", "Home", "End"];
+      if (!keys.includes(e.key)) return;
+      const visible = [...document.querySelectorAll("[data-lib-tab]")].filter((b) => !b.hidden);
+      if (visible.length < 2) return;
+      const idx = visible.indexOf(document.activeElement);
+      if (idx < 0) return;
+      e.preventDefault();
+      let nextIdx = idx;
+      if (e.key === "ArrowRight") nextIdx = (idx + 1) % visible.length;
+      else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + visible.length) % visible.length;
+      else if (e.key === "Home") nextIdx = 0;
+      else if (e.key === "End") nextIdx = visible.length - 1;
+      const target = visible[nextIdx];
+      if (target) this.#setActiveTab(target.dataset.libTab || "shelf", { focus: true });
     });
-    $("libRecentsCloseBtn")?.addEventListener("click", () => setRecentsPopoverOpen(false));
-    $("libOpenRecentsEmptyBtn")?.addEventListener("click", () => setRecentsPopoverOpen(true));
+    $("libOpenRecentsEmptyBtn")?.addEventListener("click", () => {
+      this.#setActiveTab("recents", { focus: true });
+    });
 
     $("libFilterToggleBtn")?.addEventListener("click", () => {
       const panel = $("libFilterPanel");
       const btn = $("libFilterToggleBtn");
       if (!panel || !btn) return;
       const open = panel.hidden;
-      if (open) setRecentsPopoverOpen(false);
       panel.hidden = !open;
       btn.setAttribute("aria-expanded", String(open));
       btn.classList.toggle("is-active", open);
@@ -602,7 +595,10 @@ export class LibraryController {
     $("libShowRecentsCheck")?.addEventListener("change", (e) => {
       S.libraryPrefs.showRecents = Boolean(e.target.checked);
       saveLibraryPrefs(S.libraryPrefs);
-      if (!S.libraryPrefs.showRecents) setRecentsPopoverOpen(false, { persist: false });
+      if (!S.libraryPrefs.showRecents && S.libraryPrefs.activeTab !== "shelf") {
+        this.#setActiveTab("shelf", { persist: false });
+        return;
+      }
       this.renderShelf();
     });
     $("libAutoSaveCheck")?.addEventListener("change", (e) => {
@@ -925,11 +921,10 @@ export class LibraryController {
     ).length;
     const budgetBytes = (Number(S.libraryPrefs.cacheMaxMb) || 500) * 1024 * 1024;
     const nearLimit = budgetBytes > 0 && cachedBytes / budgetBytes >= 0.85;
+    this._nearStorageLimit = nearLimit;
 
     if (elInfo) {
-      const countLabel = `${S.libraryItems.length} ${S.libraryItems.length === 1 ? "arquivo" : "arquivos"}`;
-      elInfo.textContent = nearLimit ? `${countLabel} · espaço quase cheio` : countLabel;
-      elInfo.classList.toggle("is-warning", nearLimit);
+      this.#updateToolbarCount(this._lastVisibleCount ?? S.libraryItems.length);
     }
 
     if (elSettingsSummary) {
@@ -2070,10 +2065,61 @@ export class LibraryController {
     return wrap;
   }
 
-  #renderHomeGreeting({ hasItems = false, ongoingItem = null } = {}) {
+  #getActiveTab() {
+    if (!S.libraryPrefs.showRecents) return "shelf";
+    return LIB_TABS.includes(S.libraryPrefs.activeTab) ? S.libraryPrefs.activeTab : "shelf";
+  }
+
+  #setActiveTab(tab, { persist = true, focus = false } = {}) {
+    const next = !S.libraryPrefs.showRecents || !LIB_TABS.includes(tab) ? "shelf" : tab;
+    if (persist) {
+      S.libraryPrefs.activeTab = next;
+      saveLibraryPrefs(S.libraryPrefs);
+    }
+    this.#syncTabsUI(S.libraryItems);
+    if (focus) {
+      document.querySelector(`[data-lib-tab="${next}"]`)?.focus();
+    }
+    this.renderShelf();
+  }
+
+  #syncTabsUI(items = []) {
+    const tabsEl = $("libTabs");
+    const dotEl = $("libRecentsDot");
+    const grid = $("libGrid");
+    const showRecents = Boolean(S.libraryPrefs.showRecents);
+    const activeTab = this.#getActiveTab();
+
+    if (tabsEl) tabsEl.hidden = !showRecents || !items.length;
+
+    let activeBtnId = "libTabShelfBtn";
+    for (const btn of document.querySelectorAll("[data-lib-tab]")) {
+      const isSelected = btn.dataset.libTab === activeTab;
+      btn.classList.toggle("is-active", isSelected);
+      btn.setAttribute("aria-selected", String(isSelected));
+      btn.setAttribute("tabindex", isSelected ? "0" : "-1");
+      if (isSelected && btn.id) activeBtnId = btn.id;
+    }
+    if (grid) grid.setAttribute("aria-labelledby", activeBtnId);
+
+    const hasUnsaved = showRecents && items.some((it) => it?.key && !isInShelf(it));
+    if (dotEl) dotEl.hidden = !hasUnsaved;
+  }
+
+  #updateToolbarCount(count) {
+    const elInfo = $("libStorageInfo");
+    if (!elInfo) return;
+    const n = Math.max(0, Number(count) || 0);
+    this._lastVisibleCount = n;
+    const countLabel = `${n} ${n === 1 ? "arquivo" : "arquivos"}`;
+    const nearLimit = Boolean(this._nearStorageLimit);
+    elInfo.textContent = nearLimit ? `${countLabel} · espaço quase cheio` : countLabel;
+    elInfo.classList.toggle("is-warning", nearLimit);
+  }
+
+  #renderHomeGreeting({ hasItems = false } = {}) {
     const titleEl = $("homeGreeting");
     const subEl = $("homeGreetingSub");
-    const resumeRow = $("homeResumeRow");
     if (titleEl) {
       if (hasItems) {
         if (!this._sessionGreetingShelf) {
@@ -2088,31 +2134,10 @@ export class LibraryController {
       }
     }
     if (subEl) {
-      if (!hasItems) {
-        subEl.textContent = "Traga um livro, artigo ou documento para ler com calma, sem distrações.";
-        subEl.hidden = false;
-      } else if (ongoingItem) {
-        subEl.hidden = true;
-      } else {
-        subEl.textContent = "Seus arquivos e leituras, prontos neste aparelho.";
-        subEl.hidden = false;
-      }
-    }
-    if (resumeRow) {
-      if (!ongoingItem) {
-        resumeRow.hidden = true;
-      } else {
-        const docTitle = ongoingItem.title || ongoingItem.name || "";
-        const pct = clamp(Math.round(ongoingItem.progressPct || 0), 0, 100);
-        const metaParts = [];
-        if (ongoingItem.progressLabel) metaParts.push(ongoingItem.progressLabel);
-        if (pct > 0) metaParts.push(`${pct}%`);
-        if ($("homeResumeTitle")) $("homeResumeTitle").textContent = docTitle;
-        if ($("homeResumeMeta")) $("homeResumeMeta").textContent = metaParts.join(" · ");
-        const pill = $("homeResumePill");
-        if (pill) pill.onclick = () => this.openLibraryEntry(ongoingItem.key);
-        resumeRow.hidden = false;
-      }
+      subEl.textContent = hasItems
+        ? "Seus arquivos e leituras, prontos neste aparelho."
+        : "Traga um livro, artigo ou documento para ler com calma, sem distrações.";
+      subEl.hidden = false;
     }
   }
 
@@ -2140,109 +2165,14 @@ export class LibraryController {
     banner.hidden = false;
   }
 
-  #renderRecentsStrip(items) {
-    const toggleBtn = $("libRecentsToggleBtn");
-    const dotEl = $("libRecentsDot");
-    const pop = $("libRecentsPopover");
-    const listEl = $("libRecentsList");
-    const showRecents = Boolean(S.libraryPrefs.showRecents);
-
-    if (!showRecents || !items.length) {
-      if (toggleBtn) {
-        toggleBtn.hidden = true;
-        toggleBtn.setAttribute("aria-expanded", "false");
-        toggleBtn.classList.remove("is-active");
-      }
-      if (dotEl) dotEl.hidden = true;
-      if (pop) pop.hidden = true;
-      if (listEl) listEl.replaceChildren();
-      return;
-    }
-
-    if (toggleBtn) toggleBtn.hidden = false;
-    const isOpen = Boolean(S.libraryPrefs.recentsOpen);
-    if (pop) pop.hidden = !isOpen;
-    if (toggleBtn) {
-      toggleBtn.setAttribute("aria-expanded", String(isOpen));
-      toggleBtn.classList.toggle("is-active", isOpen);
-    }
-    const hasUnsaved = items.some((it) => it?.key && !isInShelf(it));
-    if (dotEl) dotEl.hidden = !hasUnsaved;
-    if (!listEl) return;
-
-    const ordered = selectRecentsStripItems(items, { limit: 10 });
-    const currentKey = docKey(S.doc);
-    listEl.replaceChildren();
-
-    for (const item of ordered) {
-      const inShelf = isInShelf(item);
+  #buildLibraryCard(item, viewMode, currentKey, { isOngoing = false, showSaveAction = false } = {}) {
       const isCurrent = Boolean(currentKey && currentKey === item.key);
-      const docTitle = item.title || item.name || "";
-      const pct = clamp(Math.round(item.progressPct || 0), 0, 100);
-
-      const row = el("div", `lib-recent-row${isCurrent ? " is-current-doc" : ""}`);
-      row.setAttribute("role", "listitem");
-
-      const openBtn = el("button", "lib-recent-row-main");
-      openBtn.type = "button";
-      openBtn.addEventListener("click", () => {
-        this.openLibraryEntry(item.key);
-      });
-      openBtn.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
-        this.openContextMenu(item, { clientX: e.clientX, clientY: e.clientY });
-      });
-
-      const coverWrap = el("div", "lib-recent-thumb");
-      coverWrap.appendChild(this.#buildCoverNode(item));
-
-      const body = el("div", "lib-recent-body");
-      body.appendChild(el("span", "lib-recent-title", docTitle));
-
-      const metaParts = [];
-      if (inShelf) metaParts.push("Na estante");
-      if (item.progressLabel) metaParts.push(item.progressLabel);
-      else if (pct > 0) metaParts.push(`${pct}%`);
-      if (item.lastOpenedAt) metaParts.push(relativeTimeLabel(item.lastOpenedAt));
-      body.appendChild(el("span", "lib-recent-meta", metaParts.join(" · ")));
-
-      const prog = el("div", "recent-progress");
-      const fill = el("span");
-      fill.style.width = `${pct}%`;
-      prog.appendChild(fill);
-      body.appendChild(prog);
-
-      openBtn.append(coverWrap, body);
-      row.appendChild(openBtn);
-
-      if (!inShelf) {
-        const saveBtn = el("button", "lib-recent-save-btn", "Guardar");
-        saveBtn.type = "button";
-        saveBtn.setAttribute("aria-label", `Guardar ${docTitle} na estante`);
-        saveBtn.addEventListener("click", async (e) => {
-          e.stopPropagation();
-          await this.setInShelf(item.key, true);
-        });
-        row.appendChild(saveBtn);
-      } else {
-        const moreBtn = el("button", "lib-card-more-btn");
-        moreBtn.type = "button";
-        moreBtn.setAttribute("aria-label", `Opções de ${docTitle}`);
-        moreBtn.appendChild(this.#buildMoreDotsIcon());
-        moreBtn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.openContextMenu(item, { anchorEl: moreBtn });
-        });
-        row.appendChild(moreBtn);
-      }
-
-      listEl.appendChild(row);
-    }
-  }
-
-  #buildLibraryCard(item, viewMode, currentKey) {
-      const isCurrent = Boolean(currentKey && currentKey === item.key);
-      const card = el("article", `lib-card${isCurrent ? " is-current-doc" : ""}${item.hasFile ? " is-offline" : ""}`);
+      const isReadingDone = resolveDocumentProfile(item) === "reading" && (item.progressPct || 0) >= 100;
+      const showOngoing = Boolean(isOngoing && !isReadingDone);
+      const card = el(
+        "article",
+        `lib-card${isCurrent ? " is-current-doc" : ""}${showOngoing ? " is-ongoing-reading" : ""}${item.hasFile ? " is-offline" : ""}`,
+      );
       const openBtn = el("button", "lib-card-main");
       openBtn.type = "button";
       const docTitle = item.title || item.name;
@@ -2293,9 +2223,10 @@ export class LibraryController {
       });
 
       const cover = this.#buildCoverNode(item);
-      const isReadingDone = resolveDocumentProfile(item) === "reading" && (item.progressPct || 0) >= 100;
       if (isReadingDone && viewMode !== "list") {
         cover.appendChild(el("span", "lib-done-badge", "Lido ✓"));
+      } else if (showOngoing && viewMode !== "list") {
+        cover.appendChild(el("span", "lib-reading-badge", "▸ Lendo"));
       }
 
       const body = el("div", "lib-card-body");
@@ -2313,6 +2244,8 @@ export class LibraryController {
         details.appendChild(fmtPill);
         if (isReadingDone) {
           details.appendChild(el("span", "lib-list-done-badge", "Lido ✓"));
+        } else if (showOngoing) {
+          details.appendChild(el("span", "lib-list-reading-badge", "Lendo"));
         }
 
         const progWrap = el("div", "lib-list-progress");
@@ -2393,6 +2326,18 @@ export class LibraryController {
       });
       leftFoot.append(statusEl, el("span", "lib-time", relativeTimeLabel(item.lastOpenedAt)));
 
+      const rightFoot = el("div", "lib-card-foot-right");
+      if (showSaveAction && !isInShelf(item)) {
+        const saveBtn = el("button", "lib-card-save-btn", "Guardar");
+        saveBtn.type = "button";
+        saveBtn.setAttribute("aria-label", `Guardar ${docTitle} na estante`);
+        saveBtn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          await this.setInShelf(item.key, true);
+        });
+        rightFoot.appendChild(saveBtn);
+      }
+
       const moreBtn = el("button", "lib-card-more-btn");
       moreBtn.type = "button";
       moreBtn.dataset.tip = "Opções do livro";
@@ -2403,7 +2348,8 @@ export class LibraryController {
         this.openContextMenu(item, { anchorEl: moreBtn });
       });
 
-      foot.append(leftFoot, moreBtn);
+      rightFoot.appendChild(moreBtn);
+      foot.append(leftFoot, rightFoot);
       card.append(openBtn, foot);
       return card;
   }
@@ -2422,6 +2368,7 @@ export class LibraryController {
     const clearRecentBtn = $("libClearRecentBtn");
 
     const showRecents = Boolean(S.libraryPrefs.showRecents);
+    const activeTab = this.#getActiveTab();
     const hasItems = S.libraryItems.length > 0;
     const hasRecentCache = S.libraryItems.some((it) => it.hasFile && !it.pinned);
     if (shelfSec) shelfSec.hidden = !hasItems;
@@ -2440,35 +2387,35 @@ export class LibraryController {
     }
     if (recentsSearchSec) recentsSearchSec.hidden = true;
 
+    this.#syncTabsUI(S.libraryItems);
+
     if (!hasItems) {
       if (empty) empty.hidden = true;
       this.#renderShelfSuggestion([]);
-      this.#renderRecentsStrip([]);
-      this.#renderHomeGreeting({ hasItems: false, ongoingItem: null });
+      this.#renderHomeGreeting({ hasItems: false });
+      this.#updateToolbarCount(0);
       return;
     }
 
+    const isFiltering = Boolean(
+      this.query || this.filter !== "all" || this.onlyOffline || this.onlyWithNotes,
+    );
     const { shelfItems, recentsOnly } = partitionShelfAndRecents(S.libraryItems, { showRecents });
-    const filteredShelf = filterAndSortLibraryItems(shelfItems, {
+    const filterOpts = {
       format: this.filter,
       onlyOffline: this.onlyOffline,
       onlyWithNotes: this.onlyWithNotes,
       query: this.query,
       sortBy: this.sortBy,
-    });
+    };
 
-    const isFiltering = Boolean(
-      this.query || this.filter !== "all" || this.onlyOffline || this.onlyWithNotes,
-    );
+    const isRecentsTab = activeTab === "recents";
+    const primaryItems = isRecentsTab
+      ? filterAndSortLibraryItems(S.libraryItems, filterOpts)
+      : filterAndSortLibraryItems(shelfItems, filterOpts);
     const filteredRecents =
-      showRecents && this.query
-        ? filterAndSortLibraryItems(recentsOnly, {
-            format: this.filter,
-            onlyOffline: this.onlyOffline,
-            onlyWithNotes: this.onlyWithNotes,
-            query: this.query,
-            sortBy: "recent",
-          })
+      !isRecentsTab && showRecents && this.query
+        ? filterAndSortLibraryItems(recentsOnly, { ...filterOpts, sortBy: "recent" })
         : [];
 
     const ongoingItem = !isFiltering
@@ -2476,18 +2423,16 @@ export class LibraryController {
           .sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0))
           .find((it) => resolveDocumentProfile(it) === "reading" && (it.progressPct || 0) < 100)
       : null;
+    const ongoingKey = ongoingItem?.key || null;
 
-    this.#renderHomeGreeting({
-      hasItems: true,
-      ongoingItem: ongoingItem || null,
-    });
+    this.#renderHomeGreeting({ hasItems: true });
     this.#renderShelfSuggestion(showRecents && !isFiltering ? S.libraryItems : []);
-    this.#renderRecentsStrip(S.libraryItems);
+    this.#updateToolbarCount(isRecentsTab ? primaryItems.length : isFiltering ? primaryItems.length : shelfItems.length);
 
     if (empty) {
-      const noShelfMatches = filteredShelf.length === 0;
-      const shelfReallyEmpty = showRecents && shelfItems.length === 0 && !isFiltering;
-      empty.hidden = !noShelfMatches || filteredRecents.length > 0;
+      const noPrimaryMatches = primaryItems.length === 0;
+      const shelfReallyEmpty = !isRecentsTab && showRecents && shelfItems.length === 0 && !isFiltering;
+      empty.hidden = !noPrimaryMatches || filteredRecents.length > 0;
       const msgEl = $("libEmptyMsg");
       if (msgEl) {
         msgEl.textContent = shelfReallyEmpty
@@ -2499,13 +2444,23 @@ export class LibraryController {
     }
 
     const currentKey = docKey(S.doc);
-    for (const item of filteredShelf) {
-      grid.appendChild(this.#buildLibraryCard(item, viewMode, currentKey));
+    for (const item of primaryItems) {
+      grid.appendChild(
+        this.#buildLibraryCard(item, viewMode, currentKey, {
+          isOngoing: item.key === ongoingKey,
+          showSaveAction: isRecentsTab,
+        }),
+      );
     }
 
     if (recentsSearchSec && recentsSearchGrid && filteredRecents.length > 0) {
       for (const item of filteredRecents) {
-        recentsSearchGrid.appendChild(this.#buildLibraryCard(item, viewMode, currentKey));
+        recentsSearchGrid.appendChild(
+          this.#buildLibraryCard(item, viewMode, currentKey, {
+            isOngoing: item.key === ongoingKey,
+            showSaveAction: true,
+          }),
+        );
       }
       recentsSearchSec.hidden = false;
     }

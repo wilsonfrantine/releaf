@@ -32,7 +32,20 @@ Recentes é uma lista de memória (por `lastOpenedAt`); a Estante guarda só o q
 - [x] **Etapa 1 — Dados (`v0.23.0`)**: política pura em `web/js/shelf-policy.js` (`inShelf` + `inShelfUpdatedAt`, registros legados = guardados), sincronização pela mudança mais recente (inclui `docCategory` escolhida pelo usuário), envio automático à nuvem só para a estante, despejo de cópias offline priorizando itens fora da estante (com aviso), promoção automática ao anotar/fichar/fixar offline (com *Desfazer*) e expiração de Recentes (30 itens / 60 dias, sem tombstone). Preferência `showRecents` **desligada por padrão** até a Etapa 2.
 - [x] **Etapa 2 — Interface (`v0.24.0`)**: botão `Recentes` na barra da estante abrindo lista compacta (~10 miniaturas com ação *Guardar*), preservando o silêncio visual e a pílula *Continuar*; Estante só com itens guardados; busca em duas seções; *Tirar da estante* devolve aos Recentes (apagar é ação separada); opção nas configurações para voltar ao modo clássico; `showRecents` ligado por padrão.
 - [x] **Etapa 3 — Sugestão Camada 1 (`v0.25.0`)**: `scoreShelfCandidate` (nome, tamanho, páginas, sumário, formato) com nota e motivos; aviso de um item por vez na home (*Guardar* / *Agora não*) e ação fixa no menu `⋮` do leitor.
+- [x] **Etapa 4 — Abas Expansíveis e Continuidade Implícita (`v0.31.0`)**: transição do popover de Recentes para o trilho cápsula de abas expansíveis (`Estante` | `Recentes`, preparado para futura aba `Descobrir` via `LIB_TABS`), alinhado na barra de busca/filtros com expansão suave no hover/foco (rótulos visíveis em touch). A aba `Recentes` compartilha busca, filtros e visualização com a `Estante`, com botão *Guardar* inline nos itens fora da estante. Remoção da pílula redundante *Continuar* em favor da continuidade implícita com destaque sutil e selo *Lendo* no livro em andamento mais recente.
 - [ ] **Futuro — Camada 2**: inspeção local de trechos do texto (~4 mil caracteres, em ociosidade, uma vez por item, ignorando EPUB e PDF escaneado). A Camada 3 (online/micro-LLM) foi **descartada** por ora.
+
+### Ciclo H — Sugestões de Leitura e Domínio Público (Aba Descobrir, futuro)
+> Evolução natural do trilho expansível `.shelf-tabs` (`LIB_TABS`) criado em `v0.31.0`, mantendo a barra limpa com expansão no hover/seleção.
+
+- [ ] **3ª aba expansível (`discover` / "Descobrir")**: integrada ao mesmo `role="tablist"` e navegação por teclado de `Estante` e `Recentes`, exibida sem poluir a linha principal.
+- [ ] **Política 100% opt-in e sob demanda**: zero requisições externas automáticas; exige consentimento explícito do usuário (mesmo padrão do Dicionário/Tradução) e nunca exibe feeds algorítmicos, anúncios ou contas obrigatórias.
+- [ ] **Fontes abertas planejadas**:
+  - **Project Gutenberg** via API aberta **Gutendex** (filtros por idioma `pt`/`en`/`es` e tema).
+  - **Standard Ebooks** (catálogo OPDS/Atom de edições cuidadas).
+  - **Domínio Público em Português** (curadoria estática leve de clássicos lusófonos + acervos abertos).
+  - **Open Library / Internet Archive** (consulta opcional por autor, título ou assunto).
+- [ ] **Fluxo de abertura e salvamento**: download direto de `.epub` para o dispositivo (entrando em *Recentes* ou *Estante* conforme a preferência do usuário), com fallback seguro para link oficial quando a fonte não liberar CORS direto no navegador (mantendo arquitetura zero backend).
 
 ### Ciclo C — Leitor Dedicado de Markdown (Obsidian Reading View)
 - [x] **Fase 1 (`v0.29.0`) — Motor dedicado OFM + KaTeX local sob demanda**:
@@ -109,4 +122,4 @@ Decisões estratégicas para manter o Releaf leve, focado e sustentável (sem ba
 - **Sem conta própria ou servidor de aplicação** — privacidade local-first sempre; nuvem apenas via conta do próprio usuário.
 - **Sem replicar um PKM completo (grafo/backlinks)** — interoperar com Obsidian/Logseq/Anki via exportação rica.
 - **Sem wrapper de IA ou OCR pesado embutido** — evita chaves de API, custos externos e payloads de dezenas de MB; usar avisos honestos (ex.: detector de PDF escaneado).
-- **Sem catálogos públicos/lojas de livros integrados** — manter o foco em leitura e estudo dos documentos do usuário.
+- **Sem lojas comerciais, DRM ou feeds algorítmicos** — o foco continua nos documentos do usuário; eventual descoberta de obras em domínio público (ex.: Project Gutenberg) é estritamente gratuita, opt-in e sob demanda.
