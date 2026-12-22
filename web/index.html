@@ -241,6 +241,10 @@
           <button type="button" class="cloud-pop-footer-btn" id="cloudBooksShortcutBtn" hidden>
             <span id="cloudBooksShortcutLabel">Livros na nuvem: só notas · Ajustar →</span>
           </button>
+          <button type="button" class="cloud-pop-footer-btn is-muted" id="cloudPopGuideBtn">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M14.5 15.2H7.2a4.6 4.6 0 1 1 4.4-5.9h1.2a3 3 0 1 1 1.7 5.9Z" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/></svg>
+            <span>Como funciona a nuvem?</span>
+          </button>
           <button type="button" class="cloud-pop-footer-btn is-muted" id="cloudStorageGuideBtn">
             <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 9v4.5M10 6.2h.01" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             <span>Onde ficam seus arquivos?</span>
@@ -314,6 +318,9 @@
             <input type="checkbox" id="cloudBooksAutoCheck">
           </label>
           <p class="opt-hint" id="cloudLibraryUsageInfo">Conecte o OneDrive ou Google Drive para sincronizar entre dispositivos.</p>
+          <div class="md-folder-help-row">
+            <button type="button" class="link-reset-btn md-folder-example-btn" id="homeCloudGuideBtn">Como funciona a nuvem?</button>
+          </div>
           <div class="pill-menu-divider"></div>
           <button type="button" class="pill-menu-item" id="settingsStorageGuideBtn">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5.5M12 7.5h.01"/></svg>
@@ -444,6 +451,36 @@
         </div>
       </details>
 
+      <details class="opt-section" id="libMarkdownDetails" name="home-settings-acc">
+        <summary class="opt-summary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 15v-4l2 2 2-2v4M16 11v4m0 0-1.5-1.5M16 15l1.5-1.5"/></svg>
+          <span>Pasta de notas</span>
+        </summary>
+        <div class="opt-body">
+          <p class="pill-menu-heading">IMAGENS E LINKS EM NOTAS (.MD)</p>
+          <p class="opt-hint" id="homeMdNotesFolderStatus">Conecte uma pasta para exibir imagens e abrir menções entre notas <code>.md</code>. Tudo o mais continua funcionando normalmente.</p>
+          <div class="md-folder-help-row">
+            <button type="button" class="link-reset-btn md-folder-info-btn" id="homeMdFolderInfoBtn" aria-expanded="false" aria-controls="homeMdFolderInfoBox">
+              <span>Como funciona?</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"/></svg>
+            </button>
+            <button type="button" class="link-reset-btn md-folder-example-btn" id="homeMdFolderExampleBtn">Veja um exemplo</button>
+          </div>
+          <div class="md-folder-info-box" id="homeMdFolderInfoBox" hidden>
+            <ul>
+              <li><strong>Imagens e conexões:</strong> mostra imagens externas e abre menções entre arquivos <code>.md</code> que vivem na mesma pasta.</li>
+              <li><strong>Seus arquivos ficam seguros:</strong> durante a leitura nada é alterado — o Releaf só modifica algo se você realmente mandar.</li>
+              <li><strong>O resto segue normal:</strong> arquivos avulsos abrem sem precisar conectar pasta.</li>
+            </ul>
+          </div>
+          <div class="md-folder-actions opt-padded">
+            <button type="button" class="btn btn-ghost sm" id="homeMdPickNotesFolderBtn">Escolher pasta…</button>
+            <button type="button" class="btn btn-ghost sm" id="homeMdReauthNotesFolderBtn" hidden>Autorizar acesso</button>
+            <button type="button" class="btn btn-ghost sm danger-text" id="homeMdClearNotesFolderBtn" hidden>Desconectar</button>
+          </div>
+        </div>
+      </details>
+
       <details class="opt-section" name="home-settings-acc">
         <summary class="opt-summary">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8.5 12.2 2.4 2.4 4.8-5"/></svg>
@@ -542,6 +579,12 @@
             <button type="button" class="seg-btn" data-lib-filter="pdf" aria-pressed="false">PDF</button>
             <button type="button" class="seg-btn" data-lib-filter="md" aria-pressed="false">MD</button>
             <button type="button" class="seg-btn" data-lib-filter="txt" aria-pressed="false">TXT</button>
+          </div>
+          <div class="seg-group" role="group" aria-label="Filtrar por tipo">
+            <button type="button" class="seg-btn is-active" data-lib-category="all" aria-pressed="true">Todos</button>
+            <button type="button" class="seg-btn" data-lib-category="reading" aria-pressed="false">Leituras</button>
+            <button type="button" class="seg-btn" data-lib-category="article" aria-pressed="false">Artigos</button>
+            <button type="button" class="seg-btn" data-lib-category="document" aria-pressed="false">Rápidos</button>
           </div>
           <div class="shelf-quick-chips" role="group" aria-label="Filtros rápidos">
             <button type="button" class="choice-chip" id="libFilterOfflineBtn" aria-pressed="false">Offline</button>
@@ -1485,8 +1528,14 @@
                       <button type="button" class="seg-btn" data-ebook-width="narrow">Estreita</button>
                       <button type="button" class="seg-btn is-active" data-ebook-width="comfort">Média</button>
                       <button type="button" class="seg-btn" data-ebook-width="wide">Larga</button>
+                      <button type="button" class="seg-btn" data-ebook-width="full">Ampla</button>
                     </div>
                   </div>
+                  <label class="pref-slider-row" for="rfWidthRange">
+                    <span>Largura</span>
+                    <input type="range" id="rfWidthRange" min="480" max="1400" step="20" value="700">
+                    <output id="rfWidthVal" for="rfWidthRange">700px</output>
+                  </label>
                   <div class="opt-row-inline">
                     <span class="opt-row-label">Parágrafos</span>
                     <div class="seg-group" role="group" aria-label="Espaçamento entre parágrafos">
@@ -1514,7 +1563,7 @@
                   </div>
                   <div id="markdownOnlyPrefsGroup" hidden>
                     <label class="pref-toggle">
-                      <span>Mostrar propriedades (frontmatter)</span>
+                      <span>Mostrar propriedades da nota</span>
                       <input type="checkbox" id="prefMdShowProperties" checked>
                     </label>
                     <label class="pref-toggle">
@@ -1523,12 +1572,26 @@
                     </label>
                     <div class="pill-menu-divider" id="mdFolderSectionDivider" hidden></div>
                     <div class="opt-subgroup" id="mdNotesFolderGroup" hidden>
-                      <p class="pill-menu-heading">PASTA DE NOTAS (OPCIONAL)</p>
-                      <p class="opt-hint" id="mdNotesFolderStatus">Nenhuma pasta vinculada. Vincule uma pasta (somente leitura) para ver imagens locais e abrir notas conectadas.</p>
+                      <p class="pill-menu-heading">IMAGENS E LINKS EM NOTAS (.MD)</p>
+                      <p class="opt-hint" id="mdNotesFolderStatus">Conecte uma pasta para exibir imagens e abrir menções entre notas <code>.md</code>. Tudo o mais continua funcionando normalmente.</p>
+                      <div class="md-folder-help-row">
+                        <button type="button" class="link-reset-btn md-folder-info-btn" id="mdFolderInfoBtn" aria-expanded="false" aria-controls="mdFolderInfoBox">
+                          <span>Como funciona?</span>
+                          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><line x1="12" y1="10" x2="12" y2="16"/><circle cx="12" cy="7.2" r="0.8" fill="currentColor" stroke="none"/></svg>
+                        </button>
+                        <button type="button" class="link-reset-btn md-folder-example-btn" id="mdFolderExampleBtn">Veja um exemplo</button>
+                      </div>
+                      <div class="md-folder-info-box" id="mdFolderInfoBox" hidden>
+                        <ul>
+                          <li><strong>Imagens e conexões:</strong> mostra imagens externas e abre menções entre arquivos <code>.md</code> que vivem na mesma pasta.</li>
+                          <li><strong>Seus arquivos ficam seguros:</strong> durante a leitura nada é alterado — o Releaf só modifica algo se você realmente mandar.</li>
+                          <li><strong>O resto segue normal:</strong> arquivos avulsos abrem sem precisar conectar pasta.</li>
+                        </ul>
+                      </div>
                       <div class="md-folder-actions">
                         <button type="button" class="btn btn-ghost sm" id="mdPickNotesFolderBtn">Escolher pasta…</button>
                         <button type="button" class="btn btn-ghost sm" id="mdReauthNotesFolderBtn" hidden>Autorizar acesso</button>
-                        <button type="button" class="btn btn-ghost sm danger-text" id="mdClearNotesFolderBtn" hidden>Desvincular</button>
+                        <button type="button" class="btn btn-ghost sm danger-text" id="mdClearNotesFolderBtn" hidden>Desconectar</button>
                       </div>
                     </div>
                   </div>
@@ -1554,7 +1617,7 @@
                     <span>Guia de foco (régua de leitura)</span>
                     <input type="checkbox" id="prefEbookRuler">
                   </label>
-                  <div class="opt-row-inline">
+                  <div class="opt-row-inline" id="prefEbookTapRow">
                     <span class="opt-row-label">Toque lateral</span>
                     <div class="seg-group" role="group" aria-label="Modo de toque lateral">
                       <button type="button" class="seg-btn is-active" data-ebook-tap="standard">Padrão</button>
@@ -1562,7 +1625,7 @@
                       <button type="button" class="seg-btn" data-ebook-tap="off">Off</button>
                     </div>
                   </div>
-                  <div class="opt-row-inline">
+                  <div class="opt-row-inline" id="prefEbookRotateRow">
                     <span class="opt-row-label">Rotação</span>
                     <div class="seg-group" role="group" aria-label="Rotacionar página">
                       <button type="button" class="icon-btn sm" id="rfRotateLeftBtn" title="Girar 90° à esquerda" aria-label="Girar 90° à esquerda">
@@ -1868,6 +1931,7 @@
     </div>
 
     <div class="pill-pop-section" id="pillViewEbook" hidden>
+      <p class="pill-engine-hint" id="pillEngineBadge">Ajustes salvos para EPUB</p>
       <div class="pill-pop-stack">
         <span class="pill-pop-label">Perfil</span>
         <div class="choice-row compact-aa-row" role="group" aria-label="Perfis rápidos de leitura">
@@ -2098,10 +2162,14 @@
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
     <span id="bookCtxToggleShelfLabel">Guardar na estante</span>
   </button>
-  <button type="button" class="pill-menu-item" id="bookCtxToggleCategoryBtn" role="menuitem">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
-    <span id="bookCtxToggleCategoryLabel">Marcar como documento rápido</span>
-  </button>
+  <div class="book-ctx-category-row" id="bookCtxCategoryGroup" role="group" aria-label="Tipo de documento">
+    <span class="book-ctx-cat-label">Tipo</span>
+    <div class="seg-group">
+      <button type="button" class="seg-btn" data-book-ctx-cat="reading" aria-pressed="false">Leitura</button>
+      <button type="button" class="seg-btn" data-book-ctx-cat="article" aria-pressed="false">Artigo</button>
+      <button type="button" class="seg-btn" data-book-ctx-cat="document" aria-pressed="false">Rápido</button>
+    </div>
+  </div>
   <button type="button" class="pill-menu-item" id="bookCtxGuideBtn" role="menuitem">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10.5v5.5M12 7.5h.01"/></svg>
     <span>Onde ficam seus arquivos?</span>

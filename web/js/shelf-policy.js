@@ -116,7 +116,8 @@ function pickShelf(src) {
 /** Mescla a categoria escolhida manualmente (`docCategory`): vence a escolha de usuário mais recente. */
 export function mergeUserCategory(cur, inc) {
   const isUser = (x) =>
-    x?.docCategorySource === "user" && (x.docCategory === "reading" || x.docCategory === "document");
+    x?.docCategorySource === "user" &&
+    (x.docCategory === "reading" || x.docCategory === "article" || x.docCategory === "document");
   const curUser = isUser(cur);
   const incUser = isUser(inc);
   if (!incUser) return {};

@@ -23,9 +23,9 @@
 - [x] **Estados vazios acionáveis**: botão *"Limpar filtros"* (Estante e Anotações), convites acolhedores e **Guia rápido interativo** na primeira visita.
 - [x] **Continuidade, transparência e enxugamento de menus**: banner de status na Nuvem, barra da Estante limpa, card *"Continuar lendo"* com saudação, modal **"Exportar e compartilhar…"**, cartão/banner discreto de conclusão (100%) e selo *"Lido ✓"*.
 
-### Ciclo B — Sondagem e Categorização Leve de Documentos (`v0.21.0` — base entregue)
+### Ciclo B — Sondagem e Categorização Leve de Documentos (`v0.21.0`–`v0.32.0`, concluído)
 - [x] **Classificação 100% local e editável (`reading` / `document`)**: heurística `classifyDocumentProfile` + override manual no menu do card na Estante (`docCategory` / `docCategorySource`), protegendo boletos, recibos e PDFs curtos de rituais de leitura longa.
-- [ ] **Evolução opcional**: distinguir também `article` (Artigo/Estudo) e adicionar filtro por categoria na barra da Estante.
+- [x] **Evolução (`v0.32.0`)**: categoria `article` (Artigo/Estudo), seletor segmentado `Leitura / Artigo / Rápido` no menu do card e filtro por tipo (`Todos / Leituras / Artigos / Rápidos`) na barra da Estante.
 
 ### Ciclo F — Estante Ativa, Recentes e Sugestão (`v0.23.0`–`v0.25.0`)
 Recentes é uma lista de memória (por `lastOpenedAt`); a Estante guarda só o que o usuário escolheu (`inShelf`). Um item pode estar nos dois lugares.

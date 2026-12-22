@@ -11,7 +11,15 @@ import {
   trackVaultBlobUrl,
 } from "./markdown-vault.js";
 import { supportsDirectoryPicker } from "./sources.js";
-import { S, getActiveReflowPrefs, isEbookPaged, isMobileViewport, resolveAnnotStyle } from "./state.js";
+import {
+  S,
+  getActiveReflowPrefs,
+  isEbookPaged,
+  isMobileViewport,
+  isTextReflowKind,
+  resolveAnnotStyle,
+  resolveReflowMaxWidth,
+} from "./state.js";
 import { $, clamp, debounce, el } from "./utils.js";
 import { ensureKaTeX, ensureMermaid } from "./vendor-loader.js";
 
@@ -280,12 +288,6 @@ const FONT_STACKS = {
   mono: "'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace",
 };
 
-const WIDTH_MAP = {
-  narrow: "560px",
-  comfort: "680px",
-  wide: "840px",
-};
-
 export class ReflowReaderController {
   constructor({
     onChapterChange,
@@ -484,7 +486,13 @@ export class ReflowReaderController {
         e.preventDefault();
         const chAttr = link.getAttribute("data-rf-chapter");
         const anchorId = link.getAttribute("data-rf-anchor") || "";
-        if (anchorId.startsWith("releaf-action-") && S.doc?.name === "Guia-Rapido-Releaf.md") {
+        const GUIDE_DOC_NAMES = new Set([
+          "Guia-Rapido-Releaf.md",
+          "Guia-Pasta-de-Notas.md",
+          "Exemplo-Nota-Conectada.md",
+          "Guia-Nuvem-e-Drive.md",
+        ]);
+        if (anchorId.startsWith("releaf-action-") && GUIDE_DOC_NAMES.has(S.doc?.name || "")) {
           window.dispatchEvent(
             new CustomEvent("releaf:guide-action", {
               detail: { action: anchorId.slice("releaf-action-".length) },
@@ -1227,24 +1235,26 @@ export class ReflowReaderController {
 
     const p = getActiveReflowPrefs();
     const isMd = S.doc?.kind === "md";
+    const isTextDoc = isTextReflowKind(S.doc?.kind);
+    const isPaged = this.isPaged();
     const PARAGRAPH_GAP_MAP = { compact: "0.38em", normal: "1.0em", airy: "1.45em" };
     this.reflowView.dataset.docKind = S.doc?.kind || "";
     this.reflowView.style.setProperty("--rf-font-family", FONT_STACKS[p.font] || FONT_STACKS.serif);
     this.reflowView.style.setProperty("--rf-font-size", `${clamp(Number(p.fontSize) || 18, 14, 28)}px`);
     this.reflowView.style.setProperty("--rf-line-height", String(clamp(Number(p.lineHeight) || 1.7, 1.3, 2.2)));
-    this.reflowView.style.setProperty("--rf-max-width", WIDTH_MAP[p.width] || WIDTH_MAP.comfort);
+    this.reflowView.style.setProperty("--rf-max-width", resolveReflowMaxWidth(p.width, p.customWidthPx, { isPaged }));
     this.reflowView.style.setProperty("--rf-text-align", p.align === "justify" ? "justify" : "left");
     this.reflowView.style.setProperty("--rf-para-gap", PARAGRAPH_GAP_MAP[p.paragraphSpacing] || PARAGRAPH_GAP_MAP.normal);
-    this.reflowView.style.setProperty("--rf-text-indent", !isMd && p.firstLineIndent ? "1.45em" : "0");
+    this.reflowView.style.setProperty("--rf-text-indent", !isTextDoc && p.firstLineIndent ? "1.45em" : "0");
     this.reflowView.style.setProperty("--rf-hyphens", p.hyphenate !== false ? "auto" : "none");
-    this.reflowView.classList.toggle("rf-original-styles", !isMd && p.preserveStyles !== false);
+    this.reflowView.classList.toggle("rf-original-styles", !isTextDoc && p.preserveStyles !== false);
     this.reflowView.classList.toggle("rf-dim-images-dark", p.dimImagesDark !== false);
     this.reflowView.classList.toggle("rf-invert-images-dark", Boolean(p.invertImagesDark));
-    this.reflowView.classList.toggle("rf-has-indent", !isMd && Boolean(p.firstLineIndent));
-    this.reflowView.classList.toggle("rf-dialogue-style", !isMd && Boolean(p.dialogueStyle));
+    this.reflowView.classList.toggle("rf-has-indent", !isTextDoc && Boolean(p.firstLineIndent));
+    this.reflowView.classList.toggle("rf-dialogue-style", !isTextDoc && Boolean(p.dialogueStyle));
     this.reflowView.classList.toggle("md-hide-properties", isMd && p.showProperties === false);
     this.reflowView.classList.toggle("md-folding-enabled", isMd && p.foldHeadings !== false);
-    if (!isMd && p.dialogueStyle && hasDoc && this.content) {
+    if (!isTextDoc && p.dialogueStyle && hasDoc && this.content) {
       this.#annotateDialogueParagraphs();
     }
     if (isMd && p.foldHeadings === false && this.content) {
@@ -1258,8 +1268,8 @@ export class ReflowReaderController {
       else this.content.removeAttribute("lang");
     }
 
-    const isPaged = this.isPaged();
-    this.reflowView.dataset.rotation = String(S.ebookRotation || 0);
+    const effectiveRotation = isTextDoc ? 0 : S.ebookRotation || 0;
+    this.reflowView.dataset.rotation = String(effectiveRotation);
     this.reflowView.classList.toggle("is-paged-mode", isPaged);
     this.viewport?.classList.toggle("is-paged", isPaged);
     this.#syncSpreadClass();
@@ -1270,7 +1280,7 @@ export class ReflowReaderController {
     if (this.edgeNextBtn) this.edgeNextBtn.hidden = !isPaged;
     this._wheelGate.reset();
     this._lastLayout = p.layout;
-    this._lastRotation = S.ebookRotation || 0;
+    this._lastRotation = effectiveRotation;
 
     if (hasDoc) {
       this.#syncRunningHeader();
@@ -1821,6 +1831,8 @@ export class ReflowReaderController {
       appearance: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h6M7 4l-4 16M7 4l4 16M4.5 14h5M15 20v-7a3 3 0 0 1 6 0v7M15 16h6"/></svg>`,
       more: `<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.6" fill="currentColor" stroke="none"/></svg>`,
       home: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>`,
+      "notes-folder": `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`,
+      cloud: `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg>`,
     };
     for (const a of this.content.querySelectorAll('a[data-rf-anchor^="releaf-action-"]')) {
       const action = (a.getAttribute("data-rf-anchor") || "").slice("releaf-action-".length);
@@ -2224,35 +2236,146 @@ export class ReflowReaderController {
 
   #getMermaidThemeConfig() {
     const paper = S.paper || "original";
-    if (paper === "dark" || paper === "night") {
+    const fontFamily = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+    const sharedLayout = {
+      flowchart: {
+        useMaxWidth: true,
+        htmlLabels: true,
+        curve: "basis",
+        padding: 16,
+        nodeSpacing: 46,
+        rankSpacing: 52,
+        diagramPadding: 12,
+      },
+      sequence: {
+        useMaxWidth: true,
+        actorMargin: 44,
+        boxMargin: 10,
+        noteMargin: 10,
+        messageMargin: 36,
+        mirrorActors: false,
+      },
+    };
+    if (paper === "dark") {
       return {
-        theme: "dark",
+        theme: "base",
+        ...sharedLayout,
         themeVariables: {
+          darkMode: true,
           background: "transparent",
-          fontFamily: "var(--font-sans, Inter, sans-serif)",
+          fontFamily,
+          primaryColor: "#1f2633",
+          primaryTextColor: "#e6ebf5",
+          primaryBorderColor: "#50607a",
+          secondaryColor: "#1a2230",
+          secondaryTextColor: "#dbe2ef",
+          secondaryBorderColor: "#46556e",
+          tertiaryColor: "#151a24",
+          tertiaryTextColor: "#cdd6e6",
+          tertiaryBorderColor: "#3c4960",
+          lineColor: "#8a9ab5",
+          edgeLabelBackground: "#11141b",
+          clusterBkg: "#161b26",
+          clusterBorder: "#3a465c",
+          actorBkg: "#1f2633",
+          actorBorder: "#50607a",
+          actorTextColor: "#e6ebf5",
+          actorLineColor: "#586882",
+          noteBkgColor: "#252c3b",
+          noteTextColor: "#e6ebf5",
+          noteBorderColor: "#586882",
+        },
+      };
+    }
+    if (paper === "night") {
+      return {
+        theme: "base",
+        ...sharedLayout,
+        themeVariables: {
+          darkMode: true,
+          background: "transparent",
+          fontFamily,
+          primaryColor: "#12151c",
+          primaryTextColor: "#e5eaf2",
+          primaryBorderColor: "#455269",
+          secondaryColor: "#0e1117",
+          secondaryTextColor: "#d9e0ec",
+          secondaryBorderColor: "#3b475c",
+          tertiaryColor: "#080a0e",
+          tertiaryTextColor: "#cbd4e3",
+          tertiaryBorderColor: "#313b4e",
+          lineColor: "#7c8ba6",
+          edgeLabelBackground: "#000000",
+          clusterBkg: "#0b0d12",
+          clusterBorder: "#2f384a",
+          actorBkg: "#12151c",
+          actorBorder: "#455269",
+          actorTextColor: "#e5eaf2",
+          actorLineColor: "#4e5c75",
+          noteBkgColor: "#171c26",
+          noteTextColor: "#e5eaf2",
+          noteBorderColor: "#4e5c75",
         },
       };
     }
     if (paper === "sepia") {
       return {
         theme: "base",
+        ...sharedLayout,
         themeVariables: {
-          background: "#f5efe3",
-          primaryColor: "#e8dec8",
-          primaryTextColor: "#33291f",
-          primaryBorderColor: "#b8a586",
+          darkMode: false,
+          background: "transparent",
+          fontFamily,
+          primaryColor: "#efe6d3",
+          primaryTextColor: "#342a1d",
+          primaryBorderColor: "#a89270",
+          secondaryColor: "#f3ebdb",
+          secondaryTextColor: "#3d3122",
+          secondaryBorderColor: "#bda889",
+          tertiaryColor: "#faf4e8",
+          tertiaryTextColor: "#342a1d",
+          tertiaryBorderColor: "#c8b599",
           lineColor: "#6e5c45",
-          secondaryColor: "#efe6d4",
-          tertiaryColor: "#fbf7ef",
-          fontFamily: "var(--font-sans, Inter, sans-serif)",
+          edgeLabelBackground: "#f6efdf",
+          clusterBkg: "#f1e8d6",
+          clusterBorder: "#c4b092",
+          actorBkg: "#efe6d3",
+          actorBorder: "#a89270",
+          actorTextColor: "#342a1d",
+          actorLineColor: "#9c8767",
+          noteBkgColor: "#f8f0dc",
+          noteTextColor: "#342a1d",
+          noteBorderColor: "#bca580",
         },
       };
     }
     return {
-      theme: "neutral",
+      theme: "base",
+      ...sharedLayout,
       themeVariables: {
+        darkMode: false,
         background: "transparent",
-        fontFamily: "var(--font-sans, Inter, sans-serif)",
+        fontFamily,
+        primaryColor: "#f1f0eb",
+        primaryTextColor: "#1e2026",
+        primaryBorderColor: "#9aa1ae",
+        secondaryColor: "#f5f4f0",
+        secondaryTextColor: "#252830",
+        secondaryBorderColor: "#b4bac5",
+        tertiaryColor: "#faf9f6",
+        tertiaryTextColor: "#1e2026",
+        tertiaryBorderColor: "#c8cdd6",
+        lineColor: "#5c6473",
+        edgeLabelBackground: "#fcfbf8",
+        clusterBkg: "#f4f3ee",
+        clusterBorder: "#cfd3db",
+        actorBkg: "#f1f0eb",
+        actorBorder: "#9aa1ae",
+        actorTextColor: "#1e2026",
+        actorLineColor: "#8b93a1",
+        noteBkgColor: "#fbf7e8",
+        noteTextColor: "#2b2a24",
+        noteBorderColor: "#d6c89d",
       },
     };
   }
@@ -2273,6 +2396,7 @@ export class ReflowReaderController {
       toggleBtn.type = "button";
       toggleBtn.className = "md-code-copy-btn";
       toggleBtn.setAttribute("data-md-mermaid-toggle", "1");
+      toggleBtn.setAttribute("aria-label", "Alternar entre diagrama e código Mermaid");
       toggleBtn.textContent = block.classList.contains("is-mermaid-source") ? "Diagrama" : "Código";
       actions.insertBefore(toggleBtn, actions.firstChild);
     }
@@ -2281,9 +2405,15 @@ export class ReflowReaderController {
       zoomBtn.type = "button";
       zoomBtn.className = "md-code-copy-btn";
       zoomBtn.setAttribute("data-md-mermaid-zoom", "1");
+      zoomBtn.setAttribute("aria-label", "Ampliar diagrama");
       zoomBtn.textContent = "Ampliar";
       actions.insertBefore(zoomBtn, actions.children[1] || actions.firstChild);
     }
+  }
+
+  #removeMermaidHeadButtons(block) {
+    block?.querySelector("[data-md-mermaid-toggle]")?.remove();
+    block?.querySelector("[data-md-mermaid-zoom]")?.remove();
   }
 
   async #renderMarkdownMermaid(seq = this._renderSeq) {
@@ -2341,6 +2471,7 @@ export class ReflowReaderController {
           }
         }
         canvas.innerHTML = svg;
+        block.querySelector(":scope > .md-mermaid-error-note")?.remove();
         block.classList.add("is-mermaid-rendered");
         block.classList.remove("is-mermaid-error");
         if (langBadge) langBadge.textContent = "Diagrama";
@@ -2351,7 +2482,19 @@ export class ReflowReaderController {
         document.getElementById(renderId)?.remove();
         block.classList.add("is-mermaid-error");
         block.classList.remove("is-mermaid-rendered");
-        if (langBadge) langBadge.textContent = "mermaid · não foi possível desenhar";
+        block.classList.remove("is-mermaid-source");
+        this.#removeMermaidHeadButtons(block);
+        if (langBadge) langBadge.textContent = "mermaid · erro de sintaxe";
+        let note = block.querySelector(":scope > .md-mermaid-error-note");
+        if (!note) {
+          note = document.createElement("div");
+          note.className = "md-mermaid-error-note";
+          note.setAttribute("role", "note");
+          const head = block.querySelector(".md-code-head");
+          if (head && head.nextSibling) block.insertBefore(note, head.nextSibling);
+          else block.appendChild(note);
+        }
+        note.textContent = "Não conseguimos desenhar este diagrama. Verifique a sintaxe do bloco abaixo.";
       }
     }
   }

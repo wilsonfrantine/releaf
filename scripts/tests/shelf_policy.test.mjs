@@ -88,6 +88,7 @@ assert.deepEqual(mergeUserCategory({ docCategory: "reading", docCategorySource: 
 assert.equal(mergeUserCategory({ docCategorySource: "auto" }, u("document", 5)).docCategory, "document");
 assert.equal(mergeUserCategory(u("reading", 9), u("document", 5)).docCategory, undefined);
 assert.equal(mergeUserCategory(u("reading", 3), u("document", 5)).docCategory, "document");
+assert.equal(mergeUserCategory(u("reading", 3), u("article", 8)).docCategory, "article");
 
 // Recents strip ordering and limit (includes both shelf and non-shelf items)
 const stripSource = Array.from({ length: 14 }, (_, i) => ({

@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.31.0";
+export const APP_VERSION = "0.32.1";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -295,12 +295,17 @@ export function setDocSourceLang(key, lang) {
   return valid;
 }
 
+export const CUSTOM_WIDTH_MIN = 480;
+export const CUSTOM_WIDTH_MAX = 1400;
+export const CUSTOM_WIDTH_STEP = 20;
+
 export const DEFAULT_EBOOK_PREFS = {
   layout: "scroll", // "scroll" | "paged" | "spread"
   font: "serif", // "serif" | "sans" | "dyslexic" | "mono"
   fontSize: 18, // 14..28
   lineHeight: 1.7, // 1.3..2.2
-  width: "comfort", // "narrow" | "comfort" | "wide"
+  width: "comfort", // "narrow" | "comfort" | "wide" | "full" | "custom"
+  customWidthPx: null, // null | 480..1400
   align: "left", // "left" | "justify"
   paragraphSpacing: "normal", // "compact" | "normal" | "airy"
   firstLineIndent: false,
@@ -371,18 +376,57 @@ export function matchEbookPreset(prefs, paper = "") {
 }
 
 const EBOOK_FONTS = ["serif", "sans", "dyslexic", "mono"];
-const EBOOK_WIDTHS = ["narrow", "comfort", "wide"];
+const EBOOK_WIDTHS = ["narrow", "comfort", "wide", "full", "custom"];
 const EBOOK_LAYOUTS = ["scroll", "paged", "spread"];
 const EBOOK_ALIGNS = ["left", "justify"];
 const EBOOK_PARAGRAPH_SPACING = ["compact", "normal", "airy"];
 const EBOOK_TAP_MODES = ["standard", "lefthanded", "off"];
+
+const PRESET_WIDTH_PX = {
+  narrow: 560,
+  comfort: 700,
+  wide: 960,
+  full: 1280,
+};
+
+export function normalizeCustomWidthPx(val) {
+  if (val === null || val === undefined || val === "") return null;
+  const n = Math.round(Number(val));
+  if (!Number.isFinite(n)) return null;
+  return Math.min(CUSTOM_WIDTH_MAX, Math.max(CUSTOM_WIDTH_MIN, n));
+}
+
+export function resolveReflowMaxWidth(width = "comfort", customWidthPx = null, { isPaged = false } = {}) {
+  const gutterExpr = isPaged ? "calc(100cqi - 48px)" : "calc(100% - 32px)";
+  if (width === "custom") {
+    const px = normalizeCustomWidthPx(customWidthPx);
+    if (px !== null) return `min(${px}px, ${gutterExpr})`;
+    return `${PRESET_WIDTH_PX.comfort}px`;
+  }
+  if (width === "full") {
+    return `min(${PRESET_WIDTH_PX.full}px, ${gutterExpr})`;
+  }
+  if (width === "wide") {
+    return `min(${PRESET_WIDTH_PX.wide}px, ${gutterExpr})`;
+  }
+  const px = PRESET_WIDTH_PX[width] || PRESET_WIDTH_PX.comfort;
+  return `${px}px`;
+}
+
+export function getEffectiveReflowWidthPx(width = "comfort", customWidthPx = null) {
+  if (width === "custom") {
+    return normalizeCustomWidthPx(customWidthPx) ?? PRESET_WIDTH_PX.comfort;
+  }
+  return PRESET_WIDTH_PX[width] || PRESET_WIDTH_PX.comfort;
+}
 
 export const DEFAULT_MARKDOWN_PREFS = {
   layout: "scroll", // "scroll" | "paged" | "spread"
   font: "sans", // "serif" | "sans" | "dyslexic" | "mono"
   fontSize: 16, // 14..28
   lineHeight: 1.65, // 1.3..2.2
-  width: "comfort", // "narrow" | "comfort" | "wide"
+  width: "comfort", // "narrow" | "comfort" | "wide" | "full" | "custom"
+  customWidthPx: null, // null | 480..1400
   align: "left", // "left" | "justify"
   paragraphSpacing: "normal", // "compact" | "normal" | "airy"
   firstLineIndent: false,
@@ -397,8 +441,51 @@ export const DEFAULT_MARKDOWN_PREFS = {
   foldHeadings: true,
 };
 
-export function getActiveReflowPrefs() {
-  return S.doc?.kind === "md" ? S.markdownPrefs : S.ebookPrefs;
+export function isTextReflowKind(kind) {
+  return kind === "md" || kind === "txt";
+}
+
+export function getActiveReflowPrefs(doc = S.doc) {
+  return isTextReflowKind(doc?.kind) ? S.markdownPrefs : S.ebookPrefs;
+}
+
+export function getPaperEngineKey(doc = S.doc) {
+  if (!doc) return null;
+  if (!doc.isReflow) return "pdf";
+  return isTextReflowKind(doc.kind) ? "text" : "epub";
+}
+
+const VALID_ENGINE_KEYS = ["pdf", "epub", "text"];
+
+export function loadEnginePapers() {
+  try {
+    const raw = localStorage.getItem("releaf-engine-papers");
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    const out = {};
+    for (const k of VALID_ENGINE_KEYS) {
+      if (VALID_PAPERS.includes(parsed?.[k])) out[k] = parsed[k];
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function saveEnginePapers(map) {
+  try {
+    localStorage.setItem("releaf-engine-papers", JSON.stringify(map || {}));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function resolvePaperForDoc(doc = S.doc) {
+  const engineKey = getPaperEngineKey(doc);
+  if (engineKey && VALID_PAPERS.includes(S.enginePapers?.[engineKey])) {
+    return S.enginePapers[engineKey];
+  }
+  return VALID_PAPERS.includes(S.defaultPaper) ? S.defaultPaper : "original";
 }
 
 export function isEbookPaged(prefs = getActiveReflowPrefs()) {
@@ -420,6 +507,7 @@ export function loadMarkdownPrefs() {
         ? Math.min(2.2, Math.max(1.3, Number(parsed.lineHeight.toFixed(2))))
         : DEFAULT_MARKDOWN_PREFS.lineHeight,
       width: EBOOK_WIDTHS.includes(parsed?.width) ? parsed.width : DEFAULT_MARKDOWN_PREFS.width,
+      customWidthPx: normalizeCustomWidthPx(parsed?.customWidthPx),
       align: EBOOK_ALIGNS.includes(parsed?.align) ? parsed.align : DEFAULT_MARKDOWN_PREFS.align,
       paragraphSpacing: EBOOK_PARAGRAPH_SPACING.includes(parsed?.paragraphSpacing)
         ? parsed.paragraphSpacing
@@ -477,6 +565,7 @@ export function loadEbookPrefs() {
         ? Math.min(2.2, Math.max(1.3, Number(parsed.lineHeight.toFixed(2))))
         : DEFAULT_EBOOK_PREFS.lineHeight,
       width: EBOOK_WIDTHS.includes(parsed?.width) ? parsed.width : DEFAULT_EBOOK_PREFS.width,
+      customWidthPx: normalizeCustomWidthPx(parsed?.customWidthPx),
       align: EBOOK_ALIGNS.includes(parsed?.align) ? parsed.align : DEFAULT_EBOOK_PREFS.align,
       paragraphSpacing: EBOOK_PARAGRAPH_SPACING.includes(parsed?.paragraphSpacing)
         ? parsed.paragraphSpacing
@@ -765,6 +854,8 @@ export const S = {
   homeTask: "read", // "read" | "extract" | "ranges" | "join"
   theme: readPref("releaf-theme", VALID_THEMES, "auto", "folio-theme"),
   accent: readPref("releaf-accent", VALID_ACCENTS, "green"),
+  defaultPaper: readPref("releaf-paper", VALID_PAPERS, "original", "folio-paper"),
+  enginePapers: loadEnginePapers(),
   paper: readPref("releaf-paper", VALID_PAPERS, "original", "folio-paper"),
   paperInk: readIntPref("releaf-paper-ink", PAPER_INK_MIN, PAPER_INK_MAX, PAPER_INK_DEFAULT),
   readLayout: "continuous", // "continuous" | "single" | "spread"
@@ -856,10 +947,20 @@ export function applyAccent(accent) {
   savePref("releaf-accent", valid);
 }
 
-export function applyPaper(paper) {
+export function applyPaper(paper, { doc = null, persistGlobal = true } = {}) {
   const valid = VALID_PAPERS.includes(paper) ? paper : "original";
+  const engineKey = doc ? getPaperEngineKey(doc) : null;
+  if (engineKey) {
+    if (!S.enginePapers || typeof S.enginePapers !== "object") S.enginePapers = {};
+    S.enginePapers[engineKey] = valid;
+    saveEnginePapers(S.enginePapers);
+    S.paper = valid;
+    return valid;
+  }
+  S.defaultPaper = valid;
   S.paper = valid;
-  savePref("releaf-paper", valid);
+  if (persistGlobal) savePref("releaf-paper", valid);
+  return valid;
 }
 
 export function applyPaperInk(value) {

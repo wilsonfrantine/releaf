@@ -293,9 +293,14 @@ export function reportFriendlyError(context, err) {
 const UTILITY_DOC_RE =
   /\b(boleto|fatura|nota[_\s-]?fiscal|nf-?e|nfs-?e|danfe|holerite|contracheque|recibo|comprovante|extrato|darf|guia|protocolo|declaracao|declara[cç][aã]o|certidao|certid[aã]o|procuracao|procura[cç][aã]o|rg|cpf|cnh|passaporte|passagem|voucher|embarque|ingresso|atestado|laudo|exame|receita)\b/i;
 
+const ARTICLE_DOC_RE =
+  /\b(artigo|article|paper|preprint|arxiv|doi|estudo|study|ensaio|essay|apostila|resumo|summary|notas?|notes?|relatorio|report|whitepaper|revisao|review|monografia|tcc|dissertacao|tese|aula|curso|guia|tutorial|manual|documentacao|docs|readme|spec|especificacao)\b/i;
+
+export const VALID_DOC_CATEGORIES = ["reading", "article", "document"];
+
 /**
- * Lightweight 100% local heuristic to distinguish long-form reading ("reading")
- * from short everyday/utility documents ("document").
+ * Lightweight 100% local heuristic to distinguish long-form reading ("reading"),
+ * articles/study notes ("article"), and short everyday/utility documents ("document").
  */
 export function classifyDocumentProfile({
   kind = "pdf",
@@ -312,20 +317,27 @@ export function classifyDocumentProfile({
     .toLowerCase();
 
   if (k === "epub") return "reading";
-  if (UTILITY_DOC_RE.test(label) && Number(pageCount || 1) < 20) {
+  const pages = Number(pageCount) || 1;
+  if (UTILITY_DOC_RE.test(label) && pages < 20) {
     return "document";
   }
-  const pages = Number(pageCount) || 1;
-  if (pages >= 8) return "reading";
-  if (hasOutline && pages >= 4) return "reading";
-  if ((k === "md" || k === "txt") && pages >= 2) return "reading";
+  if (k === "md") return "article";
+  if (k === "txt") {
+    if (pages >= 20) return "reading";
+    if (pages >= 2) return "article";
+    return "document";
+  }
+  if (pages >= 40) return "reading";
+  if (ARTICLE_DOC_RE.test(label) && pages >= 2) return "article";
+  if (hasOutline && pages >= 20) return "reading";
+  if (pages >= 4) return "article";
   return "document";
 }
 
 /** Resolve effective profile honoring user manual override when present. */
 export function resolveDocumentProfile(item) {
   if (!item) return "document";
-  if (item.docCategory === "reading" || item.docCategory === "document") {
+  if (VALID_DOC_CATEGORIES.includes(item.docCategory)) {
     return item.docCategory;
   }
   return classifyDocumentProfile({

@@ -9,10 +9,19 @@ import {
   resolveDocumentProfile,
 } from "../../web/js/utils.js";
 
-test("classifyDocumentProfile identifies books/long reading vs utility documents", () => {
+test("classifyDocumentProfile identifies books/long reading, articles/study notes, and utility documents", () => {
   assert.equal(classifyDocumentProfile({ kind: "epub", name: "Dom Casmurro.epub", pageCount: 1 }), "reading");
   assert.equal(classifyDocumentProfile({ kind: "pdf", name: "clean-code.pdf", pageCount: 420 }), "reading");
-  assert.equal(classifyDocumentProfile({ kind: "pdf", name: "artigo.pdf", pageCount: 5, hasOutline: true }), "reading");
+  assert.equal(classifyDocumentProfile({ kind: "pdf", name: "arquitetura-software.pdf", pageCount: 25, hasOutline: true }), "reading");
+  assert.equal(classifyDocumentProfile({ kind: "pdf", name: "manual-completo.pdf", pageCount: 25, hasOutline: true }), "article");
+
+  assert.equal(classifyDocumentProfile({ kind: "pdf", name: "artigo.pdf", pageCount: 5, hasOutline: true }), "article");
+  assert.equal(classifyDocumentProfile({ kind: "pdf", name: "paper-llm.pdf", pageCount: 12 }), "article");
+  assert.equal(classifyDocumentProfile({ kind: "pdf", name: "apostila-biologia.pdf", pageCount: 18 }), "article");
+  assert.equal(classifyDocumentProfile({ kind: "md", name: "notas-reuniao.md", pageCount: 1 }), "article");
+  assert.equal(classifyDocumentProfile({ kind: "txt", name: "rascunho-estudo.txt", pageCount: 4 }), "article");
+  assert.equal(classifyDocumentProfile({ kind: "txt", name: "livro-longo.txt", pageCount: 30 }), "reading");
+  assert.equal(classifyDocumentProfile({ kind: "txt", name: "lembrete.txt", pageCount: 1 }), "document");
 
   assert.equal(classifyDocumentProfile({ kind: "pdf", name: "boleto-condominio-dez.pdf", pageCount: 1 }), "document");
   assert.equal(classifyDocumentProfile({ kind: "pdf", name: "Nota Fiscal 2026.pdf", pageCount: 2 }), "document");
@@ -31,6 +40,15 @@ test("resolveDocumentProfile honors manual user override over heuristic", () => 
     docCategorySource: "user",
   };
   assert.equal(resolveDocumentProfile(forcedReading), "reading");
+
+  const forcedArticle = {
+    kind: "pdf",
+    name: "scan.pdf",
+    pageCount: 2,
+    docCategory: "article",
+    docCategorySource: "user",
+  };
+  assert.equal(resolveDocumentProfile(forcedArticle), "article");
 
   const forcedDoc = {
     kind: "epub",

@@ -171,13 +171,21 @@ export function simulateLocalCacheImpact({
 
 export function filterAndSortLibraryItems(
   items = [],
-  { format = "all", onlyOffline = false, onlyWithNotes = false, query = "", sortBy = "recent" } = {}
+  {
+    format = "all",
+    category = "all",
+    onlyOffline = false,
+    onlyWithNotes = false,
+    query = "",
+    sortBy = "recent",
+  } = {}
 ) {
   const list = Array.isArray(items) ? items : [];
   const q = String(query || "").trim().toLowerCase();
   const filtered = list.filter((item) => {
     if (!item) return false;
     if (format && format !== "all" && item.kind !== format) return false;
+    if (category && category !== "all" && resolveDocumentProfile(item) !== category) return false;
     if (onlyOffline && !(item.hasFile || item.hasHandle)) return false;
     if (onlyWithNotes) {
       const hasNotes = Number(item.annotCount || 0) > 0 || Boolean(String(item.docNote || "").trim());
@@ -292,6 +300,7 @@ export class LibraryController {
     this.onRequestHandlePermission = onRequestHandlePermission;
 
     this.filter = "all";
+    this.category = "all";
     this.onlyOffline = false;
     this.onlyWithNotes = false;
     this.sortBy = S.libraryPrefs?.sortBy || "recent";
@@ -435,29 +444,31 @@ export class LibraryController {
       if (!item?.key) return;
       await this.setInShelf(item.key, !isInShelf(item));
     });
-    $("bookCtxToggleCategoryBtn")?.addEventListener("click", async () => {
-      const item = this._contextMenuItem;
-      this.closeContextMenu();
-      if (!item?.key) return;
-      const curProfile = resolveDocumentProfile(item);
-      const nextCategory = curProfile === "reading" ? "document" : "reading";
-      const updated = {
-        ...item,
-        docCategory: nextCategory,
-        docCategorySource: "user",
-        docCategoryUpdatedAt: Date.now(),
-      };
-      await idbSaveLibraryMeta(updated);
-      const idx = S.libraryItems.findIndex((x) => x.key === item.key);
-      if (idx >= 0) S.libraryItems[idx] = updated;
-      this.renderShelf();
-      this.onLibraryMutated?.();
-      toast(
-        nextCategory === "reading"
-          ? "Marcado como leitura longa."
-          : "Marcado como documento rápido.",
-        2200,
-      );
+    document.querySelectorAll("[data-book-ctx-cat]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        const item = this._contextMenuItem;
+        const nextCategory = btn.dataset.bookCtxCat;
+        this.closeContextMenu();
+        if (!item?.key || !["reading", "article", "document"].includes(nextCategory)) return;
+        const updated = {
+          ...item,
+          docCategory: nextCategory,
+          docCategorySource: "user",
+          docCategoryUpdatedAt: Date.now(),
+        };
+        await idbSaveLibraryMeta(updated);
+        const idx = S.libraryItems.findIndex((x) => x.key === item.key);
+        if (idx >= 0) S.libraryItems[idx] = updated;
+        this.renderShelf();
+        this.onLibraryMutated?.();
+        const msg =
+          nextCategory === "reading"
+            ? "Marcado como leitura longa."
+            : nextCategory === "article"
+              ? "Marcado como artigo / estudo."
+              : "Marcado como documento rápido.";
+        toast(msg, 2200);
+      });
     });
     $("bookCtxGuideBtn")?.addEventListener("click", () => {
       this.closeContextMenu();
@@ -553,6 +564,19 @@ export class LibraryController {
         this.filter = btn.dataset.libFilter || "all";
         document.querySelectorAll("[data-lib-filter]").forEach((b) => {
           const active = b.dataset.libFilter === this.filter;
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+        this.#syncFilterToggleBadge();
+        this.renderShelf();
+      });
+    });
+
+    document.querySelectorAll("[data-lib-category]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        this.category = btn.dataset.libCategory || "all";
+        document.querySelectorAll("[data-lib-category]").forEach((b) => {
+          const active = b.dataset.libCategory === this.category;
           b.classList.toggle("is-active", active);
           b.setAttribute("aria-pressed", String(active));
         });
@@ -778,6 +802,9 @@ export class LibraryController {
     const toggleLabel = $("libFilterBtnLabel");
     const activeParts = [];
     if (this.filter !== "all") activeParts.push(this.filter.toUpperCase());
+    if (this.category === "reading") activeParts.push("Leituras");
+    else if (this.category === "article") activeParts.push("Artigos");
+    else if (this.category === "document") activeParts.push("Rápidos");
     if (this.onlyOffline) activeParts.push("Offline");
     if (this.onlyWithNotes) activeParts.push("Notas");
     const hasSort = this.sortBy && this.sortBy !== "recent";
@@ -874,12 +901,18 @@ export class LibraryController {
   clearFilters() {
     this.query = "";
     this.filter = "all";
+    this.category = "all";
     this.onlyOffline = false;
     this.onlyWithNotes = false;
     const searchInput = $("libSearchInput");
     if (searchInput) searchInput.value = "";
     document.querySelectorAll("[data-lib-filter]").forEach((b) => {
       const active = b.dataset.libFilter === "all";
+      b.classList.toggle("is-active", active);
+      b.setAttribute("aria-pressed", String(active));
+    });
+    document.querySelectorAll("[data-lib-category]").forEach((b) => {
+      const active = b.dataset.libCategory === "all";
       b.classList.toggle("is-active", active);
       b.setAttribute("aria-pressed", String(active));
     });
@@ -1177,7 +1210,9 @@ export class LibraryController {
     const hasOutline = Boolean(doc.outline?.length || existing?.hasOutline);
     const keepUserCategory =
       existing?.docCategorySource === "user" &&
-      (existing?.docCategory === "reading" || existing?.docCategory === "document");
+      (existing?.docCategory === "reading" ||
+        existing?.docCategory === "article" ||
+        existing?.docCategory === "document");
     const docCategory = keepUserCategory
       ? existing.docCategory
       : classifyDocumentProfile({
@@ -1803,11 +1838,12 @@ export class LibraryController {
         ? "Apagar dos registros"
         : "Tirar da estante";
     }
-    if ($("bookCtxToggleCategoryLabel")) {
-      const profile = resolveDocumentProfile(item);
-      $("bookCtxToggleCategoryLabel").textContent =
-        profile === "reading" ? "Marcar como documento rápido" : "Marcar como leitura";
-    }
+    const profile = resolveDocumentProfile(item);
+    document.querySelectorAll("[data-book-ctx-cat]").forEach((btn) => {
+      const active = btn.dataset.bookCtxCat === profile;
+      btn.classList.toggle("is-active", active);
+      btn.setAttribute("aria-pressed", String(active));
+    });
     const pinBtn = $("bookCtxPinBtn");
     if (pinBtn) {
       pinBtn.hidden = !canPinOffline;
@@ -2398,11 +2434,16 @@ export class LibraryController {
     }
 
     const isFiltering = Boolean(
-      this.query || this.filter !== "all" || this.onlyOffline || this.onlyWithNotes,
+      this.query ||
+        this.filter !== "all" ||
+        this.category !== "all" ||
+        this.onlyOffline ||
+        this.onlyWithNotes,
     );
     const { shelfItems, recentsOnly } = partitionShelfAndRecents(S.libraryItems, { showRecents });
     const filterOpts = {
       format: this.filter,
+      category: this.category,
       onlyOffline: this.onlyOffline,
       onlyWithNotes: this.onlyWithNotes,
       query: this.query,

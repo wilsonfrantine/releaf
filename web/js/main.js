@@ -52,6 +52,8 @@ import {
 } from "./sources.js";
 import {
   APP_VERSION,
+  CUSTOM_WIDTH_MAX,
+  CUSTOM_WIDTH_MIN,
   DEFAULT_MARKDOWN_PREFS,
   EBOOK_PRESETS,
   LOOKUP_LANGUAGES,
@@ -62,11 +64,14 @@ import {
   applyAccent,
   getActiveReflowPrefs,
   getDeviceMemoryProfile,
+  getEffectiveReflowWidthPx,
   isDesktopWide,
   isEbookPaged,
   isMobileViewport,
+  isTextReflowKind,
   matchEbookPreset,
   resetTopbarTools,
+  resolvePaperForDoc,
   saveAnnotPrefs,
   saveEbookPrefs,
   saveLookupPrefs,
@@ -180,6 +185,73 @@ let centerTapTimer = null;
 let jumpBackHideTimer = null;
 let libraryReadyPromise = Promise.resolve();
 const APP_BASE_URL = new URL("../", import.meta.url);
+
+const APP_DOC_GUIDES = [
+  {
+    slug: "pasta-de-notas",
+    fileName: "Guia-Pasta-de-Notas.md",
+    path: "./docs/pasta-de-notas.md",
+    aliases: ["pasta-de-notas", "guia-pasta-de-notas", "pasta de notas"],
+  },
+  {
+    slug: "exemplo-nota-conectada",
+    fileName: "Exemplo-Nota-Conectada.md",
+    path: "./docs/exemplo-nota-conectada.md",
+    aliases: ["exemplo-nota-conectada", "exemplo nota conectada"],
+  },
+  {
+    slug: "nuvem-e-drive",
+    fileName: "Guia-Nuvem-e-Drive.md",
+    path: "./docs/nuvem-e-drive.md",
+    aliases: ["nuvem-e-drive", "guia-nuvem-e-drive", "nuvem e drive"],
+  },
+];
+
+const appDocTextCache = new Map();
+
+function resolveAppDocGuide(target) {
+  const key = normalizeNoteLookupKey(target);
+  if (!key) return null;
+  return (
+    APP_DOC_GUIDES.find(
+      (g) =>
+        normalizeNoteLookupKey(g.slug) === key ||
+        normalizeNoteLookupKey(g.fileName) === key ||
+        g.aliases.some((a) => normalizeNoteLookupKey(a) === key),
+    ) || null
+  );
+}
+
+async function readAppDocGuideText(guide) {
+  if (!guide?.path) return null;
+  if (appDocTextCache.has(guide.slug)) return appDocTextCache.get(guide.slug);
+  const res = await fetch(new URL(guide.path, APP_BASE_URL));
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const text = await res.text();
+  appDocTextCache.set(guide.slug, text);
+  return text;
+}
+
+async function openAppDocGuide(slugOrTarget) {
+  const guide = resolveAppDocGuide(slugOrTarget) || APP_DOC_GUIDES.find((g) => g.slug === slugOrTarget);
+  if (!guide) return false;
+  try {
+    const text = await readAppDocGuideText(guide);
+    if (text == null) return false;
+    library._setSettingsDrawerOpen?.(false);
+    setInspectorOpen(false);
+    const cloudPop = $("homeCloudPopover");
+    if (cloudPop && !cloudPop.hidden) {
+      cloudPop.hidden = true;
+      $("homeCloudBtn")?.setAttribute("aria-expanded", "false");
+    }
+    const file = new File([text], guide.fileName, { type: "text/markdown" });
+    return await openPrimaryFile(file, { forceRead: true });
+  } catch (err) {
+    toast(reportFriendlyError("open", err), 3600);
+    return false;
+  }
+}
 
 const sidebarNav = createSidebarNav({
   getReader: () => reader,
@@ -556,11 +628,11 @@ const reflowReader = new ReflowReaderController({
   onBeforeScrollJump: () => suppressTopbarAutoHide(420),
   onFontSizeDelta: (delta) => updateEbookPref("fontSize", clamp(getActiveReflowPrefs().fontSize + delta, 14, 28)),
   onFontSizeCommit: (nextSize, anchor) => {
-    const isMd = S.doc?.kind === "md";
+    const isTextDoc = isTextReflowKind(S.doc?.kind);
     const prefs = getActiveReflowPrefs();
-    const valid = clamp(Math.round(Number(nextSize) || (isMd ? DEFAULT_MARKDOWN_PREFS.fontSize : 18)), 14, 28);
+    const valid = clamp(Math.round(Number(nextSize) || (isTextDoc ? DEFAULT_MARKDOWN_PREFS.fontSize : 18)), 14, 28);
     prefs.fontSize = valid;
-    if (isMd) saveMarkdownPrefs(prefs);
+    if (isTextDoc) saveMarkdownPrefs(prefs);
     else saveEbookPrefs(prefs);
     syncEbookPrefsUI();
     reflowReader.applyPreferences({ explicitAnchor: anchor });
@@ -575,6 +647,15 @@ const reflowReader = new ReflowReaderController({
   readShelfNoteText: async (noteTarget) => {
     const wanted = normalizeNoteLookupKey(noteTarget);
     if (!wanted) return null;
+    const guide = resolveAppDocGuide(noteTarget);
+    if (guide) {
+      try {
+        const text = await readAppDocGuideText(guide);
+        if (text != null) return { text, path: guide.path };
+      } catch {
+        // fallback to shelf
+      }
+    }
     const items = Array.isArray(S.libraryItems) ? S.libraryItems : [];
     const found = items.find(
       (it) =>
@@ -1377,8 +1458,21 @@ function cyclePaper() {
   toast(PAPER_LABELS[next] || next, 1800);
 }
 
+function applyEffectivePaperForCurrentContext() {
+  const effective = resolvePaperForDoc(S.showingHome ? null : S.doc);
+  S.paper = effective;
+  reader.setPaper(effective);
+  if ($("reflowView")) $("reflowView").dataset.paper = effective;
+  if ($("viewWorkspace")) $("viewWorkspace").dataset.paper = effective;
+  syncPaperSelectors(effective);
+  syncBrowserChromeColor();
+  syncEbookPrefsUI();
+  reflowReader.refreshMarkdownMermaidTheme?.();
+}
+
 function setPaper(paper) {
-  applyPaper(paper);
+  const targetDoc = !S.showingHome && S.doc ? S.doc : null;
+  applyPaper(paper, { doc: targetDoc });
   reader.setPaper(S.paper);
   if ($("reflowView")) $("reflowView").dataset.paper = S.paper;
   if ($("viewWorkspace")) $("viewWorkspace").dataset.paper = S.paper;
@@ -2020,10 +2114,13 @@ function setReadFit(fit) {
 }
 
 function updateEbookPref(key, val) {
-  const isMd = S.doc?.kind === "md";
+  const isTextDoc = isTextReflowKind(S.doc?.kind);
   const prefs = getActiveReflowPrefs();
   prefs[key] = val;
-  if (isMd) saveMarkdownPrefs(prefs);
+  if (key === "width" && val !== "custom") {
+    prefs.customWidthPx = null;
+  }
+  if (isTextDoc) saveMarkdownPrefs(prefs);
   else saveEbookPrefs(prefs);
   syncEbookPrefsUI();
   reflowReader.applyPreferences();
@@ -2058,16 +2155,18 @@ async function setPdfRotation(deg) {
 function applyEbookPreset(presetKey) {
   const preset = EBOOK_PRESETS[presetKey];
   if (!preset) return;
-  const isMd = S.doc?.kind === "md";
+  const isTextDoc = isTextReflowKind(S.doc?.kind);
   const prefs = getActiveReflowPrefs();
-  if (isMd) {
+  if (isTextDoc) {
     const allowed = ["font", "align", "paragraphSpacing", "hyphenate", "width", "lineHeight", "dimImagesDark"];
     for (const k of allowed) {
       if (k in preset.prefs) prefs[k] = preset.prefs[k];
     }
+    if ("width" in preset.prefs) prefs.customWidthPx = null;
     saveMarkdownPrefs(prefs);
   } else {
     Object.assign(prefs, preset.prefs);
+    if ("width" in preset.prefs) prefs.customWidthPx = null;
     saveEbookPrefs(prefs);
   }
   if (preset.paper) {
@@ -2187,7 +2286,7 @@ function openImageLightbox({ src, alt = "", caption = "" } = {}) {
   lightboxState.zoom = 1;
   lightboxState.tx = 0;
   lightboxState.ty = 0;
-  lightboxState.inverted = Boolean(S.ebookPrefs.invertImagesDark && (S.paper === "dark" || S.paper === "night"));
+  lightboxState.inverted = Boolean(getActiveReflowPrefs().invertImagesDark && (S.paper === "dark" || S.paper === "night"));
   lightboxState.dragging = false;
   lightboxState.pinchStartDist = 0;
   img.src = src;
@@ -2204,7 +2303,15 @@ function openImageLightbox({ src, alt = "", caption = "" } = {}) {
 
 function syncEbookPrefsUI() {
   const p = getActiveReflowPrefs();
-  const isMd = S.doc?.kind === "md";
+  const isTextDoc = isTextReflowKind(S.doc?.kind);
+  const badgeEl = $("pillEngineBadge");
+  if (badgeEl) {
+    badgeEl.textContent = S.doc?.kind === "md"
+      ? "Ajustes salvos para Markdown"
+      : S.doc?.kind === "txt"
+        ? "Ajustes salvos para Texto"
+        : "Ajustes salvos para EPUB";
+  }
   const activePreset = matchEbookPreset(p, S.paper);
   document.querySelectorAll("[data-ebook-preset]").forEach((btn) => {
     const active = btn.dataset.ebookPreset === activePreset;
@@ -2212,7 +2319,7 @@ function syncEbookPrefsUI() {
     btn.setAttribute("aria-pressed", String(active));
   });
   document.querySelectorAll("[data-ebook-only]").forEach((node) => {
-    node.hidden = isMd;
+    node.hidden = isTextDoc;
   });
   document.querySelectorAll("[data-ebook-layout]").forEach((btn) => {
     const active = btn.dataset.ebookLayout === p.layout;
@@ -2225,10 +2332,22 @@ function syncEbookPrefsUI() {
     btn.setAttribute("aria-pressed", String(active));
   });
   document.querySelectorAll("[data-ebook-width]").forEach((btn) => {
-    const active = btn.dataset.ebookWidth === p.width;
+    const active = p.width !== "custom" && btn.dataset.ebookWidth === p.width;
     btn.classList.toggle("is-active", active);
     btn.setAttribute("aria-pressed", String(active));
   });
+  const widthPx = getEffectiveReflowWidthPx(p.width, p.customWidthPx);
+  const widthRange = $("rfWidthRange");
+  if (widthRange && widthRange.value !== String(widthPx)) {
+    widthRange.value = String(widthPx);
+  }
+  const widthVal = $("rfWidthVal");
+  if (widthVal) {
+    widthVal.textContent = `${widthPx}px`;
+  }
+  if ($("prefEbookTapRow")) {
+    $("prefEbookTapRow").hidden = isTextDoc && !isEbookPaged(p);
+  }
   document.querySelectorAll("[data-ebook-align]").forEach((btn) => {
     const active = btn.dataset.ebookAlign === p.align;
     btn.classList.toggle("is-active", active);
@@ -2262,21 +2381,21 @@ function syncEbookPrefsUI() {
   }
 }
 
-function syncNotesFolderUI() {
-  const status = getNotesFolderStatus();
-  const showGroup = S.doc?.kind === "md" && status.supported;
-  if ($("mdFolderSectionDivider")) $("mdFolderSectionDivider").hidden = !showGroup;
-  if ($("mdNotesFolderGroup")) $("mdNotesFolderGroup").hidden = !showGroup;
-  if (!showGroup) return;
-
-  const statusEl = $("mdNotesFolderStatus");
-  const pickBtn = $("mdPickNotesFolderBtn");
-  const reauthBtn = $("mdReauthNotesFolderBtn");
-  const clearBtn = $("mdClearNotesFolderBtn");
+function applyNotesFolderStatusToNodes(status, { statusEl, pickBtn, reauthBtn, clearBtn }) {
+  if (!status.supported) {
+    if (statusEl) {
+      statusEl.textContent = "Este navegador não conecta pastas. Sem problemas: tudo continua funcionando. Para exibir imagens e abrir menções entre notas .md numa mesma pasta, use Chrome ou Edge no computador.";
+    }
+    if (pickBtn) pickBtn.hidden = true;
+    if (reauthBtn) reauthBtn.hidden = true;
+    if (clearBtn) clearBtn.hidden = true;
+    return;
+  }
+  if (pickBtn) pickBtn.hidden = false;
 
   if (!status.linked) {
     if (statusEl) {
-      statusEl.textContent = "Nenhuma pasta vinculada. Vincule uma pasta (somente leitura) para ver imagens locais e abrir notas conectadas.";
+      statusEl.textContent = "Conecte uma pasta para exibir imagens e abrir menções entre notas .md. Tudo o mais continua funcionando normalmente.";
     }
     if (pickBtn) pickBtn.textContent = "Escolher pasta…";
     if (reauthBtn) reauthBtn.hidden = true;
@@ -2286,7 +2405,7 @@ function syncNotesFolderUI() {
 
   if (!status.authorized) {
     if (statusEl) {
-      statusEl.textContent = `Pasta “${status.name}” vinculada. Confirme o acesso de leitura para carregar imagens e notas.`;
+      statusEl.textContent = `A pasta “${status.name}” está guardada, mas o navegador pede para confirmar o acesso novamente.`;
     }
     if (pickBtn) pickBtn.textContent = "Trocar pasta…";
     if (reauthBtn) reauthBtn.hidden = false;
@@ -2297,11 +2416,33 @@ function syncNotesFolderUI() {
   const notesTxt = status.noteCount === 1 ? "1 nota" : `${status.noteCount} notas`;
   const imgsTxt = status.imageCount === 1 ? "1 imagem" : `${status.imageCount} imagens`;
   if (statusEl) {
-    statusEl.textContent = `Pasta “${status.name}” (somente leitura) · ${notesTxt}, ${imgsTxt}.`;
+    statusEl.textContent = `Pasta “${status.name}” conectada · ${notesTxt} e ${imgsTxt} prontos para leitura.`;
   }
   if (pickBtn) pickBtn.textContent = "Trocar pasta…";
   if (reauthBtn) reauthBtn.hidden = true;
   if (clearBtn) clearBtn.hidden = false;
+}
+
+function syncNotesFolderUI() {
+  const status = getNotesFolderStatus();
+  applyNotesFolderStatusToNodes(status, {
+    statusEl: $("homeMdNotesFolderStatus"),
+    pickBtn: $("homeMdPickNotesFolderBtn"),
+    reauthBtn: $("homeMdReauthNotesFolderBtn"),
+    clearBtn: $("homeMdClearNotesFolderBtn"),
+  });
+
+  const showGroup = S.doc?.kind === "md";
+  if ($("mdFolderSectionDivider")) $("mdFolderSectionDivider").hidden = !showGroup;
+  if ($("mdNotesFolderGroup")) $("mdNotesFolderGroup").hidden = !showGroup;
+  if (!showGroup) return;
+
+  applyNotesFolderStatusToNodes(status, {
+    statusEl: $("mdNotesFolderStatus"),
+    pickBtn: $("mdPickNotesFolderBtn"),
+    reauthBtn: $("mdReauthNotesFolderBtn"),
+    clearBtn: $("mdClearNotesFolderBtn"),
+  });
 }
 
 async function rerenderActiveMarkdownPreservingPosition() {
@@ -2363,6 +2504,8 @@ async function handleClearNotesFolder() {
 function syncDocumentKindUI() {
   const isReflow = Boolean(S.doc?.isReflow);
   const isMarkdown = S.doc?.kind === "md";
+  const isTextDoc = isTextReflowKind(S.doc?.kind);
+  if (isTextDoc) S.ebookRotation = 0;
   const badge = $("docFormatBadge");
   if (badge) {
     badge.hidden = !S.doc;
@@ -2372,8 +2515,9 @@ function syncDocumentKindUI() {
 
   if ($("pdfAdvancedOpts")) $("pdfAdvancedOpts").hidden = isReflow;
   if ($("ebookAdvancedOpts")) $("ebookAdvancedOpts").hidden = !isReflow;
-  if ($("ebookOnlyPrefsGroup")) $("ebookOnlyPrefsGroup").hidden = isMarkdown;
-  if ($("prefEbookPreserveStylesRow")) $("prefEbookPreserveStylesRow").hidden = isMarkdown;
+  if ($("ebookOnlyPrefsGroup")) $("ebookOnlyPrefsGroup").hidden = isTextDoc;
+  if ($("prefEbookPreserveStylesRow")) $("prefEbookPreserveStylesRow").hidden = isTextDoc;
+  if ($("prefEbookRotateRow")) $("prefEbookRotateRow").hidden = isTextDoc;
   if ($("markdownOnlyPrefsGroup")) $("markdownOnlyPrefsGroup").hidden = !isMarkdown;
   if ($("pdfPenOnlyOpts")) $("pdfPenOnlyOpts").hidden = isReflow;
   if ($("optSectionRec")) $("optSectionRec").hidden = isReflow;
@@ -2414,7 +2558,7 @@ function syncDocumentKindUI() {
   }
   syncSidebarBookHeader();
   buildScrubberTicks();
-  syncEbookPrefsUI();
+  applyEffectivePaperForCurrentContext();
   syncNotesFolderUI();
 }
 
@@ -2665,7 +2809,7 @@ function showHome({ fromHistory = false } = {}) {
   setInspectorOpen(false);
   setTopbarHidden(false);
   library.closeRemoveModal();
-  syncBrowserChromeColor();
+  applyEffectivePaperForCurrentContext();
   if ($("largeWarning") && !$("largeWarning").hidden) {
     decideLargeFile(false);
   }
@@ -3790,6 +3934,11 @@ function bindEvents() {
       palette.open();
     } else if (action === "export") {
       openExportHubModal();
+    } else if (action === "notes-folder") {
+      handlePickNotesFolder();
+    } else if (action === "cloud") {
+      showHome();
+      $("homeCloudBtn")?.click();
     } else if (action === "home") {
       showHome();
     }
@@ -4129,6 +4278,20 @@ async function runExtractPdfText() {
   document.querySelectorAll("[data-ebook-width]").forEach((btn) => {
     btn.onclick = () => updateEbookPref("width", btn.dataset.ebookWidth);
   });
+  const handleCustomWidthInput = (e) => {
+    const px = clamp(Math.round(Number(e.target.value) || 700), CUSTOM_WIDTH_MIN, CUSTOM_WIDTH_MAX);
+    const isTextDoc = isTextReflowKind(S.doc?.kind);
+    const prefs = getActiveReflowPrefs();
+    prefs.width = "custom";
+    prefs.customWidthPx = px;
+    if (isTextDoc) saveMarkdownPrefs(prefs);
+    else saveEbookPrefs(prefs);
+    syncEbookPrefsUI();
+    reflowReader.applyPreferences();
+    syncBottomPill();
+  };
+  $("rfWidthRange")?.addEventListener("input", handleCustomWidthInput);
+  $("rfWidthRange")?.addEventListener("change", handleCustomWidthInput);
   document.querySelectorAll("[data-ebook-align]").forEach((btn) => {
     btn.onclick = () => updateEbookPref("align", btn.dataset.ebookAlign);
   });
@@ -4150,6 +4313,26 @@ async function runExtractPdfText() {
   $("mdPickNotesFolderBtn")?.addEventListener("click", () => handlePickNotesFolder());
   $("mdReauthNotesFolderBtn")?.addEventListener("click", () => handleReauthNotesFolder());
   $("mdClearNotesFolderBtn")?.addEventListener("click", () => handleClearNotesFolder());
+  $("homeMdPickNotesFolderBtn")?.addEventListener("click", () => handlePickNotesFolder());
+  $("homeMdReauthNotesFolderBtn")?.addEventListener("click", () => handleReauthNotesFolder());
+  $("homeMdClearNotesFolderBtn")?.addEventListener("click", () => handleClearNotesFolder());
+  const bindFolderInfoToggle = (btnId, boxId) => {
+    const btn = $(btnId);
+    const box = $(boxId);
+    if (!btn || !box) return;
+    btn.addEventListener("click", () => {
+      const open = box.hidden;
+      box.hidden = !open;
+      btn.setAttribute("aria-expanded", String(open));
+      btn.classList.toggle("is-active", open);
+    });
+  };
+  bindFolderInfoToggle("homeMdFolderInfoBtn", "homeMdFolderInfoBox");
+  bindFolderInfoToggle("mdFolderInfoBtn", "mdFolderInfoBox");
+  $("homeMdFolderExampleBtn")?.addEventListener("click", () => openAppDocGuide("pasta-de-notas"));
+  $("mdFolderExampleBtn")?.addEventListener("click", () => openAppDocGuide("pasta-de-notas"));
+  $("homeCloudGuideBtn")?.addEventListener("click", () => openAppDocGuide("nuvem-e-drive"));
+  $("cloudPopGuideBtn")?.addEventListener("click", () => openAppDocGuide("nuvem-e-drive"));
 
   window.addEventListener("releaf:request-notes-folder", () => {
     const status = getNotesFolderStatus();
@@ -4194,7 +4377,15 @@ async function runExtractPdfText() {
       }
     }
 
-    // 2. Fallback to documents already on the Shelf
+    // 2. Built-in Releaf documentation guides (works offline even without a linked folder)
+    const guide = resolveAppDocGuide(target);
+    if (guide) {
+      const opened = await openAppDocGuide(guide.slug);
+      if (opened) scrollToWikiAnchor(heading);
+      return;
+    }
+
+    // 3. Fallback to documents already on the Shelf
     const wanted = normalizeNoteLookupKey(target);
     const items = Array.isArray(S.libraryItems) ? S.libraryItems : [];
     const found = items.find(
@@ -4497,7 +4688,7 @@ async function runExtractPdfText() {
       if (e.key === "0") {
         e.preventDefault();
         if (S.doc.isReflow) {
-          updateEbookPref("fontSize", S.doc.kind === "md" ? DEFAULT_MARKDOWN_PREFS.fontSize : 18);
+          updateEbookPref("fontSize", isTextReflowKind(S.doc.kind) ? DEFAULT_MARKDOWN_PREFS.fontSize : 18);
         } else {
           setReadFit("width");
         }
@@ -4882,7 +5073,7 @@ function bootstrap() {
   syncReadLayoutButtons();
   syncDocumentKindUI();
   setPaperInk(S.paperInk);
-  setPaper(S.paper);
+  applyEffectivePaperForCurrentContext();
   organizer.syncViewClass();
   organizer.syncThumbSize();
   syncHomeCards();

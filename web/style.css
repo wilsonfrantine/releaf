@@ -5430,9 +5430,9 @@ mark.search-hit.is-current {
 /* ── Markdown enhancements (code copy bar, task lists, table alignment) ── */
 .reflow-content .md-code-block {
   margin: 1.1em 0;
-  border: 1px solid var(--border);
+  border: 1px solid var(--rf-border);
   border-radius: var(--r-md);
-  background: var(--bg-subtle);
+  background: var(--rf-code-bg);
   overflow: hidden;
 }
 .reflow-content .md-code-head {
@@ -5440,14 +5440,14 @@ mark.search-hit.is-current {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 10px;
-  border-bottom: 1px solid var(--border);
-  background: var(--bg-surface);
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--rf-border);
+  background: var(--rf-head-bg);
   font-family: var(--font-sans);
   font-size: 11px;
 }
 .reflow-content .md-code-lang {
-  color: var(--ink-muted);
+  color: var(--rf-muted);
   text-transform: lowercase;
   font-family: var(--font-mono);
   letter-spacing: 0.02em;
@@ -5455,22 +5455,24 @@ mark.search-hit.is-current {
 .reflow-content .md-code-copy-btn {
   padding: 2px 8px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--border);
-  background: transparent;
-  color: var(--ink-muted);
+  border: 1px solid var(--rf-border);
+  background: color-mix(in srgb, var(--rf-bg) 72%, transparent);
+  color: color-mix(in srgb, var(--rf-ink) 84%, var(--rf-muted));
   font-size: 11px;
   font-family: var(--font-sans);
   cursor: pointer;
   transition: color 0.12s var(--ease), border-color 0.12s var(--ease), background 0.12s var(--ease);
 }
-.reflow-content .md-code-copy-btn:hover {
-  color: var(--ink);
-  border-color: var(--border-strong);
-  background: var(--bg-hover);
+.reflow-content .md-code-copy-btn:hover,
+.reflow-content .md-code-copy-btn:focus-visible {
+  color: var(--rf-ink);
+  border-color: var(--rf-border-strong);
+  background: var(--rf-hover);
+  outline: none;
 }
 .reflow-content .md-code-copy-btn.is-copied {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--rf-link);
+  border-color: var(--rf-link);
 }
 .reflow-content .md-code-block pre {
   margin: 0;
@@ -5497,18 +5499,18 @@ mark.search-hit.is-current {
   height: 1em;
   flex: 0 0 1em;
   border-radius: 3px;
-  border: 1.5px solid var(--border-strong);
+  border: 1.5px solid var(--rf-border-strong);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 0.72em;
   line-height: 1;
-  color: var(--accent);
+  color: var(--rf-link);
   transform: translateY(0.1em);
 }
 .reflow-content li.md-task-item.is-done .md-task-box {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--rf-link);
+  background: color-mix(in srgb, var(--rf-link) 14%, transparent);
 }
 .reflow-content li.md-task-item.is-done > .md-task-text {
   opacity: 0.72;
@@ -6759,12 +6761,15 @@ mark.search-hit.is-current {
   --rf-text-align: left;
 
   --rf-canvas: var(--bg-canvas);
-  --rf-bg: var(--bg-surface);
-  --rf-ink: var(--ink);
-  --rf-muted: var(--ink-muted);
-  --rf-border: var(--border);
-  --rf-link: var(--accent);
-  --rf-code-bg: var(--bg-hover);
+  --rf-bg: #fcfbf8;
+  --rf-ink: #1a1b1f;
+  --rf-muted: #5a5f6b;
+  --rf-border: rgba(15, 23, 42, 0.12);
+  --rf-border-strong: rgba(15, 23, 42, 0.24);
+  --rf-link: #1f6b47;
+  --rf-code-bg: #f3f2ed;
+  --rf-head-bg: #eae8e1;
+  --rf-hover: rgba(15, 23, 42, 0.06);
   background: var(--rf-canvas);
   color: var(--rf-ink);
 }
@@ -6775,8 +6780,11 @@ mark.search-hit.is-current {
   --rf-ink: #342a1d;
   --rf-muted: #786a55;
   --rf-border: rgba(52, 42, 29, 0.14);
+  --rf-border-strong: rgba(52, 42, 29, 0.28);
   --rf-link: #8f541f;
-  --rf-code-bg: rgba(52, 42, 29, 0.065);
+  --rf-code-bg: #efe6d3;
+  --rf-head-bg: #e8dec8;
+  --rf-hover: rgba(52, 42, 29, 0.08);
 }
 
 .reflow-view[data-paper="dark"] {
@@ -6785,8 +6793,11 @@ mark.search-hit.is-current {
   --rf-ink: color-mix(in srgb, #eef2f8 var(--paper-ink-pct, 78%), #11141b);
   --rf-muted: color-mix(in srgb, var(--rf-ink) 64%, #11141b);
   --rf-border: rgba(255, 255, 255, 0.1);
+  --rf-border-strong: rgba(255, 255, 255, 0.22);
   --rf-link: color-mix(in srgb, #95a0ff var(--paper-ink-pct, 78%), #11141b);
-  --rf-code-bg: rgba(255, 255, 255, 0.06);
+  --rf-code-bg: #171b24;
+  --rf-head-bg: #1c212c;
+  --rf-hover: rgba(255, 255, 255, 0.08);
 }
 
 .reflow-view[data-paper="night"] {
@@ -6795,8 +6806,11 @@ mark.search-hit.is-current {
   --rf-ink: color-mix(in srgb, #f4f6fa var(--paper-ink-pct, 78%), #000000);
   --rf-muted: color-mix(in srgb, var(--rf-ink) 64%, #000000);
   --rf-border: rgba(255, 255, 255, 0.11);
+  --rf-border-strong: rgba(255, 255, 255, 0.24);
   --rf-link: color-mix(in srgb, #9aa6ff var(--paper-ink-pct, 78%), #000000);
   --rf-code-bg: #0a0b0e;
+  --rf-head-bg: #12141a;
+  --rf-hover: rgba(255, 255, 255, 0.09);
 }
 
 .reflow-view[data-paper="night"] .reflow-article {
@@ -10374,9 +10388,9 @@ button.lib-status-badge.is-notes-only:hover {
 }
 .reflow-content .md-properties {
   margin: 0 0 1.45em;
-  border: 1px solid var(--border);
+  border: 1px solid var(--rf-border);
   border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--bg-subtle) 65%, transparent);
+  background: color-mix(in srgb, var(--rf-code-bg) 68%, var(--rf-bg));
   font-family: var(--font-sans);
   font-size: 0.84em;
   overflow: hidden;
@@ -10389,7 +10403,7 @@ button.lib-status-badge.is-notes-only:hover {
   cursor: pointer;
   list-style: none;
   font-weight: 600;
-  color: var(--ink-muted);
+  color: var(--rf-muted);
   user-select: none;
 }
 .reflow-content .md-properties-head::-webkit-details-marker { display: none; }
@@ -10410,13 +10424,13 @@ button.lib-status-badge.is-notes-only:hover {
   font-size: 0.85em;
   padding: 1px 7px;
   border-radius: 999px;
-  border: 1px solid var(--border);
-  color: var(--ink-muted);
+  border: 1px solid var(--rf-border);
+  color: var(--rf-muted);
 }
 .reflow-content .md-properties-grid {
   margin: 0;
   padding: 4px 12px 10px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--rf-border);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -10430,7 +10444,7 @@ button.lib-status-badge.is-notes-only:hover {
 }
 .reflow-content .md-prop-key {
   font-weight: 500;
-  color: var(--ink-muted);
+  color: var(--rf-muted);
   font-family: var(--font-mono);
   font-size: 0.9em;
   overflow-wrap: anywhere;
@@ -10449,13 +10463,13 @@ button.lib-status-badge.is-notes-only:hover {
   display: inline-block;
   padding: 1px 8px;
   border-radius: 999px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
+  background: var(--rf-head-bg);
+  border: 1px solid var(--rf-border);
   font-size: 0.9em;
 }
-.reflow-content .md-prop-bool.is-true { color: var(--accent); font-weight: 600; }
-.reflow-content .md-prop-bool.is-false { color: var(--ink-muted); }
-.reflow-content .md-prop-empty { color: var(--ink-muted); }
+.reflow-content .md-prop-bool.is-true { color: var(--rf-link); font-weight: 600; }
+.reflow-content .md-prop-bool.is-false { color: var(--rf-muted); }
+.reflow-content .md-prop-empty { color: var(--rf-muted); }
 
 /* Headings & Section Folding */
 .reflow-view[data-doc-kind="md"] .reflow-content > h1,
@@ -10474,7 +10488,7 @@ button.lib-status-badge.is-notes-only:hover {
   margin-top: 1.4em;
   margin-bottom: 0.55em;
   padding-bottom: 0.25em;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--rf-border);
 }
 .reflow-view[data-doc-kind="md"] .reflow-content > h2 {
   font-size: 1.45em;
@@ -10483,7 +10497,7 @@ button.lib-status-badge.is-notes-only:hover {
   margin-top: 1.35em;
   margin-bottom: 0.5em;
   padding-bottom: 0.18em;
-  border-bottom: 1px solid color-mix(in srgb, var(--border) 65%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--rf-border) 65%, transparent);
 }
 .reflow-view[data-doc-kind="md"] .reflow-content > h3 {
   font-size: 1.22em;
@@ -10506,7 +10520,7 @@ button.lib-status-badge.is-notes-only:hover {
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--ink-muted);
+  color: var(--rf-muted);
   cursor: pointer;
   align-items: center;
   justify-content: center;
@@ -10527,8 +10541,8 @@ button.lib-status-badge.is-notes-only:hover {
   opacity: 0.95;
 }
 .reflow-content .md-fold-btn:hover {
-  background: var(--bg-hover);
-  color: var(--ink);
+  background: var(--rf-hover);
+  color: var(--rf-ink);
 }
 .reflow-content .md-fold-btn svg {
   width: 14px;
@@ -10670,9 +10684,9 @@ button.lib-status-badge.is-notes-only:hover {
   margin: 1em 0;
   padding: 0.7em 0.95em;
   border-radius: var(--r-md);
-  border: 1px solid var(--border);
-  border-left: 3px solid var(--accent);
-  background: color-mix(in srgb, var(--bg-subtle) 55%, transparent);
+  border: 1px solid var(--rf-border);
+  border-left: 3px solid var(--rf-link);
+  background: color-mix(in srgb, var(--rf-code-bg) 58%, var(--rf-bg));
 }
 .reflow-content .md-embed-internal .md-embed-head {
   font-family: var(--font-sans);
@@ -10680,7 +10694,7 @@ button.lib-status-badge.is-notes-only:hover {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--ink-muted);
+  color: var(--rf-muted);
   margin-bottom: 0.4em;
 }
 .reflow-content .md-embed-body > :first-child { margin-top: 0; }
@@ -10694,25 +10708,25 @@ button.lib-status-badge.is-notes-only:hover {
   font-size: 0.9em;
 }
 .reflow-content .md-embed-external:hover {
-  border-color: var(--accent);
+  border-color: var(--rf-link);
 }
 .reflow-content .md-embed-badge {
   font-size: 0.75em;
   font-weight: 600;
   padding: 2px 7px;
   border-radius: 4px;
-  background: var(--bg-surface);
-  border: 1px solid var(--border);
-  color: var(--ink-muted);
+  background: var(--rf-head-bg);
+  border: 1px solid var(--rf-border);
+  color: var(--rf-muted);
 }
 .reflow-content .md-rel-image-ph {
   display: inline-block;
   padding: 4px 10px;
-  border: 1px dashed var(--border-strong);
+  border: 1px dashed var(--rf-border-strong);
   border-radius: var(--r-sm);
   font-family: var(--font-sans);
   font-size: 0.82em;
-  color: var(--ink-muted);
+  color: var(--rf-muted);
 }
 
 /* Extended Obsidian task states */
@@ -10721,8 +10735,8 @@ button.lib-status-badge.is-notes-only:hover {
   color: #0ea5e9;
 }
 .reflow-content li.md-task-item.is-cancelled .md-task-box {
-  border-color: var(--ink-muted);
-  color: var(--ink-muted);
+  border-color: var(--rf-muted);
+  color: var(--rf-muted);
 }
 .reflow-content li.md-task-item.is-cancelled > .md-task-text {
   opacity: 0.55;
@@ -10748,18 +10762,18 @@ button.lib-status-badge.is-notes-only:hover {
   text-decoration: none;
   font-size: 0.78em;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--rf-link);
   padding: 0 2px;
 }
 .reflow-content .md-footnotes {
   margin-top: 2.2em;
   font-size: 0.88em;
-  color: var(--ink-muted);
+  color: var(--rf-muted);
 }
 .reflow-content .md-footnotes-sep {
   margin: 0 0 1em;
   border: none;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--rf-border);
 }
 .reflow-content .md-footnotes ol {
   list-style: none;
@@ -10770,12 +10784,12 @@ button.lib-status-badge.is-notes-only:hover {
 }
 .reflow-content .md-fn-num {
   font-weight: 600;
-  color: var(--ink);
+  color: var(--rf-ink);
   margin-right: 4px;
 }
 .reflow-content .md-fn-back {
   text-decoration: none;
-  color: var(--accent);
+  color: var(--rf-link);
   margin-left: 4px;
 }
 
@@ -10858,6 +10872,9 @@ button.lib-status-badge.is-notes-only:hover {
 }
 
 /* ── Markdown Phase 2: Mermaid diagrams, Vault embeds & optional folder UI ── */
+.reflow-content .md-code-block[data-md-mermaid="1"] {
+  background: color-mix(in srgb, var(--rf-code-bg) 42%, var(--rf-bg));
+}
 .reflow-content .md-code-head-actions {
   display: flex;
   align-items: center;
@@ -10867,13 +10884,20 @@ button.lib-status-badge.is-notes-only:hover {
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 16px 12px;
+  padding: 18px 14px;
   overflow-x: auto;
   background: transparent;
 }
 .reflow-content .md-mermaid-canvas svg {
   max-width: 100%;
   height: auto;
+}
+.reflow-content .md-mermaid-canvas svg .edgePath .path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.reflow-content .md-mermaid-canvas svg .cluster rect {
+  rx: 10px;
 }
 .reflow-content .md-code-block.is-mermaid-rendered:not(.is-mermaid-source) pre {
   display: none;
@@ -10882,7 +10906,15 @@ button.lib-status-badge.is-notes-only:hover {
   display: none;
 }
 .reflow-content .md-code-block.is-mermaid-error .md-code-lang {
-  color: var(--danger, #dc2626);
+  color: #dc2626;
+}
+.reflow-content .md-mermaid-error-note {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rf-border);
+  background: color-mix(in srgb, #dc2626 9%, var(--rf-bg));
+  color: color-mix(in srgb, #dc2626 82%, var(--rf-ink));
+  font-family: var(--font-sans);
+  font-size: 12px;
 }
 .reflow-content .md-embed-transcluded .md-embed-head {
   display: flex;
@@ -10899,10 +10931,10 @@ button.lib-status-badge.is-notes-only:hover {
 .reflow-content .md-embed-open-btn {
   flex: 0 0 auto;
   padding: 2px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--rf-border);
   border-radius: var(--r-sm);
-  background: var(--bg-surface);
-  color: var(--accent);
+  background: var(--rf-head-bg);
+  color: var(--rf-link);
   font-family: var(--font-sans);
   font-size: 0.92em;
   font-weight: 500;
@@ -10913,8 +10945,8 @@ button.lib-status-badge.is-notes-only:hover {
 }
 .reflow-content .md-embed-open-btn:hover,
 .reflow-content .md-embed-open-btn:focus-visible {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: var(--rf-link);
+  background: color-mix(in srgb, var(--rf-link) 10%, transparent);
   outline: none;
 }
 .reflow-content .md-embed-figure {
@@ -10932,17 +10964,119 @@ button.lib-status-badge.is-notes-only:hover {
 }
 .reflow-content .md-rel-image-ph[data-md-needs-folder="1"]:hover,
 .reflow-content .md-rel-image-ph[data-md-needs-folder="1"]:focus-visible {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--rf-link);
+  color: var(--rf-link);
   outline: none;
 }
 .reflow-content .md-embed-external[data-md-needs-folder="1"]:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--rf-link);
   outline: none;
+}
+.md-folder-help-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  padding: 0 10px;
+  margin-top: 6px;
+}
+.opt-subgroup .md-folder-help-row {
+  padding: 0;
+}
+.md-folder-info-btn,
+.md-folder-example-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: var(--r-sm);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.md-folder-example-btn {
+  color: var(--accent);
+}
+.md-folder-info-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.md-folder-info-btn:hover,
+.md-folder-info-btn.is-active,
+.md-folder-example-btn:hover,
+.md-folder-example-btn:focus-visible,
+.md-folder-info-btn:focus-visible {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  outline: none;
+}
+.md-folder-info-box code {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+.md-folder-info-box {
+  margin: 8px 0 6px;
+  padding: 10px 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--bg-subtle, var(--bg-hover)) 72%, transparent);
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--ink-muted);
+}
+.md-folder-info-box ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding-left: 16px;
+  list-style: disc;
+}
+.md-folder-info-box strong {
+  color: var(--ink);
+  font-weight: 600;
 }
 .md-folder-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 8px;
+}
+
+/* ── v0.32.0: Category selector in context menu & engine badge in Aa popover ── */
+.book-ctx-category-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px 6px;
+}
+.book-ctx-cat-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+.book-ctx-category-row .seg-group {
+  flex: 0 0 auto;
+}
+.book-ctx-category-row .seg-btn {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+.pill-engine-hint {
+  margin: 0 0 6px;
+  padding: 0 2px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  letter-spacing: 0.01em;
 }
