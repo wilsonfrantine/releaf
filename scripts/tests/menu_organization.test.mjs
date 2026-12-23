@@ -18,7 +18,18 @@ function extractBlock(html, marker, endMarker) {
 test("Home settings button uses gear icon and drawer follows 4-accordion + footer help structure", () => {
   const html = fs.readFileSync(path.join(rootDir, "web/index.html"), "utf8");
   const cloudUi = fs.readFileSync(path.join(rootDir, "web/js/cloud-ui.js"), "utf8");
-  const mainJs = fs.readFileSync(path.join(rootDir, "web/js/main.js"), "utf8");
+  const mainJs = [
+    "web/js/main.js",
+    "web/js/app-appearance.js",
+    "web/js/app-chrome.js",
+    "web/js/app-commands.js",
+    "web/js/app-events.js",
+    "web/js/app-guides.js",
+    "web/js/app-modals.js",
+    "web/js/app-print-export.js",
+  ]
+    .map((p) => fs.readFileSync(path.join(rootDir, p), "utf8"))
+    .join("\n");
 
   const settingsBtnBlock = extractBlock(html, 'id="libSettingsBtn"', "</button>");
   assert.ok(settingsBtnBlock.includes('<circle cx="12" cy="12" r="3"/>'), "#libSettingsBtn should use gear SVG");
@@ -53,7 +64,9 @@ test("Home settings button uses gear icon and drawer follows 4-accordion + foote
 
 test("Book context menu has semantic section headings and removes generic storage guide", () => {
   const html = fs.readFileSync(path.join(rootDir, "web/index.html"), "utf8");
-  const libraryJs = fs.readFileSync(path.join(rootDir, "web/js/library.js"), "utf8");
+  const libraryJs = ["web/js/library.js", "web/js/library-render.js", "web/js/library-storage.js"]
+    .map((p) => fs.readFileSync(path.join(rootDir, p), "utf8"))
+    .join("\n");
 
   const menuBlock = extractBlock(html, 'id="bookContextMenu"', "<!-- ── Read Context Menu");
   for (const heading of ["ABRIR", "ESTANTE E OFFLINE", "EXPORTAR E PDF"]) {
@@ -65,7 +78,18 @@ test("Book context menu has semantic section headings and removes generic storag
 
 test("Reader more menu groups items semantically and deduplicates topbar shortcuts", () => {
   const html = fs.readFileSync(path.join(rootDir, "web/index.html"), "utf8");
-  const mainJs = fs.readFileSync(path.join(rootDir, "web/js/main.js"), "utf8");
+  const mainJs = [
+    "web/js/main.js",
+    "web/js/app-appearance.js",
+    "web/js/app-chrome.js",
+    "web/js/app-commands.js",
+    "web/js/app-events.js",
+    "web/js/app-guides.js",
+    "web/js/app-modals.js",
+    "web/js/app-print-export.js",
+  ]
+    .map((p) => fs.readFileSync(path.join(rootDir, p), "utf8"))
+    .join("\n");
 
   const moreBlock = extractBlock(html, 'id="pillMorePopover"', 'id="pillJumpPopover"');
   for (const heading of ["DOCUMENTO", "ESTANTE E SAÍDA", "UTILITÁRIOS PDF", "RECENTES", "JANELA E AJUSTES"]) {
@@ -77,7 +101,18 @@ test("Reader more menu groups items semantically and deduplicates topbar shortcu
 
 test("Reader preferences inspector uses unified Preferências title and 5 balanced accordions", () => {
   const html = fs.readFileSync(path.join(rootDir, "web/index.html"), "utf8");
-  const mainJs = fs.readFileSync(path.join(rootDir, "web/js/main.js"), "utf8");
+  const mainJs = [
+    "web/js/main.js",
+    "web/js/app-appearance.js",
+    "web/js/app-chrome.js",
+    "web/js/app-commands.js",
+    "web/js/app-events.js",
+    "web/js/app-guides.js",
+    "web/js/app-modals.js",
+    "web/js/app-print-export.js",
+  ]
+    .map((p) => fs.readFileSync(path.join(rootDir, p), "utf8"))
+    .join("\n");
 
   assert.ok(html.includes('<h2 id="inspectorTitle">Preferências</h2>'));
   assert.ok(mainJs.includes('titleMap[mode] || "Preferências"'));

@@ -17,10 +17,18 @@ for (const id of ["selHighlightBtn", "selMoreBtn"]) {
 assert.equal((pill.match(/data-sel-color=/g) || []).length, 8);
 assert.equal((pill.match(/data-sel-color="[a-z]+"[^>]*>/g) || []).every((m) => true), true);
 
-const js = fs.readFileSync(path.join(WEB, "js/annotations.js"), "utf8");
+const js = ["js/annotations.js", "js/annot-selection.js"]
+  .map((f) => fs.readFileSync(path.join(WEB, f), "utf8"))
+  .join("\n");
 assert.ok(js.includes('onLookupSelection?.("doc"'), "search button must open the doc tab");
-assert.ok(js.includes("setSelectionPopoverExpanded(false)"), "hide must reset expanded state");
+assert.match(js, /setSelectionPopoverExpanded\((?:ctrl,\s*)?false\)/, "hide must reset expanded state");
 
-const css = fs.readFileSync(path.join(WEB, "style.css"), "utf8");
+const cssDir = path.join(WEB, "css");
+const css = fs
+  .readdirSync(cssDir)
+  .filter((f) => f.endsWith(".css"))
+  .sort()
+  .map((f) => fs.readFileSync(path.join(cssDir, f), "utf8"))
+  .join("\n");
 assert.ok(css.includes(".selection-popover.is-expanded .sel-core"));
 console.log("selection_pill.test.mjs OK");

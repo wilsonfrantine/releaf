@@ -27,7 +27,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 ROOT = Path(__file__).resolve().parent.parent
 ICONS_DIR = ROOT / "web" / "icons"
 
-# Brand botanical green palette (matches web/style.css)
+# Brand botanical green palette (matches web/css/tokens.css)
 LEAF_UPPER = (0x4F, 0xD1, 0x96, 255)          # #4fd196
 LEAF_LOWER = (0x1D, 0x86, 0x5A, 255)          # #1d865a
 LEAF_VEIN_LIGHT = (0x0F, 0x3D, 0x29, 255)     # #0f3d29 (--brand-vein-tip/mid light)

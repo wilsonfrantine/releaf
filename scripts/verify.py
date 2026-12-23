@@ -28,6 +28,7 @@ def check_service_worker() -> tuple[str, set[str], set[str], set[str]]:
     cache_name = match.group(1)
 
     sw_paths = set(re.findall(r'"(\./[^"]+)"', sw_text))
+    css_files = {f"./{p.relative_to(WEB).as_posix()}" for p in (WEB / "css").rglob("*.css")}
     js_files = {f"./{p.relative_to(WEB).as_posix()}" for p in (WEB / "js").rglob("*.js")}
     vendor_dir = WEB / "vendor"
     opt_dir = vendor_dir / "optional"
@@ -41,6 +42,23 @@ def check_service_worker() -> tuple[str, set[str], set[str], set[str]]:
         if opt_dir.is_dir()
         else set()
     )
+
+    missing_css = css_files - sw_paths
+    if missing_css:
+        raise AssertionError(f"Unlisted CSS modules in web/sw.js: {sorted(missing_css)}")
+
+    index_html = (WEB / "index.html").read_text(encoding="utf-8")
+    linked_css_list = re.findall(r'<link[^>]+rel="stylesheet"[^>]+href="(\./css/[^"]+\.css)"', index_html)
+    duped_css = sorted(k for k, v in Counter(linked_css_list).items() if v > 1)
+    if duped_css:
+        raise AssertionError(f"Duplicate CSS links in web/index.html: {duped_css}")
+    linked_css = set(linked_css_list)
+    unlinked_css = css_files - linked_css
+    if unlinked_css:
+        raise AssertionError(f"CSS modules not linked in web/index.html: {sorted(unlinked_css)}")
+    broken_css_links = linked_css - css_files
+    if broken_css_links:
+        raise AssertionError(f"Broken CSS links in web/index.html: {sorted(broken_css_links)}")
 
     missing_js = js_files - sw_paths
     if missing_js:
@@ -135,13 +153,21 @@ def check_dom_ids(all_mods: list[pathlib.Path]) -> tuple[int, int]:
     return len(html_ids), len(js_refs)
 
 
-def check_css_and_manifest() -> int:
-    """Verify balanced CSS braces and valid manifest icon paths."""
-    css_text = (WEB / "style.css").read_text(encoding="utf-8")
-    opens = css_text.count("{")
-    closes = css_text.count("}")
-    if opens != closes:
-        raise AssertionError(f"Unbalanced CSS braces in web/style.css: {opens} '{{' vs {closes} '}}'")
+def check_css_and_manifest() -> tuple[int, int]:
+    """Verify balanced CSS braces across web/css/ and valid manifest icon paths."""
+    css_files = sorted((WEB / "css").rglob("*.css"))
+    if not css_files:
+        raise AssertionError("No CSS modules found in web/css/")
+    total_opens = 0
+    for css_path in css_files:
+        css_text = css_path.read_text(encoding="utf-8")
+        opens = css_text.count("{")
+        closes = css_text.count("}")
+        if opens != closes:
+            raise AssertionError(
+                f"Unbalanced CSS braces in {css_path.relative_to(ROOT)}: {opens} '{{' vs {closes} '}}'"
+            )
+        total_opens += opens
 
     manifest_path = WEB / "manifest.webmanifest"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
@@ -154,14 +180,14 @@ def check_css_and_manifest() -> int:
             src = (icon.get("src") or "").lstrip("./")
             if src and not (WEB / src).is_file():
                 raise AssertionError(f"Missing file_handler icon file: web/{src}")
-    return opens
+    return len(css_files), total_opens
 
 
 def check_forbidden(all_mods: list[pathlib.Path], symbols: list[str]) -> None:
     """Ensure deprecated symbols do not remain in HTML, CSS, or JS."""
     if not symbols:
         return
-    files = [WEB / "index.html", WEB / "style.css"] + all_mods
+    files = [WEB / "index.html"] + sorted((WEB / "css").rglob("*.css")) + all_mods
     for path in files:
         txt = path.read_text(encoding="utf-8")
         for sym in symbols:
@@ -236,7 +262,7 @@ def main() -> int:
         cache_name, sw_paths, js_files, vendor_files = check_service_worker()
         all_mods, import_count = check_es_modules()
         html_count, js_id_count = check_dom_ids(all_mods)
-        css_braces = check_css_and_manifest()
+        css_count, css_braces = check_css_and_manifest()
         check_forbidden(all_mods, args.forbid)
         http_count = 0 if args.no_http else check_http_assets(sw_paths)
         js_test_status = check_js_unit_tests(skip=args.no_js_tests, require=args.require_js_tests)
@@ -245,7 +271,7 @@ def main() -> int:
         return 1
 
     print(
-        f"OK | SW={cache_name} | JS={len(js_files)} | Vendor={len(vendor_files)} "
+        f"OK | SW={cache_name} | CSS={css_count} | JS={len(js_files)} | Vendor={len(vendor_files)} "
         f"| Imports={import_count} | HTML_IDs={html_count} | JS_IDs={js_id_count} "
         f"| CSS_braces={css_braces} | HTTP_200={http_count} | JS_tests={js_test_status}"
     )

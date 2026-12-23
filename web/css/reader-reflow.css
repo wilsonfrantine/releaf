@@ -1,0 +1,1001 @@
+/* ── Format Badge & Toolbar Groups ─────────────────────────────────────── */
+.doc-format-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 20px;
+  padding: 0 7px;
+  margin-left: 6px;
+  border-radius: 5px;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  background: var(--accent-soft);
+  color: var(--accent);
+  border: 1px solid rgba(110, 123, 242, 0.25);
+  flex-shrink: 0;
+}
+.doc-format-badge[data-kind="epub"] {
+  background: rgba(16, 185, 129, 0.14);
+  color: #10b981;
+  border-color: rgba(16, 185, 129, 0.28);
+}
+.doc-format-badge[data-kind="md"] {
+  background: rgba(245, 158, 11, 0.14);
+  color: #d97706;
+  border-color: rgba(245, 158, 11, 0.28);
+}
+.doc-format-badge[data-kind="txt"] {
+  background: var(--bg-hover);
+  color: var(--ink-secondary);
+  border-color: var(--border-strong);
+}
+
+.ctx-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.ebook-pos-readout {
+  min-width: 78px;
+  cursor: default;
+}
+.pref-stepper-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* ── Reflowable Ebook Reader (EPUB / MD / TXT) ─────────────────────────── */
+.reflow-view,
+.editor-view {
+  --rf-font-family: 'Literata', Georgia, Cambria, serif;
+  --rf-font-size: 18px;
+  --rf-line-height: 1.7;
+  --rf-max-width: 680px;
+  --rf-text-align: left;
+
+  --rf-canvas: var(--bg-canvas);
+  --rf-bg: #fcfbf8;
+  --rf-ink: #1a1b1f;
+  --rf-muted: #5a5f6b;
+  --rf-border: rgba(15, 23, 42, 0.12);
+  --rf-border-strong: rgba(15, 23, 42, 0.24);
+  --rf-link: #1f6b47;
+  --rf-code-bg: #f3f2ed;
+  --rf-head-bg: #eae8e1;
+  --rf-hover: rgba(15, 23, 42, 0.06);
+}
+
+.reflow-view {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  container-type: size;
+  background: var(--rf-canvas);
+  color: var(--rf-ink);
+}
+
+.reflow-view[data-paper="sepia"],
+.editor-view[data-paper="sepia"] {
+  --rf-canvas: #e9e0cc;
+  --rf-bg: #f6efdf;
+  --rf-ink: #342a1d;
+  --rf-muted: #786a55;
+  --rf-border: rgba(52, 42, 29, 0.14);
+  --rf-border-strong: rgba(52, 42, 29, 0.28);
+  --rf-link: #8f541f;
+  --rf-code-bg: #efe6d3;
+  --rf-head-bg: #e8dec8;
+  --rf-hover: rgba(52, 42, 29, 0.08);
+}
+
+.reflow-view[data-paper="dark"],
+.editor-view[data-paper="dark"] {
+  --rf-canvas: #090b0f;
+  --rf-bg: #11141b;
+  --rf-ink: color-mix(in srgb, #eef2f8 var(--paper-ink-pct, 78%), #11141b);
+  --rf-muted: color-mix(in srgb, var(--rf-ink) 64%, #11141b);
+  --rf-border: rgba(255, 255, 255, 0.1);
+  --rf-border-strong: rgba(255, 255, 255, 0.22);
+  --rf-link: color-mix(in srgb, #95a0ff var(--paper-ink-pct, 78%), #11141b);
+  --rf-code-bg: #171b24;
+  --rf-head-bg: #1c212c;
+  --rf-hover: rgba(255, 255, 255, 0.08);
+}
+
+.reflow-view[data-paper="night"],
+.editor-view[data-paper="night"] {
+  --rf-canvas: #000000;
+  --rf-bg: #000000;
+  --rf-ink: color-mix(in srgb, #f4f6fa var(--paper-ink-pct, 78%), #000000);
+  --rf-muted: color-mix(in srgb, var(--rf-ink) 64%, #000000);
+  --rf-border: rgba(255, 255, 255, 0.11);
+  --rf-border-strong: rgba(255, 255, 255, 0.24);
+  --rf-link: color-mix(in srgb, #9aa6ff var(--paper-ink-pct, 78%), #000000);
+  --rf-code-bg: #0a0b0e;
+  --rf-head-bg: #12141a;
+  --rf-hover: rgba(255, 255, 255, 0.09);
+}
+
+.reflow-view[data-paper="night"] .reflow-article {
+  box-shadow: none;
+}
+
+.reflow-viewport {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 20px 20px 64px;
+  scroll-behavior: auto;
+  touch-action: pan-x pan-y;
+}
+
+.reflow-article {
+  position: relative;
+  width: 100%;
+  max-width: calc(var(--rf-max-width) + 72px);
+  min-height: calc(100% - 8px);
+  margin: 0 auto;
+  padding: 40px 36px 56px;
+  background: var(--rf-bg);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-page);
+  transition: transform 0.2s var(--ease);
+}
+
+@media (min-width: 1280px) {
+  .reflow-view.has-margin-comments .reflow-article {
+    transform: translateX(-110px);
+  }
+}
+
+.reflow-chapter-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  font-family: var(--sans);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rf-muted);
+  padding-bottom: 14px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--rf-border);
+}
+.rf-meta-chapter {
+  color: var(--rf-ink);
+  font-weight: 600;
+}
+.rf-meta-count {
+  margin-left: auto;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  opacity: 0.85;
+}
+
+.reflow-content {
+  font-family: var(--rf-font-family);
+  font-size: var(--rf-font-size);
+  line-height: var(--rf-line-height);
+  text-align: var(--rf-text-align);
+  color: var(--rf-ink);
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  hyphens: var(--rf-hyphens, auto);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.reflow-content h1,
+.reflow-content h2,
+.reflow-content h3,
+.reflow-content h4 {
+  font-family: var(--rf-font-family);
+  color: var(--rf-ink);
+  line-height: 1.28;
+  margin: 1.45em 0 0.55em;
+  text-align: left;
+  break-after: avoid;
+}
+.reflow-content > :first-child { margin-top: 0; }
+.reflow-content h1 { font-size: 1.75em; font-weight: 700; letter-spacing: -0.02em; }
+.reflow-content h2 { font-size: 1.38em; font-weight: 650; letter-spacing: -0.015em; }
+.reflow-content h3 { font-size: 1.15em; font-weight: 600; }
+
+.reflow-content p {
+  margin: 0 0 var(--rf-para-gap, 1em);
+  text-indent: var(--rf-text-indent, 0);
+}
+.reflow-view.rf-has-indent .reflow-content h1 + p,
+.reflow-view.rf-has-indent .reflow-content h2 + p,
+.reflow-view.rf-has-indent .reflow-content h3 + p,
+.reflow-view.rf-has-indent .reflow-content h4 + p,
+.reflow-view.rf-has-indent .reflow-content hr + p,
+.reflow-view.rf-has-indent .reflow-content blockquote + p,
+.reflow-view.rf-has-indent .reflow-content > p:first-child {
+  text-indent: 0;
+}
+
+/* Safe preserved editorial styles from EPUB CSS */
+.reflow-view.rf-original-styles .reflow-content [data-rf-align="center"] {
+  text-align: center;
+  text-indent: 0;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-align="right"] {
+  text-align: right;
+  text-indent: 0;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-align="left"] {
+  text-align: left;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-align="justify"] {
+  text-align: justify;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-italic="1"] {
+  font-style: italic;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-bold="1"] {
+  font-weight: 700;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-smallcaps="1"] {
+  font-variant-caps: small-caps;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-indent="0"] {
+  text-indent: 0;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-indent="1"] {
+  text-indent: 1.45em;
+}
+.reflow-view.is-paged-mode.rf-original-styles .reflow-content [data-rf-break-before="1"] {
+  break-before: column;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-block-indent="1"] {
+  margin-left: 1.85em;
+  text-indent: 0;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-block-end-indent="1"] {
+  margin-right: 1.85em;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-small="1"] {
+  font-size: 0.9em;
+  line-height: 1.55;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-decoration="underline"] {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-decoration="line-through"] {
+  text-decoration: line-through;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-ws="pre-line"] {
+  white-space: pre-line;
+}
+/* Controlled drop cap (scroll mode only so CSS columns never clip) */
+.reflow-view:not(.is-paged-mode).rf-original-styles .reflow-content [data-rf-dropcap="1"] {
+  float: left;
+  font-size: 3.1em;
+  line-height: 0.86;
+  font-weight: 700;
+  padding-right: 0.14em;
+  padding-top: 0.04em;
+  color: var(--rf-ink);
+}
+/* Definition lists (glossaries, appendices) */
+.reflow-content dl {
+  margin: 1.15em 0;
+}
+.reflow-content dt {
+  font-weight: 600;
+  font-variant-caps: small-caps;
+  letter-spacing: 0.02em;
+  margin-top: 0.7em;
+}
+.reflow-content dd {
+  margin: 0.2em 0 0 1.45em;
+  color: var(--rf-ink);
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-verse="1"] {
+  margin-left: 1.85em;
+  padding-left: 1.2em;
+  text-indent: -1.2em;
+}
+.reflow-view.rf-original-styles .reflow-content [data-rf-verse="1"] + [data-rf-verse="1"] {
+  margin-top: 0;
+}
+.reflow-view.rf-original-styles .reflow-content :not([data-rf-verse="1"]) + [data-rf-verse="1"],
+.reflow-view.rf-original-styles .reflow-content [data-rf-verse="1"] + :not([data-rf-verse="1"]) {
+  margin-top: 1.05em;
+}
+
+/* Superscript & subscript without opening uneven line-height gaps */
+.reflow-content sup,
+.reflow-content sub {
+  font-size: 0.72em;
+  line-height: 0;
+  position: relative;
+  vertical-align: baseline;
+}
+.reflow-content sup {
+  top: -0.42em;
+}
+.reflow-content sub {
+  bottom: -0.22em;
+}
+
+/* Keep figures and captions together, styled discreetly */
+.reflow-content figure {
+  margin: 1.35em 0;
+  break-inside: avoid;
+}
+.reflow-content figure img {
+  margin-bottom: 0.45em;
+}
+.reflow-content figcaption {
+  font-size: 0.86em;
+  line-height: 1.45;
+  color: var(--rf-muted);
+  text-align: center;
+  text-indent: 0;
+}
+
+/* Ornamental scene breaks (* * *, • • •, ~, etc.) */
+.reflow-content [data-rf-scenebreak="1"] {
+  margin: 1.35em 0 !important;
+  padding: 0 !important;
+  text-align: center !important;
+  text-indent: 0 !important;
+  letter-spacing: 0.25em;
+  color: var(--rf-muted);
+  break-after: avoid;
+}
+
+/* Editorial dialogue formatting (after rf-original-styles so it wins cleanly) */
+/* Marker aligns near narration's 1.45em first-line indent; wrapped lines lock right under the first word */
+.reflow-view.rf-dialogue-style .reflow-content [data-rf-dialogue="emdash"],
+.reflow-view.rf-dialogue-style.rf-original-styles .reflow-content [data-rf-dialogue="emdash"] {
+  padding-left: 2.55em;
+  text-indent: -1.1em;
+}
+.reflow-view.rf-dialogue-style .reflow-content [data-rf-dialogue="hyphen"],
+.reflow-view.rf-dialogue-style.rf-original-styles .reflow-content [data-rf-dialogue="hyphen"],
+.reflow-view.rf-dialogue-style .reflow-content [data-rf-dialogue="dash"],
+.reflow-view.rf-dialogue-style.rf-original-styles .reflow-content [data-rf-dialogue="dash"] {
+  padding-left: 2.05em;
+  text-indent: -0.62em;
+}
+.reflow-view.rf-dialogue-style .reflow-content [data-rf-dialogue="quote"],
+.reflow-view.rf-dialogue-style.rf-original-styles .reflow-content [data-rf-dialogue="quote"] {
+  padding-left: 1.85em;
+  text-indent: 0;
+}
+/* Genuine editorial breathing entering/leaving a dialogue exchange (padding avoids margin collapse) */
+.reflow-view.rf-dialogue-style .reflow-content :not([data-rf-dialogue]) + [data-rf-dialogue],
+.reflow-view.rf-dialogue-style .reflow-content [data-rf-dialogue] + p:not([data-rf-dialogue]),
+.reflow-view.rf-dialogue-style .reflow-content [data-rf-dialogue] + div:not([data-rf-dialogue]) {
+  padding-top: 0.65em;
+}
+.reflow-view.rf-dialogue-style .reflow-content [data-rf-dialogue] + [data-rf-dialogue] {
+  margin-top: 0;
+  margin-bottom: 0.28em;
+}
+.reflow-view.rf-dialogue-style .reflow-content [data-rf-dialogue][data-rf-align="center"],
+.reflow-view.rf-dialogue-style .reflow-content [data-rf-dialogue][data-rf-align="right"] {
+  padding-left: 0;
+  text-indent: 0;
+}
+
+/* Native MathML polish & wide table/pre containment */
+.reflow-content math {
+  font-size: 1.04em;
+  overflow-x: auto;
+  max-width: 100%;
+}
+.reflow-content .rf-scroll-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 1.1em 0;
+}
+.reflow-content .rf-scroll-wrap tr,
+.reflow-content .rf-scroll-wrap thead {
+  break-inside: avoid;
+}
+.reflow-content .rf-scroll-wrap > table,
+.reflow-content .rf-scroll-wrap > pre {
+  margin: 0;
+}
+
+/* Image cursor, dark/night dimming & optional smart invert */
+.reflow-content img {
+  cursor: zoom-in;
+  transition: filter 0.2s var(--ease);
+}
+.reflow-view.rf-dim-images-dark[data-paper="dark"] .reflow-content img,
+.reflow-view.rf-dim-images-dark[data-paper="night"] .reflow-content img {
+  filter: brightness(0.84) contrast(1.04);
+}
+.reflow-view.rf-invert-images-dark[data-paper="dark"] .reflow-content img,
+.reflow-view.rf-invert-images-dark[data-paper="night"] .reflow-content img {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+.reflow-view.rf-dim-images-dark[data-paper="dark"] .reflow-content img:hover,
+.reflow-view.rf-dim-images-dark[data-paper="night"] .reflow-content img:hover {
+  filter: brightness(0.96);
+}
+.reflow-view.rf-invert-images-dark[data-paper="dark"] .reflow-content img:hover,
+.reflow-view.rf-invert-images-dark[data-paper="night"] .reflow-content img:hover {
+  filter: invert(0.9) hue-rotate(180deg) brightness(1.05);
+}
+.lightbox-stage img.is-inverted {
+  filter: invert(0.92) hue-rotate(180deg);
+}
+#lightboxInvertBtn.is-active {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+/* Optional Reading Ruler (focus guide) */
+.reflow-reading-ruler {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: var(--ruler-y, 42%);
+  height: 44px;
+  transform: translateY(-50%);
+  pointer-events: none;
+  z-index: 5;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.08);
+}
+.reflow-reading-ruler[hidden] {
+  display: none !important;
+}
+.reflow-content a {
+  color: var(--rf-link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+.reflow-content blockquote {
+  margin: 1.2em 0;
+  padding: 0.35em 0 0.35em 1.1em;
+  border-left: 3px solid var(--rf-link);
+  color: var(--rf-muted);
+  font-style: italic;
+}
+.reflow-content ul,
+.reflow-content ol {
+  margin: 0.9em 0 1.1em;
+  padding-left: 1.45em;
+}
+.reflow-content li + li {
+  margin-top: 0.35em;
+}
+.reflow-content pre {
+  margin: 1.2em 0;
+  padding: 14px 16px;
+  border-radius: var(--r-sm);
+  background: var(--rf-code-bg);
+  border: 1px solid var(--rf-border);
+  font-family: var(--mono);
+  font-size: 0.82em;
+  line-height: 1.55;
+  overflow-x: auto;
+  text-align: left;
+}
+.reflow-content code {
+  font-family: var(--mono);
+  font-size: 0.86em;
+  padding: 0.12em 0.36em;
+  border-radius: 4px;
+  background: var(--rf-code-bg);
+}
+.reflow-content pre code {
+  padding: 0;
+  background: transparent;
+}
+.reflow-content table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.25em 0;
+  font-size: 0.9em;
+  text-align: left;
+}
+.reflow-content th,
+.reflow-content td {
+  padding: 8px 10px;
+  border: 1px solid var(--rf-border);
+}
+.reflow-content th {
+  font-weight: 600;
+  background: var(--rf-code-bg);
+}
+.reflow-content td img,
+.reflow-content th img {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0;
+}
+.reflow-content img {
+  display: block;
+  max-width: 100%;
+  max-height: 75vh;
+  width: auto;
+  height: auto;
+  margin: 1.2em auto;
+  border-radius: var(--r-xs);
+}
+.reflow-content hr {
+  border: 0;
+  border-top: 1px solid var(--rf-border);
+  margin: 2em auto;
+  width: 42%;
+}
+
+/* Horizontal multi-column Paged mode (discrete column stepping) */
+.reflow-viewport.is-paged {
+  position: relative;
+  container-type: size;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: hidden;
+  background: var(--rf-bg);
+}
+.reflow-viewport.is-paged .reflow-article {
+  --rf-pad-x: max(24px, calc((100cqi - var(--rf-max-width, 680px)) / 2));
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 100%;
+  margin: 0;
+  padding: 28px var(--rf-pad-x) 48px;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  column-width: calc(100cqi - var(--rf-pad-x) * 2);
+  column-gap: calc(var(--rf-pad-x) * 2);
+  column-fill: auto;
+  transition: opacity 0.14s var(--ease);
+}
+.reflow-article.is-chapter-turning {
+  opacity: 0.35;
+}
+.reflow-running-header {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 48px), calc(var(--rf-max-width, 680px) + 24px));
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-family: var(--sans);
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: var(--rf-muted);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 6;
+  transition: opacity 0.2s var(--ease);
+}
+.reflow-running-header[hidden] {
+  display: none !important;
+}
+.workspace[data-mode="read"].is-topbar-hidden .reflow-view.is-paged-mode .reflow-running-header {
+  opacity: 0.72;
+}
+.rf-running-left,
+.rf-running-center {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rf-running-left {
+  font-weight: 500;
+}
+.rf-running-center {
+  opacity: 0.85;
+}
+.rf-running-right {
+  flex: none;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  opacity: 0.8;
+}
+.reflow-viewport.is-paged .reflow-content img {
+  max-height: calc(100cqh - 110px);
+  object-fit: contain;
+  break-inside: avoid;
+}
+.reflow-viewport.is-paged.is-spread .reflow-article {
+  --rf-spread-pad: clamp(22px, 3.2cqi, 52px);
+  padding-inline: var(--rf-spread-pad);
+  column-width: calc(50cqi - var(--rf-spread-pad) * 2);
+  column-gap: calc(var(--rf-spread-pad) * 2);
+  column-rule: 1px solid color-mix(in srgb, var(--rf-border) 70%, transparent);
+}
+.reflow-view[data-rotation="180"] .reflow-viewport {
+  transform: rotate(180deg);
+  transform-origin: center center;
+}
+.reflow-view[data-rotation="90"] .reflow-viewport,
+.reflow-view[data-rotation="270"] .reflow-viewport {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 100cqh;
+  height: 100cqw;
+  transform-origin: center center;
+}
+.reflow-view[data-rotation="90"] .reflow-viewport {
+  transform: translate(-50%, -50%) rotate(90deg);
+}
+.reflow-view[data-rotation="270"] .reflow-viewport {
+  transform: translate(-50%, -50%) rotate(270deg);
+}
+.reflow-view[data-rotation="90"] .reflow-viewport:not(.is-paged),
+.reflow-view[data-rotation="270"] .reflow-viewport:not(.is-paged) {
+  padding: 20px 20px 44px;
+}
+.reflow-view[data-rotation="90"] .reflow-viewport:not(.is-paged) .reflow-content img,
+.reflow-view[data-rotation="270"] .reflow-viewport:not(.is-paged) .reflow-content img {
+  max-height: calc(100cqw - 56px);
+  object-fit: contain;
+}
+.reflow-view[data-rotation="90"] .reflow-viewport.is-paged .reflow-article,
+.reflow-view[data-rotation="270"] .reflow-viewport.is-paged .reflow-article,
+.reflow-view[data-rotation="180"] .reflow-viewport.is-paged .reflow-article {
+  padding-top: 24px;
+}
+.reflow-viewport.is-paged .reflow-chapter-meta {
+  display: none;
+}
+.reflow-viewport.is-paged .rf-meta-book {
+  font-family: var(--rf-font-family);
+  font-size: clamp(1.35rem, min(4.2cqi, 4.4cqh), 2.55rem);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.02em;
+  color: var(--rf-ink);
+  max-width: min(26ch, 100%);
+  text-wrap: balance;
+}
+.reflow-viewport.is-paged .rf-meta-sep {
+  width: clamp(32px, 6cqi, 56px);
+  height: 2px;
+  border-radius: var(--r-full);
+  background: var(--rf-border);
+  font-size: 0;
+  line-height: 0;
+  overflow: hidden;
+}
+.reflow-viewport.is-paged .rf-meta-chapter {
+  font-family: var(--rf-font-family);
+  font-size: clamp(1rem, min(2.4cqi, 2.7cqh), 1.45rem);
+  font-weight: 500;
+  font-style: italic;
+  color: var(--rf-muted);
+  max-width: min(34ch, 100%);
+  text-wrap: balance;
+}
+.reflow-viewport.is-paged .rf-meta-count {
+  margin-left: 0;
+  margin-top: clamp(2px, 0.8cqh, 10px);
+  font-family: var(--sans);
+  font-size: clamp(11px, 1.3cqh, 13px);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--rf-muted);
+}
+
+.reflow-paged-sentinel {
+  display: none;
+}
+.reflow-viewport.is-paged .reflow-paged-sentinel {
+  display: block;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  pointer-events: none;
+}
+
+/* Side click navigation cues in Paged mode */
+.rf-edge-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 10;
+  width: 40px;
+  height: 76px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--bg-elevated) 78%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--ink-secondary);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity 0.16s var(--ease), color 0.16s var(--ease), border-color 0.16s var(--ease);
+}
+.rf-edge-nav svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.rf-edge-prev { left: 10px; }
+.rf-edge-next { right: 10px; }
+.reflow-view.is-paged-mode:hover .rf-edge-nav {
+  opacity: 0.55;
+}
+.reflow-view.is-paged-mode .rf-edge-nav:hover,
+.reflow-view.is-paged-mode .rf-edge-nav:focus-visible {
+  opacity: 0.96;
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+.rf-edge-nav:disabled {
+  opacity: 0.12 !important;
+  cursor: default;
+}
+@media (hover: none), (pointer: coarse) {
+  .rf-edge-nav {
+    display: none !important;
+  }
+}
+
+/* Focus Mode font controls & disabled slider state */
+.focus-font-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.focus-font-group[hidden] {
+  display: none !important;
+}
+.pref-slider-row.is-disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* Styled Scrollbars (App Window + Inner Containers) */
+:root {
+  --sb-track: transparent;
+  --sb-thumb: color-mix(in srgb, var(--ink-muted) 28%, transparent);
+  --sb-thumb-hover: color-mix(in srgb, var(--ink-muted) 52%, transparent);
+  --sb-thumb-active: color-mix(in srgb, var(--accent) 55%, var(--ink-muted));
+}
+
+.reflow-viewport {
+  --sb-thumb: var(--rf-border);
+  --sb-thumb-hover: var(--rf-muted);
+}
+
+.workspace[data-mode="read"][data-paper="sepia"] .reader-scroll {
+  --sb-thumb: rgba(94, 80, 61, 0.28);
+  --sb-thumb-hover: rgba(94, 80, 61, 0.52);
+  --sb-thumb-active: #8c5a32;
+}
+
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+html::-webkit-scrollbar,
+body::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--sb-track);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--sb-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--sb-thumb-hover);
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background: var(--sb-thumb-active);
+  border: 1.5px solid transparent;
+  background-clip: padding-box;
+}
+
+.pill-popover::-webkit-scrollbar-track,
+.mode-menu-popover::-webkit-scrollbar-track,
+.home-more-menu::-webkit-scrollbar-track {
+  margin-block: 12px;
+}
+
+.book-context-menu::-webkit-scrollbar-track,
+.annots-actions-menu::-webkit-scrollbar-track {
+  margin-block: 10px;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  html,
+  body,
+  .reflow-viewport,
+  .reader-scroll,
+  .organizer-scroll,
+  .sidebar-tab-pane,
+  .annot-list,
+  .annot-thread-list,
+  .inspector-body,
+  .lib-body,
+  .lib-drawer-body,
+  .cmdk-list,
+  .pill-popover,
+  .book-context-menu,
+  .mode-menu-popover,
+  .home-more-menu,
+  .annots-actions-menu,
+  .od-picker-list,
+  .footnote-pop-body,
+  .reflow-content pre {
+    scrollbar-width: thin;
+    scrollbar-color: var(--sb-thumb) var(--sb-track);
+  }
+}
+
+/* Keep horizontal floating pill strips clean without visible scrollbars */
+.annot-dock::-webkit-scrollbar,
+.selection-popover::-webkit-scrollbar,
+.bottom-pill::-webkit-scrollbar {
+  display: none;
+}
+
+/* Highlight marks & Search marks inside reflow text */
+mark.rf-highlight {
+  background: var(--rf-hl-bg, rgba(234, 179, 8, 0.34));
+  color: inherit;
+  border-radius: 3px;
+  padding: 0.06em 0.08em;
+  cursor: pointer;
+  transition: box-shadow 0.2s var(--ease);
+}
+mark.rf-highlight.has-note {
+  position: relative;
+  border-bottom: 2px dotted var(--rf-hl-border, #eab308);
+}
+mark.rf-highlight.has-note::after {
+  content: "";
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rf-hl-border, #eab308);
+  border: 1.5px solid var(--rf-bg, var(--bg-surface));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+.reflow-view.is-paged-mode mark.rf-highlight.has-note::after {
+  width: 9px;
+  height: 9px;
+  top: -4px;
+  right: -4px;
+}
+@media (max-width: 1279px) {
+  mark.rf-highlight.has-note::after {
+    width: 9px;
+    height: 9px;
+    top: -4px;
+    right: -4px;
+  }
+}
+mark.rf-highlight.is-flash {
+  box-shadow: 0 0 0 3px var(--rf-hl-border, #eab308);
+}
+.reflow-content mark.search-hit {
+  background: rgba(94, 106, 210, 0.28);
+  color: inherit;
+  border-radius: 2px;
+}
+.reflow-content mark.search-hit.is-current {
+  background: rgba(245, 158, 11, 0.52);
+  outline: 2px solid rgba(245, 158, 11, 0.85);
+}
+
+/* Touch selection needles & wide-screen margin comment cards */
+.reflow-pins-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 12;
+}
+.reflow-margin-comments {
+  position: absolute;
+  top: 0;
+  left: calc(100% + 22px);
+  width: 224px;
+  pointer-events: none;
+}
+.reflow-margin-card {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: auto;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-left: 3px solid var(--annot-color, var(--accent));
+  border-radius: var(--r-sm);
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink);
+  box-shadow: var(--shadow-sm);
+  cursor: pointer;
+  transition: transform 0.14s var(--ease), border-color 0.14s var(--ease);
+}
+.reflow-margin-card:hover {
+  transform: translateX(2px);
+}
+
+.reflow-footer-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 40px;
+  padding-top: 18px;
+  border-top: 1px solid var(--rf-border);
+  font-family: var(--sans);
+}
+.rf-chapter-pos {
+  font-size: 12px;
+  color: var(--rf-muted);
+}
+
+@media (max-width: 768px) {
+  .reflow-viewport {
+    padding: 0 0 76px;
+  }
+  .reflow-article {
+    border-radius: 0;
+    box-shadow: none;
+    padding: 24px 18px 40px;
+  }
+  .reflow-viewport.is-paged .reflow-article {
+    --rf-pad-x: 18px;
+    padding: 22px 18px calc(92px + env(safe-area-inset-bottom));
+  }
+  .reflow-viewport.is-paged.is-spread .reflow-article {
+    --rf-spread-pad: 18px;
+    padding-inline: var(--rf-spread-pad);
+  }
+  .reflow-footer-nav {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+

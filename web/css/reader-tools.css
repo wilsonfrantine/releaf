@@ -1,0 +1,834 @@
+/* ── Collapsible Retomar, Metrics, Footnotes & Bookmarks ───────────────── */
+.recent-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  border-radius: var(--r-xs);
+  transition: background 0.15s var(--ease);
+}
+.recent-collapse-btn:hover {
+  background: var(--bg-hover);
+}
+.recent-collapse-btn svg {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: var(--ink-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.18s var(--ease);
+}
+.home-recent.is-collapsed .recent-collapse-btn svg {
+  transform: rotate(-90deg);
+}
+
+.reflow-metrics-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 8px;
+  transform: translateX(-50%);
+  width: fit-content;
+  min-width: max-content;
+  padding: 3px 10px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--rf-bg) 86%, transparent);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--rf-border);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--rf-muted);
+  pointer-events: none;
+  z-index: 6;
+  white-space: nowrap;
+  transition: opacity 0.16s var(--ease);
+}
+.reflow-metrics-bar:empty {
+  display: none;
+}
+.reflow-metrics-bar.is-interactive {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.footnote-popover {
+  position: absolute;
+  z-index: 30;
+  border-radius: var(--r-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.footnote-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ink-muted);
+}
+.footnote-pop-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.footnote-pop-body {
+  max-height: 180px;
+  overflow-y: auto;
+  color: var(--ink);
+}
+
+#pillBookmarkBtn.is-active {
+  color: var(--accent);
+}
+#pillBookmarkBtn.is-active svg {
+  fill: currentColor;
+}
+
+.bookmark-list {
+  list-style: none;
+  margin: 0;
+  padding: 6px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.bookmark-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px;
+  border-radius: var(--r-xs);
+}
+.bookmark-item:hover {
+  background: var(--bg-hover);
+}
+.bookmark-jump {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  padding: 6px 6px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+.bookmark-main-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+.bookmark-snippet {
+  padding-left: 15px;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--ink-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.bookmark-color-dot {
+  width: 8px;
+  height: 11px;
+  flex: none;
+  border-radius: 1.5px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+}
+.bookmark-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bookmark-pos {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.page-bookmark-ribbon {
+  position: absolute;
+  top: 0;
+  right: 18px;
+  z-index: 9;
+  width: 22px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.24));
+  transform-origin: top center;
+  transition: transform 0.16s var(--ease), top 0.28s ease;
+}
+.page-bookmark-ribbon:hover,
+.page-bookmark-ribbon:focus-visible {
+  transform: translateY(2px) scale(1.05);
+}
+.page-bookmark-ribbon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: var(--bm-color, #c84b31);
+}
+.page-bookmark-ribbon.is-reflow-ribbon {
+  top: var(--topbar-h);
+  right: 20px;
+  z-index: 12;
+}
+.workspace.is-topbar-hidden .page-bookmark-ribbon.is-reflow-ribbon {
+  top: env(safe-area-inset-top);
+}
+.page-bookmark-ribbon[hidden] {
+  display: none !important;
+}
+
+.thumb-bm-mark {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  width: 9px;
+  height: 14px;
+  background: var(--bm-color, #c84b31);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  pointer-events: none;
+}
+
+.bookmark-popover {
+  position: absolute;
+  z-index: 72;
+  width: min(290px, calc(100vw - 24px));
+  padding: 12px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--bg-elevated) 97%, transparent);
+  backdrop-filter: blur(20px) saturate(1.2);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-float);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bookmark-popover[hidden] {
+  display: none !important;
+}
+.bookmark-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.bookmark-pop-row {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.bookmark-page-field {
+  width: 78px;
+  flex: none;
+}
+.bookmark-page-field[hidden] {
+  display: none !important;
+}
+.bookmark-pop-colors {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding-bottom: 5px;
+  margin-left: auto;
+}
+.bookmark-pop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+/* ── PDF Password Modal ─────────────────────────────────────────────── */
+.pdf-password-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.pdf-password-field {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.pdf-password-input {
+  width: 100%;
+  height: 38px;
+  padding: 0 38px 0 12px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-app);
+  color: var(--ink);
+  font-size: 13.5px;
+  outline: none;
+  transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease);
+}
+.pdf-password-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+.pdf-password-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+.pdf-password-error {
+  margin: -4px 0 0;
+  font-size: 12px;
+  color: var(--danger);
+}
+.pdf-password-error[hidden] {
+  display: none !important;
+}
+
+/* ── Editorial Print Container & @media print ───────────────────────── */
+.reflow-print-all {
+  display: none;
+}
+
+/* Advanced ebook settings rows */
+.opt-row-inline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+}
+.opt-row-label {
+  font-size: 12.5px;
+  color: var(--ink-secondary);
+}
+
+/* Translucent mobile appearance sheet so user previews typography live */
+@media (max-width: 768px) {
+  #pillViewPopover {
+    background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+    backdrop-filter: blur(16px);
+  }
+}
+
+/* Book Info modal ("Sobre o livro") */
+.book-info-dialog {
+  width: min(460px, calc(100vw - 28px));
+  max-height: 82dvh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.book-info-body {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+}
+.book-info-cover {
+  flex: none;
+  width: 96px;
+  aspect-ratio: 2 / 3;
+  border-radius: var(--r-sm);
+  background: var(--bg-hover);
+  border: 1px solid var(--border);
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.book-info-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.book-info-fmt {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+.book-info-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.book-info-meta h3 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.book-info-author {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-secondary);
+}
+.book-info-facts {
+  margin: 6px 0 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  font-size: 12px;
+}
+.book-info-facts dt {
+  color: var(--ink-muted);
+}
+.book-info-facts dd {
+  margin: 0;
+  color: var(--ink);
+  font-weight: 500;
+}
+.book-info-desc {
+  margin: 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-secondary);
+  white-space: pre-line;
+}
+
+/* Fullscreen Image Lightbox */
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(8, 10, 14, 0.92);
+  backdrop-filter: blur(8px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+}
+.lightbox-backdrop[hidden] {
+  display: none !important;
+}
+.lightbox-toolbar {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: 16px;
+  z-index: 122;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: var(--r-full);
+  background: rgba(24, 28, 36, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f3f5f9;
+}
+.lightbox-toolbar .icon-btn {
+  color: #f3f5f9;
+}
+.lightbox-zoom-label {
+  min-width: 44px;
+  text-align: center;
+  font-family: var(--mono);
+  font-size: 11px;
+  color: rgba(243, 245, 249, 0.85);
+}
+.lightbox-stage {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  touch-action: none;
+}
+.lightbox-stage img {
+  max-width: 94vw;
+  max-height: 82vh;
+  object-fit: contain;
+  border-radius: var(--r-xs);
+  transform-origin: center center;
+  transition: transform 0.08s ease-out;
+  user-select: none;
+}
+.lightbox-caption {
+  margin: 0;
+  max-width: min(640px, 92vw);
+  text-align: center;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: rgba(243, 245, 249, 0.86);
+}
+
+/* Scrubber tooltip multi-line snippet support */
+.scrubber-tooltip {
+  white-space: pre-line;
+  max-width: min(320px, 84vw);
+  text-align: center;
+}
+
+/* Extend selection in Scroll mode pill */
+.sel-continue-scroll-btn {
+  font-size: 11px;
+  padding: 2px 8px;
+  white-space: nowrap;
+}
+.sel-continue-scroll-btn[hidden] {
+  display: none !important;
+}
+
+/* Discrete page notes pill & popover (paged mode / narrow viewports) */
+.reflow-page-notes-btn {
+  position: absolute;
+  right: 16px;
+  bottom: 38px;
+  z-index: 12;
+  padding: 4px 10px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--rf-border);
+  background: color-mix(in srgb, var(--bg-elevated) 90%, transparent);
+  backdrop-filter: blur(8px);
+  color: var(--ink-secondary);
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
+.reflow-page-notes-btn:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+.reflow-page-notes-btn[hidden] {
+  display: none !important;
+}
+.reflow-page-notes-pop {
+  position: absolute;
+  right: 16px;
+  bottom: 72px;
+  width: min(320px, calc(100% - 32px));
+  max-height: 46vh;
+  overflow-y: auto;
+  z-index: 32;
+  border-radius: var(--r-md);
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  padding: 10px 12px;
+}
+.reflow-page-notes-pop[hidden] {
+  display: none !important;
+}
+.page-notes-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.page-notes-jump {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--annot-color, var(--accent));
+  border-radius: var(--r-xs);
+  background: var(--bg-surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.page-notes-jump:hover {
+  background: var(--bg-hover);
+}
+@media (max-width: 768px) {
+  .reflow-page-notes-btn {
+    bottom: calc(90px + env(safe-area-inset-bottom));
+    right: 12px;
+  }
+  .reflow-page-notes-pop {
+    bottom: calc(126px + env(safe-area-inset-bottom));
+    right: 12px;
+  }
+}
+
+/* Native TTS mini-player bar & active paragraph highlight */
+.tts-player-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 34px;
+  transform: translateX(-50%);
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 24px);
+  padding: 5px 10px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--bg-elevated) 94%, transparent);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 12px;
+}
+.tts-player-bar[hidden] {
+  display: none !important;
+}
+.tts-play-btn {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.tts-rate-btn {
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--ink);
+  border-radius: var(--r-full);
+  padding: 2px 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  cursor: pointer;
+}
+.tts-voice-select {
+  max-width: 150px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-xs);
+  background: var(--bg-surface);
+  color: var(--ink);
+  font-size: 11px;
+  padding: 3px 6px;
+}
+.tts-status-label {
+  font-family: var(--mono);
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.reflow-content .is-tts-active {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  border-radius: 6px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 11%, transparent);
+  transition: background-color 0.2s var(--ease);
+}
+@media (max-width: 768px) {
+  .tts-player-bar {
+    bottom: calc(88px + env(safe-area-inset-bottom));
+    padding: 5px 8px;
+    gap: 4px;
+  }
+  .tts-voice-select {
+    max-width: 100px;
+  }
+}
+
+@page {
+  margin: 18mm 16mm;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+  }
+
+  #viewHome,
+  .ws-topbar,
+  .sidebar,
+  .inspector,
+  .panel-resizer,
+  .bottom-pill,
+  .pill-popover,
+  .read-status-pill,
+  .read-nav-overlay,
+  .read-search-bar,
+  .annot-dock,
+  .annot-popover,
+  .selection-popover,
+  .lookup-popover,
+  .bookmark-popover,
+  .footnote-popover,
+  .book-context-menu,
+  .reflow-metrics-bar,
+  .reflow-margin-comments,
+  .reflow-pins-layer,
+  .rf-paged-edge,
+  .reflow-chapter-footer,
+  .md-code-copy-btn,
+  .large-warning-backdrop,
+  .cmdk-backdrop,
+  .app-loader-backdrop,
+  .toast,
+  .app-tooltip,
+  .back-exit-hint,
+  .results-view,
+  .organizer-view,
+  .join-view {
+    display: none !important;
+  }
+
+  #viewWorkspace,
+  .ws-main,
+  .ws-canvas,
+  #reflowView,
+  #reflowViewport,
+  #reflowArticle {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    transform: none !important;
+    column-count: auto !important;
+    column-width: auto !important;
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    box-shadow: none !important;
+    border: 0 !important;
+  }
+
+  .reflow-chapter-meta {
+    color: #555555 !important;
+    border-bottom-color: #dddddd !important;
+  }
+
+  .reflow-content,
+  .reflow-print-chapter {
+    font-family: var(--rf-font-family, "Literata", Georgia, serif) !important;
+    font-size: var(--rf-font-size, 17px) !important;
+    line-height: var(--rf-line-height, 1.7) !important;
+    text-align: var(--rf-text-align, left) !important;
+    color: #1a1a1a !important;
+    background: #ffffff !important;
+  }
+
+  .reflow-content h1,
+  .reflow-content h2,
+  .reflow-content h3,
+  .reflow-content h4,
+  .reflow-content h5,
+  .reflow-content h6,
+  .reflow-print-chapter h1,
+  .reflow-print-chapter h2,
+  .reflow-print-chapter h3,
+  .reflow-print-chapter h4,
+  .reflow-print-chapter h5,
+  .reflow-print-chapter h6 {
+    color: #111111 !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .reflow-content p,
+  .reflow-content li,
+  .reflow-print-chapter p,
+  .reflow-print-chapter li {
+    color: #1a1a1a !important;
+    orphans: 3;
+    widows: 3;
+  }
+
+  .reflow-content a,
+  .reflow-print-chapter a {
+    color: #1a1a1a !important;
+    text-decoration: underline;
+  }
+
+  .reflow-content blockquote,
+  .reflow-content pre,
+  .reflow-content table,
+  .reflow-content figure,
+  .reflow-content img,
+  .reflow-print-chapter blockquote,
+  .reflow-print-chapter pre,
+  .reflow-print-chapter table,
+  .reflow-print-chapter figure,
+  .reflow-print-chapter img {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .reflow-content pre,
+  .reflow-content code,
+  .reflow-print-chapter pre,
+  .reflow-print-chapter code {
+    background: #f5f5f5 !important;
+    color: #1a1a1a !important;
+    border-color: #dddddd !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .reflow-content img,
+  .reflow-print-chapter img {
+    max-width: 100% !important;
+    height: auto !important;
+  }
+
+  mark.rf-highlight {
+    color: #1a1a1a !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  body.is-printing-full-book #viewWorkspace {
+    display: none !important;
+  }
+
+  body.is-printing-full-book #reflowPrintAll {
+    display: block !important;
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+  }
+
+  .reflow-print-chapter + .reflow-print-chapter {
+    break-before: page;
+    page-break-before: always;
+  }
+}
+
+
+
+
+

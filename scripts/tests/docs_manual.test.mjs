@@ -25,7 +25,9 @@ const EXPECTED_GUIDES = [
 
 test("all manual markdown files exist with frontmatter, H1, SW cache and APP_DOC_GUIDES entry", () => {
   const swText = fs.readFileSync(path.join(rootDir, "web/sw.js"), "utf8");
-  const mainText = fs.readFileSync(path.join(rootDir, "web/js/main.js"), "utf8");
+  const mainText = ["web/js/main.js", "web/js/app-guides.js", "web/js/app-events.js"]
+    .map((p) => fs.readFileSync(path.join(rootDir, p), "utf8"))
+    .join("\n");
 
   const actualFiles = fs
     .readdirSync(docsDir)
@@ -44,7 +46,9 @@ test("all manual markdown files exist with frontmatter, H1, SW cache and APP_DOC
 
 test("all wikilinks, embeds and releaf-action links in web/docs resolve validly", () => {
   const validSlugs = new Set(EXPECTED_GUIDES.map((f) => f.replace(/\.md$/, "")));
-  const mainText = fs.readFileSync(path.join(rootDir, "web/js/main.js"), "utf8");
+  const mainText = ["web/js/main.js", "web/js/app-guides.js", "web/js/app-events.js"]
+    .map((p) => fs.readFileSync(path.join(rootDir, p), "utf8"))
+    .join("\n");
   const handledActions = new Set(
     [...mainText.matchAll(/action === "([a-z0-9-]+)"/g)].map((m) => m[1]),
   );
@@ -77,7 +81,9 @@ test("all wikilinks, embeds and releaf-action links in web/docs resolve validly"
 
 test("manual entry points exist in HTML and JS, and APP_VERSION matches SHELL_CACHE", () => {
   const htmlText = fs.readFileSync(path.join(rootDir, "web/index.html"), "utf8");
-  const mainText = fs.readFileSync(path.join(rootDir, "web/js/main.js"), "utf8");
+  const mainText = ["web/js/main.js", "web/js/app-guides.js", "web/js/app-events.js"]
+    .map((p) => fs.readFileSync(path.join(rootDir, p), "utf8"))
+    .join("\n");
   const stateText = fs.readFileSync(path.join(rootDir, "web/js/state.js"), "utf8");
   const swText = fs.readFileSync(path.join(rootDir, "web/sw.js"), "utf8");
 
