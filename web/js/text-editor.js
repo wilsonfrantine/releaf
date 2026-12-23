@@ -6,12 +6,14 @@ import {
   applyMarkdownFormat,
   extractEditorStats,
   isEditableDoc,
+  rankWikilinkCandidates,
   reanchorAnnotationsAfterEdit,
 } from "./editor-reanchor.js";
 import { renderMarkdownDocument } from "./markdown-engine.js";
 import { createMarkdownLivePreview } from "./markdown-live-preview.js";
 import {
   getNotesFolderStatus,
+  listVaultDocuments,
   resolveCurrentDocVaultPath,
   resolveVaultImageUrl,
 } from "./markdown-vault.js";
@@ -26,12 +28,13 @@ import {
 import {
   docKey,
   idbDeleteDraft,
+  idbLoadAllAnnotations,
   idbLoadDraft,
   idbLoadFileHandle,
   idbMigrateDocumentKey,
   idbSaveDraft,
 } from "./storage.js";
-import { $, debounce, reportFriendlyError, toast } from "./utils.js";
+import { $, debounce, readBlobAsText, reportFriendlyError, toast } from "./utils.js";
 import { ensureCodeMirror, ensureKaTeX, ensureMermaid } from "./vendor-loader.js";
 
 const SPLIT_MIN_WIDTH = 900;
@@ -152,6 +155,12 @@ export class TextEditorController {
 
     this._modalResolver = null;
     this._conflictResolver = null;
+    this._wikiState = null;
+    this._wikiItems = [];
+    this._wikiActiveIdx = 0;
+    this._wikiTab = "files";
+    this._wikiAnnotCandidates = [];
+    this._wikiAnnotsLoading = false;
 
     this._debouncedSaveDraft = debounce(() => this.#persistDraftNow(), DRAFT_DEBOUNCE_MS);
     this._debouncedRenderPreview = debounce(() => this.#renderPreview(), PREVIEW_DEBOUNCE_MS);
@@ -164,83 +173,114 @@ export class TextEditorController {
     if (this.bound) return;
     this.bound = true;
 
-    // Topbar segmented controls
-    $("edModeLiveBtn")?.addEventListener("click", () => {
+    // Topbar single-button mode cycle (Visual -> Código -> Dividido)
+    $("edModeCycleBtn")?.addEventListener("click", () => {
       if (!isEditableDoc(this.activeDoc) || this.activeDoc.kind !== "md") return;
-      S.editorPrefs.preferredMdMode = "live";
+      const modes = isSplitCapableViewport() ? ["live", "code", "split"] : ["live", "code"];
+      const current = modes.includes(S.editorMode) ? S.editorMode : "live";
+      const next = modes[(modes.indexOf(current) + 1) % modes.length];
+      S.editorPrefs.preferredMdMode = next;
       saveEditorPrefs(S.editorPrefs);
       this.mobilePreview = false;
-      this.#setMode("live");
+      this.#setMode(next);
     });
 
-    $("edModeCodeBtn")?.addEventListener("click", () => {
-      if (!isEditableDoc(this.activeDoc)) return;
-      if (this.activeDoc.kind === "md") {
-        S.editorPrefs.preferredMdMode = "code";
-        saveEditorPrefs(S.editorPrefs);
+    // Two-state floating pill toggle (H/B/I/S <-> remaining tools)
+    $("edPillMoreBtn")?.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+    });
+    $("edPillMoreBtn")?.addEventListener("click", () => {
+      const fmtBar = $("editorFormatBar");
+      if (!fmtBar) return;
+      const expanded = fmtBar.classList.toggle("is-expanded");
+      $("edPillMoreBtn")?.setAttribute("aria-expanded", String(expanded));
+      this.view?.focus();
+    });
+
+    // Keep mobile insert menu sized inside visualViewport when virtual keyboard is open
+    const syncVv = () => {
+      const vv = window.visualViewport;
+      if (vv && vv.height > 0) {
+        document.documentElement.style.setProperty("--ed-vv-h", `${Math.round(vv.height)}px`);
       }
-      this.mobilePreview = false;
-      this.#setMode("code");
-    });
+    };
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener("resize", syncVv, { passive: true });
+      syncVv();
+    }
 
-    $("edModeSplitBtn")?.addEventListener("click", () => {
-      if (!isEditableDoc(this.activeDoc) || this.activeDoc.kind !== "md") return;
-      S.editorPrefs.preferredMdMode = "split";
-      saveEditorPrefs(S.editorPrefs);
-      this.mobilePreview = false;
-      this.#setMode(isSplitCapableViewport() ? "split" : "code");
-    });
-
-    $("edModeReadBtn")?.addEventListener("click", () => {
-      this.exitToRead();
-    });
-
-    $("edMobilePreviewToggleBtn")?.addEventListener("click", () => {
-      if (this.activeDoc?.kind !== "md") return;
-      this.mobilePreview = !this.mobilePreview;
-      this.#syncLayoutClasses();
-      if (this.mobilePreview) {
-        this.#renderPreview();
-      } else {
-        this.view?.focus();
-      }
-    });
-
-    // Save button + save dropdown menu
+    // Save button (secondary save/disk/options actions live in the general ⋮ menu)
     $("editorSaveBtn")?.addEventListener("click", () => this.save());
-    $("editorSaveMenuBtn")?.addEventListener("click", (e) => {
+
+    // Insert / format (+) menu button & popover
+    $("editorInsertBtn")?.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+    });
+    $("editorInsertMenu")?.addEventListener("mousedown", (e) => {
+      e.preventDefault();
+    });
+    $("editorInsertBtn")?.addEventListener("click", (e) => {
       e.stopPropagation();
-      const menu = $("editorSaveMenu");
+      const menu = $("editorInsertMenu");
       if (!menu) return;
       const open = menu.hidden;
       this.#closePopovers();
       menu.hidden = !open;
-      $("editorSaveMenuBtn")?.setAttribute("aria-expanded", String(open));
+      $("editorInsertBtn")?.setAttribute("aria-expanded", String(open));
     });
-    $("editorSaveDiskBtn")?.addEventListener("click", () => {
+    $("editorPinBarMenuBtn")?.addEventListener("click", () => {
+      this.setOption("showToolbar", !S.editorPrefs.showToolbar);
       this.#closePopovers();
-      this.save({ writeToDisk: true });
     });
-    $("editorDownloadBtn")?.addEventListener("click", () => {
-      this.#closePopovers();
-      this.downloadCopy();
+    $("edFormatPillCloseBtn")?.addEventListener("mousedown", (e) => {
+      e.preventDefault();
     });
-
-    // Options popover
-    $("editorOptionsBtn")?.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const pop = $("editorOptionsPopover");
-      if (!pop) return;
-      const open = pop.hidden;
-      this.#closePopovers();
-      pop.hidden = !open;
-      $("editorOptionsBtn")?.setAttribute("aria-expanded", String(open));
+    $("edFormatPillCloseBtn")?.addEventListener("click", () => {
+      this.setOption("showToolbar", false);
+      this.view?.focus();
     });
 
     // Close popovers when clicking outside
     document.addEventListener("click", (e) => {
-      if (!e.target?.closest?.("#editorOptionsPopover, #editorOptionsBtn, #editorSaveMenu, #editorSaveMenuBtn")) {
+      if (
+        !e.target?.closest?.(
+          "#editorInsertMenu, #editorInsertBtn, #editorWikilinkPopover"
+        )
+      ) {
         this.#closePopovers();
+      }
+    });
+
+    // Wikilink fuzzy picker tabs, input & keyboard navigation
+    $("edWikiTabFilesBtn")?.addEventListener("mousedown", (e) => e.preventDefault());
+    $("edWikiTabFilesBtn")?.addEventListener("click", () => this.#setWikilinkTab("files"));
+    $("edWikiTabAnnotsBtn")?.addEventListener("mousedown", (e) => e.preventDefault());
+    $("edWikiTabAnnotsBtn")?.addEventListener("click", () => this.#setWikilinkTab("annots"));
+    $("editorWikilinkInput")?.addEventListener("input", () => {
+      this.#renderWikilinkList();
+    });
+    $("editorWikilinkInput")?.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (this._wikiItems.length) {
+          this._wikiActiveIdx = (this._wikiActiveIdx + 1) % this._wikiItems.length;
+          this.#syncWikilinkActive();
+        }
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (this._wikiItems.length) {
+          this._wikiActiveIdx = (this._wikiActiveIdx - 1 + this._wikiItems.length) % this._wikiItems.length;
+          this.#syncWikilinkActive();
+        }
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const chosen = this._wikiItems[this._wikiActiveIdx];
+        if (chosen) this.#applyWikilinkChoice(chosen);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        this.#closeWikilinkPicker();
+        this.view?.focus();
       }
     });
 
@@ -260,33 +300,29 @@ export class TextEditorController {
       }
     }
 
-    // Format bar actions
+    // Format actions (menu + floating pill)
     document.querySelectorAll("[data-ed-fmt]").forEach((btn) => {
       btn.addEventListener("mousedown", (e) => {
-        // Keep focus inside CodeMirror while clicking toolbar buttons.
+        // Keep focus inside CodeMirror while clicking toolbar/menu buttons.
         e.preventDefault();
       });
       btn.addEventListener("click", () => {
+        const fromMenu = Boolean(btn.closest("#editorInsertMenu"));
         this.applyFormat(btn.dataset.edFmt);
+        if (fromMenu) this.#closePopovers();
       });
     });
 
-    $("edFindBtn")?.addEventListener("click", () => {
-      if (this.view && this.cm?.openSearchPanel) {
-        this.cm.openSearchPanel(this.view);
-      }
-    });
-    $("edUndoBtn")?.addEventListener("click", () => {
-      if (this.view && this.cm?.undo) {
-        this.cm.undo(this.view);
-        this.view.focus();
-      }
-    });
-    $("edRedoBtn")?.addEventListener("click", () => {
-      if (this.view && this.cm?.redo) {
-        this.cm.redo(this.view);
-        this.view.focus();
-      }
+    // Unified editor actions (undo, redo, find across topbar, menu, and pill)
+    document.querySelectorAll("[data-ed-action]").forEach((btn) => {
+      btn.addEventListener("mousedown", (e) => {
+        e.preventDefault();
+      });
+      btn.addEventListener("click", () => {
+        const fromMenu = Boolean(btn.closest("#editorInsertMenu"));
+        this.#runEditorAction(btn.dataset.edAction);
+        if (fromMenu) this.#closePopovers();
+      });
     });
 
     // Draft recovery banner
@@ -411,17 +447,291 @@ export class TextEditorController {
     });
   }
 
+  #runEditorAction(action) {
+    if (!this.view || !this.cm) return;
+    if (action === "find" && this.cm.openSearchPanel) {
+      this.cm.openSearchPanel(this.view);
+    } else if (action === "undo" && this.cm.undo) {
+      this.cm.undo(this.view);
+      this.view.focus();
+    } else if (action === "redo" && this.cm.redo) {
+      this.cm.redo(this.view);
+      this.view.focus();
+    }
+  }
+
+  #closeWikilinkPicker() {
+    const pop = $("editorWikilinkPopover");
+    if (pop && !pop.hidden) {
+      pop.hidden = true;
+      this._wikiState = null;
+      this._wikiItems = [];
+      this._wikiActiveIdx = 0;
+      this._wikiAnnotCandidates = [];
+      this._wikiAnnotsLoading = false;
+      return true;
+    }
+    return false;
+  }
+
+  async #loadWikilinkAnnotations() {
+    if (this._wikiAnnotsLoading || !this._wikiState) return;
+    this._wikiAnnotsLoading = true;
+    try {
+      const entries = await idbLoadAllAnnotations();
+      if (!this._wikiState) return;
+      const metaByKey = new Map();
+      for (const it of S.libraryItems || []) {
+        if (it?.key) metaByKey.set(it.key, it);
+      }
+      const quotes = [];
+      for (const entry of entries || []) {
+        const docId = entry?.key;
+        const list = entry?.value;
+        if (!Array.isArray(list)) continue;
+        const meta = metaByKey.get(docId);
+        const docTitle = String(meta?.title || meta?.name || "Documento").trim();
+        const isTextMeta = meta?.kind === "md" || meta?.kind === "txt";
+        const docTarget = isTextMeta
+          ? String(meta?.name || meta?.title || docTitle).replace(/\.(?:md|markdown|txt)$/i, "").trim()
+          : docTitle;
+        const docRefBase = docTarget || docTitle;
+        for (const a of list) {
+          if (!a || a._isDraft) continue;
+          const rawBody = String(a.quote || a.comment || "").replace(/\s+/g, " ").trim();
+          if (!rawBody) continue;
+          const snippet = rawBody.length > 72 ? `${rawBody.slice(0, 72).trim()}…` : rawBody;
+          const pageNo = Number(a.page) > 0 ? Math.round(Number(a.page)) : 0;
+          const pagePart = pageNo > 0 ? `, pág. ${pageNo}` : "";
+          const annotId = a.id ? String(a.id).trim() : "";
+          const wikiHash =
+            pageNo > 0 && annotId
+              ? `p${pageNo}~${annotId}`
+              : pageNo > 0
+                ? `p${pageNo}`
+                : annotId
+                  ? `annot~${annotId}`
+                  : "";
+          const displayLabel = `${docTitle}${pagePart}`;
+          const docRef = wikiHash
+            ? `[[${docRefBase}#${wikiHash}|${displayLabel}]]`
+            : docTarget && docTarget !== docTitle
+              ? `[[${docRefBase}|${displayLabel}]]`
+              : `[[${docRefBase}]]`;
+          const citedLines = rawBody.split("\n").map((ln) => `> ${ln}`).join("\n");
+          const commentLine = a.quote && a.comment ? `\n> ${String(a.comment).replace(/\s+/g, " ").trim()}` : "";
+          const insertText = `${citedLines}${commentLine}\n> — ${docRef}`;
+          quotes.push({
+            target: `${rawBody} ${docTitle}`,
+            label: snippet,
+            source: "annot",
+            badge: "Citação",
+            path: docTitle,
+            insertText,
+          });
+          if (quotes.length >= 400) break;
+        }
+        if (quotes.length >= 400) break;
+      }
+      this._wikiAnnotCandidates = quotes;
+    } catch {
+      // ignore IDB read failures gracefully
+    } finally {
+      this._wikiAnnotsLoading = false;
+      if (this._wikiState && this._wikiTab === "annots") {
+        this.#renderWikilinkList();
+      }
+    }
+  }
+
+  #setWikilinkTab(tab) {
+    this._wikiTab = tab === "annots" ? "annots" : "files";
+    this._wikiActiveIdx = 0;
+    this.#syncWikilinkTabUI();
+    if (this._wikiTab === "annots" && !this._wikiAnnotCandidates.length) {
+      this.#loadWikilinkAnnotations();
+    }
+    this.#renderWikilinkList();
+    $("editorWikilinkInput")?.focus();
+  }
+
+  #syncWikilinkTabUI() {
+    const isAnnots = this._wikiTab === "annots";
+    const filesBtn = $("edWikiTabFilesBtn");
+    const annotsBtn = $("edWikiTabAnnotsBtn");
+    if (filesBtn) {
+      filesBtn.classList.toggle("is-active", !isAnnots);
+      filesBtn.setAttribute("aria-selected", String(!isAnnots));
+    }
+    if (annotsBtn) {
+      annotsBtn.classList.toggle("is-active", isAnnots);
+      annotsBtn.setAttribute("aria-selected", String(isAnnots));
+    }
+    const input = $("editorWikilinkInput");
+    if (input) {
+      input.placeholder = isAnnots
+        ? "Buscar trecho ou comentário…"
+        : "Buscar arquivo ou digitar nome…";
+    }
+  }
+
+  #collectWikilinkCandidates() {
+    const out = [];
+    if (this._wikiTab === "annots") {
+      if (this._wikiAnnotCandidates?.length) {
+        out.push(...this._wikiAnnotCandidates);
+      }
+      return out;
+    }
+
+    const currentKey = docKey(this.activeDoc);
+    const currentStem = String(this.activeDoc?.name || "").replace(/\.(?:md|markdown|txt)$/i, "");
+
+    for (const v of listVaultDocuments()) {
+      if (!v?.stem || v.stem === currentStem) continue;
+      const badge = v.ext === "md" || v.ext === "markdown" ? "Vault" : `Vault ${v.ext.toUpperCase()}`;
+      out.push({ target: v.stem, label: v.stem, source: "vault", badge, path: v.path || "" });
+    }
+    for (const it of S.libraryItems || []) {
+      if (!it || (it.key && it.key === currentKey)) continue;
+      const isText = it.kind === "md" || it.kind === "txt";
+      const stem = isText
+        ? String(it.name || it.title || "").replace(/\.(?:md|markdown|txt)$/i, "").trim()
+        : String(it.title || it.name || "").trim();
+      if (!stem) continue;
+      const badge = String(it.formatLabel || it.kind || "Estante").toUpperCase();
+      out.push({ target: stem, label: it.title || stem, source: "shelf", badge, path: "" });
+    }
+    return out;
+  }
+
+  openWikilinkPicker({ replaceFrom = null, replaceTo = null, alias = "" } = {}) {
+    if (!this.view || this.activeDoc?.kind !== "md") return;
+    const pop = $("editorWikilinkPopover");
+    const input = $("editorWikilinkInput");
+    if (!pop || !input) {
+      this.applyFormat("wikilink");
+      return;
+    }
+    const sel = this.view.state.selection.main;
+    const from = typeof replaceFrom === "number" ? replaceFrom : sel.from;
+    const to = typeof replaceTo === "number" ? replaceTo : sel.to;
+    const selectedText = from < to && replaceFrom === null ? this.view.state.doc.sliceString(from, to) : alias;
+    this._wikiState = { from, to, alias: selectedText || "" };
+    this._wikiTab = "files";
+    this._wikiAnnotCandidates = [];
+    this.#closePopovers();
+    pop.hidden = false;
+    this.#syncWikilinkTabUI();
+    input.value = selectedText && !selectedText.includes("\n") ? selectedText : "";
+    this._wikiActiveIdx = 0;
+    this.#renderWikilinkList();
+    requestAnimationFrame(() => input.focus());
+  }
+
+  #renderWikilinkList() {
+    const listEl = $("editorWikilinkList");
+    const input = $("editorWikilinkInput");
+    if (!listEl || !input) return;
+    const query = String(input.value || "").trim();
+    const isAnnots = this._wikiTab === "annots";
+    const matches = rankWikilinkCandidates(this.#collectWikilinkCandidates(), query, { limit: 12 });
+    const items = [...matches];
+    if (!isAnnots && query && !matches.some((m) => !m.insertText && m.target.toLowerCase() === query.toLowerCase())) {
+      items.push({ target: query, label: `Criar link [[${query}]]`, source: "new", badge: "", path: "" });
+    }
+    this._wikiItems = items;
+    if (this._wikiActiveIdx >= items.length) this._wikiActiveIdx = 0;
+    listEl.replaceChildren();
+    if (!items.length) {
+      const empty = document.createElement("div");
+      empty.className = "editor-wikilink-empty";
+      empty.textContent = isAnnots
+        ? this._wikiAnnotsLoading
+          ? "Carregando anotações…"
+          : query
+            ? "Nenhuma anotação encontrada."
+            : "Nenhuma anotação salva ainda."
+        : "Digite o nome do arquivo para criar um link.";
+      listEl.appendChild(empty);
+      return;
+    }
+    items.forEach((item, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "editor-wikilink-item";
+      btn.setAttribute("role", "option");
+      if (idx === this._wikiActiveIdx) btn.classList.add("is-selected");
+      const nameSpan = document.createElement("span");
+      nameSpan.className = "editor-wikilink-name";
+      nameSpan.textContent = item.label;
+      btn.appendChild(nameSpan);
+      if (item.badge) {
+        const badge = document.createElement("span");
+        badge.className = "editor-wikilink-badge";
+        badge.textContent = item.badge;
+        btn.appendChild(badge);
+      }
+      btn.addEventListener("mousedown", (e) => e.preventDefault());
+      btn.addEventListener("click", () => this.#applyWikilinkChoice(item));
+      listEl.appendChild(btn);
+    });
+  }
+
+  #syncWikilinkActive() {
+    const listEl = $("editorWikilinkList");
+    if (!listEl) return;
+    listEl.querySelectorAll(".editor-wikilink-item").forEach((el, idx) => {
+      const active = idx === this._wikiActiveIdx;
+      el.classList.toggle("is-selected", active);
+      if (active) el.scrollIntoView({ block: "nearest" });
+    });
+  }
+
+  #applyWikilinkChoice(choice) {
+    const isObj = choice && typeof choice === "object";
+    const target = String(isObj ? choice.target : choice || "").trim();
+    const customInsert = isObj && choice.insertText ? String(choice.insertText) : "";
+    const st = this._wikiState;
+    this.#closeWikilinkPicker();
+    if (!this.view || !st || (!target && !customInsert)) return;
+    const alias = !customInsert && st.alias && st.alias.toLowerCase() !== target.toLowerCase() ? st.alias : "";
+    const inserted = customInsert || (alias ? `[[${target}|${alias}]]` : `[[${target}]]`);
+    const safeTo = Math.min(st.to, this.view.state.doc.length);
+    const safeFrom = Math.min(st.from, safeTo);
+    this.view.dispatch({
+      changes: { from: safeFrom, to: safeTo, insert: inserted },
+      selection: { anchor: safeFrom + inserted.length },
+    });
+    this.view.focus();
+  }
+
   #closePopovers() {
-    const optPop = $("editorOptionsPopover");
-    if (optPop && !optPop.hidden) {
-      optPop.hidden = true;
-      $("editorOptionsBtn")?.setAttribute("aria-expanded", "false");
+    let closed = false;
+    if (this.#closeWikilinkPicker()) {
+      closed = true;
     }
-    const saveMenu = $("editorSaveMenu");
-    if (saveMenu && !saveMenu.hidden) {
-      saveMenu.hidden = true;
-      $("editorSaveMenuBtn")?.setAttribute("aria-expanded", "false");
+    const insertMenu = $("editorInsertMenu");
+    if (insertMenu && !insertMenu.hidden) {
+      insertMenu.hidden = true;
+      $("editorInsertBtn")?.setAttribute("aria-expanded", "false");
+      closed = true;
     }
+    return closed;
+  }
+
+  setViewMode(mode) {
+    if (!isEditableDoc(this.activeDoc) || this.activeDoc.kind !== "md") return;
+    const requested = mode === "split" ? "split" : mode === "code" ? "code" : "live";
+    const resolved = requested === "split" && !isSplitCapableViewport() ? "live" : requested;
+    S.editorPrefs.preferredMdMode = resolved;
+    saveEditorPrefs(S.editorPrefs);
+    this.mobilePreview = false;
+    this.#setMode(resolved);
+  }
+
+  closeOpenPopovers() {
+    return this.#closePopovers();
   }
 
   isEditing() {
@@ -437,7 +747,7 @@ export class TextEditorController {
     if (!isEditableDoc(doc)) return;
 
     this.activeDoc = doc;
-    this.baseText = typeof doc.rawText === "string" ? doc.rawText : await doc.file?.text?.().catch(() => "") || "";
+    this.baseText = typeof doc.rawText === "string" ? doc.rawText : await readBlobAsText(doc.file).catch(() => "");
     this.currentText = this.baseText;
     this.dirty = false;
     this.mobilePreview = false;
@@ -483,9 +793,14 @@ export class TextEditorController {
 
     if (clearUi) {
       const edView = $("editorView");
-      if (edView) edView.hidden = true;
+      if (edView) {
+        edView.hidden = true;
+        edView.classList.remove("has-format-pill");
+      }
       const toolbar = $("editorToolbar");
       if (toolbar) toolbar.hidden = true;
+      const fmtBar = $("editorFormatBar");
+      if (fmtBar) fmtBar.hidden = true;
       const modeBadge = $("editorModeBadge");
       if (modeBadge) modeBadge.hidden = true;
       const draftBanner = $("editorDraftBanner");
@@ -493,6 +808,10 @@ export class TextEditorController {
       const unsavedBanner = $("editorUnsavedReadBanner");
       if (unsavedBanner) unsavedBanner.hidden = true;
       document.body.classList.remove("is-editing-text");
+      const rfView = $("reflowView");
+      if (rfView && S.doc?.isReflow && S.mode === "read") {
+        rfView.hidden = false;
+      }
       this.#syncDirtyUI();
     }
   }
@@ -568,7 +887,7 @@ export class TextEditorController {
         this.highlightStyle = buildReleafHighlightStyle(this.cm);
       }
     } catch (err) {
-      reportFriendlyError(err, "Não foi possível abrir o editor agora.");
+      toast(reportFriendlyError("editor", err), 4200);
       return false;
     }
 
@@ -648,48 +967,92 @@ export class TextEditorController {
     if (toolbar) toolbar.hidden = !editing;
     const modeBadge = $("editorModeBadge");
     if (modeBadge) modeBadge.hidden = !editing;
-    const modeGroup = $("editorModeGroup");
-    if (modeGroup) modeGroup.hidden = !isMd;
-    if (readEditBtn) readEditBtn.hidden = editing || !isEditableDoc(this.activeDoc);
+    const cycleBtn = $("edModeCycleBtn");
+    if (cycleBtn) {
+      cycleBtn.hidden = !isMd;
+      const modeMeta = {
+        live: {
+          label: "Visual",
+          title: "Modo Visual (clique para alternar)",
+          svg: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+        },
+        code: {
+          label: "Código",
+          title: "Modo Código (clique para alternar)",
+          svg: '<polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/>',
+        },
+        split: {
+          label: "Dividido",
+          title: "Modo Dividido (clique para alternar)",
+          svg: '<rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20"/>',
+        },
+      };
+      const meta = modeMeta[splitActive ? "split" : liveActive ? "live" : "code"];
+      const lbl = $("edModeCycleLabel");
+      const ico = $("edModeCycleIcon");
+      if (lbl) lbl.textContent = meta.label;
+      if (ico) ico.innerHTML = meta.svg;
+      cycleBtn.title = meta.title;
+      cycleBtn.setAttribute("aria-label", meta.title);
+    }
+    if (readEditBtn) {
+      const editable = isEditableDoc(this.activeDoc);
+      readEditBtn.hidden = !editable;
+      readEditBtn.classList.toggle("is-active", editing);
+      readEditBtn.setAttribute("aria-pressed", String(editing));
+      const editLbl = $("readEditBtnLabel");
+      if (editLbl) editLbl.textContent = editing ? "Editando" : "Editar";
+      const tip = editing ? "Sair do modo edição e voltar à leitura (⌘E)" : "Editar documento (E)";
+      readEditBtn.title = tip;
+      readEditBtn.setAttribute("aria-label", tip);
+    }
     if (unsavedBanner) unsavedBanner.hidden = editing || !this.dirty;
 
-    // Mode segmented buttons
-    const liveBtn = $("edModeLiveBtn");
-    const codeBtn = $("edModeCodeBtn");
-    const splitBtn = $("edModeSplitBtn");
-    const mobileBtn = $("edMobilePreviewToggleBtn");
+    // Insert menu, history controls, and floating format pill visibility
+    const showPill = editing && isMd && Boolean(S.editorPrefs.showToolbar);
+    if (edView) {
+      edView.classList.toggle("has-format-pill", showPill);
+    }
+    const insertWrap = $("editorInsertWrap");
+    if (insertWrap) insertWrap.hidden = !editing || !isMd;
+    const insertBtn = $("editorInsertBtn");
+    if (insertBtn) insertBtn.classList.toggle("is-active", showPill);
+    const pinMenuBtn = $("editorPinBarMenuBtn");
+    if (pinMenuBtn) pinMenuBtn.classList.toggle("is-active", showPill);
+    const pinMenuLabel = $("editorPinBarMenuLabel");
+    if (pinMenuLabel) {
+      pinMenuLabel.textContent = showPill ? "Desafixar barra flutuante" : "Fixar barra flutuante";
+    }
+    const historyGroup = $("editorHistoryGroup");
+    if (historyGroup) historyGroup.hidden = !editing;
+    const optSyntaxRow = $("edOptSyntaxRow");
+    if (optSyntaxRow) optSyntaxRow.hidden = !isMd;
+    const optToolbarRow = $("edOptToolbarRow");
+    if (optToolbarRow) optToolbarRow.hidden = !isMd;
+    const optSyncScrollRow = $("edOptSyncScrollRow");
+    if (optSyncScrollRow) optSyncScrollRow.hidden = !isMd;
 
-    if (liveBtn) {
-      liveBtn.hidden = !isMd;
-      liveBtn.classList.toggle("is-active", liveActive);
-      liveBtn.setAttribute("aria-pressed", String(liveActive));
-    }
-    if (codeBtn) {
-      codeBtn.textContent = "Código";
-      const active = S.editorMode === "code" && !mobilePrev;
-      codeBtn.classList.toggle("is-active", active);
-      codeBtn.setAttribute("aria-pressed", String(active));
-    }
-    if (splitBtn) {
-      splitBtn.hidden = !isMd || !isSplitCapableViewport();
-      const active = splitActive;
-      splitBtn.classList.toggle("is-active", active);
-      splitBtn.setAttribute("aria-pressed", String(active));
-    }
-    if (mobileBtn) {
-      mobileBtn.hidden = !isMd || isSplitCapableViewport() || liveActive;
-      mobileBtn.textContent = mobilePrev ? "Código" : "Preview";
-      mobileBtn.classList.toggle("is-active", mobilePrev);
-      mobileBtn.setAttribute("aria-pressed", String(mobilePrev));
+    const pillModeRow = $("pillEdModeRow");
+    if (pillModeRow) {
+      pillModeRow.hidden = !isMd;
+      const activeMode = splitActive ? "split" : liveActive ? "live" : "code";
+      const canSplit = isSplitCapableViewport();
+      pillModeRow.querySelectorAll("[data-ed-mode-pick]").forEach((btn) => {
+        const pick = btn.dataset.edModePick;
+        if (pick === "split") btn.hidden = !canSplit;
+        const active = pick === activeMode;
+        btn.classList.toggle("is-active", active);
+        btn.setAttribute("aria-pressed", String(active));
+      });
     }
 
-    // Format bar visibility
     const fmtBar = $("editorFormatBar");
     if (fmtBar) {
-      fmtBar.hidden = !editing || !S.editorPrefs.showToolbar;
-      fmtBar.querySelectorAll("[data-ed-fmt]").forEach((btn) => {
-        btn.hidden = !isMd;
-      });
+      fmtBar.hidden = !showPill;
+      if (!showPill) {
+        fmtBar.classList.remove("is-expanded");
+        $("edPillMoreBtn")?.setAttribute("aria-expanded", "false");
+      }
     }
   }
 
@@ -783,6 +1146,19 @@ export class TextEditorController {
         if (S.editorMode === "split" || this.mobilePreview) {
           this._debouncedRenderPreview();
         }
+        // Trigger wikilink fuzzy picker when the user types "[[" in Markdown
+        if (isMd && !this._wikiState && update.state.selection.main.empty) {
+          const head = update.state.selection.main.head;
+          if (head >= 2 && update.state.doc.sliceString(head - 2, head) === "[[") {
+            let typedBracket = false;
+            update.changes.iterChanges((_fA, _tA, _fB, _tB, inserted) => {
+              if (inserted.toString() === "[") typedBracket = true;
+            });
+            if (typedBracket) {
+              setTimeout(() => this.openWikilinkPicker({ replaceFrom: head - 2, replaceTo: head }), 0);
+            }
+          }
+        }
       }
       if (update.docChanged || update.selectionSet) {
         this.#updateStatusBar();
@@ -845,7 +1221,7 @@ export class TextEditorController {
           },
           ".cm-content": {
             padding: "20px 24px 80px",
-            caretColor: "var(--accent)",
+            caretColor: "var(--ed-cursor)",
           },
           ".cm-gutters": {
             backgroundColor: "var(--ed-gutter-bg)",
@@ -946,6 +1322,10 @@ export class TextEditorController {
 
   applyFormat(action) {
     if (!this.view || !action || this.activeDoc?.kind !== "md") return;
+    if (action === "wikilink" && !this._wikiState) {
+      this.openWikilinkPicker();
+      return;
+    }
     const sel = this.view.state.selection.main;
     const src = this.view.state.doc.toString();
     const res = applyMarkdownFormat(src, sel.from, sel.to, action);
@@ -1212,7 +1592,7 @@ export class TextEditorController {
       toast(`${baseMsg}${staleMsg}`, stats.stale > 0 ? 4500 : 2500);
       return true;
     } catch (err) {
-      reportFriendlyError(err, "Não conseguimos salvar as alterações agora. Seu rascunho continua seguro.");
+      toast(reportFriendlyError("editor-save", err), 4200);
       return false;
     } finally {
       this.saving = false;

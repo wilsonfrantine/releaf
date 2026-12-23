@@ -9,6 +9,7 @@ import {
   extractEditorStats,
   isEditableDoc,
   isEditableKind,
+  rankWikilinkCandidates,
   reanchorAnnotationsAfterEdit,
 } from "../../web/js/editor-reanchor.js";
 import {
@@ -120,6 +121,30 @@ test("applyMarkdownFormat handles all 9 actions with and without selection", () 
   assert.equal(applyMarkdownFormat("ola", 0, 3, "italic").text, "*ola*");
   assert.equal(applyMarkdownFormat("", 0, 0, "italic").text, "*itálico*");
 
+  assert.equal(applyMarkdownFormat("ola", 0, 3, "strike").text, "~~ola~~");
+  assert.equal(applyMarkdownFormat("", 0, 0, "strike").text, "~~tachado~~");
+
+  assert.equal(applyMarkdownFormat("ola", 0, 3, "highlight").text, "==ola==");
+  assert.equal(applyMarkdownFormat("", 0, 0, "highlight").text, "==destaque==");
+
+  assert.equal(applyMarkdownFormat("a\nb", 0, 3, "ol").text, "1. a\n2. b");
+  assert.equal(applyMarkdownFormat("texto", 5, 5, "hr").text, "texto\n\n---\n");
+  assert.equal(applyMarkdownFormat("dica", 0, 4, "callout").text, "> [!note] Nota\n> dica");
+  assert.equal(
+    applyMarkdownFormat("detalhe", 0, 7, "details").text,
+    "<details>\n<summary>Título</summary>\n\ndetalhe\n</details>"
+  );
+  assert.equal(applyMarkdownFormat("x^2", 0, 3, "math").text, "$$\nx^2\n$$");
+
+  assert.equal(applyMarkdownFormat("Conceito", 0, 8, "wikilink").text, "[[Conceito]]");
+  assert.equal(applyMarkdownFormat("", 0, 0, "wikilink").text, "[[Nota]]");
+
+  assert.equal(applyMarkdownFormat("Texto", 5, 5, "footnote").text, "Texto[^1]\n\n[^1]: Nota de rodapé");
+  assert.equal(
+    applyMarkdownFormat("Texto[^1]\n\n[^1]: Uma", 5, 5, "footnote").text,
+    "Texto[^2][^1]\n\n[^1]: Uma\n\n[^2]: Nota de rodapé"
+  );
+
   assert.equal(applyMarkdownFormat("code", 0, 4, "inlinecode").text, "`code`");
   assert.equal(applyMarkdownFormat("", 0, 0, "inlinecode").text, "`código`");
 
@@ -136,6 +161,40 @@ test("applyMarkdownFormat handles all 9 actions with and without selection", () 
 
   assert.equal(applyMarkdownFormat("const x = 1;", 0, 12, "codeblock").text, "```\nconst x = 1;\n```");
   assert.equal(applyMarkdownFormat("", 0, 0, "codeblock").text, "```\ncódigo\n```");
+});
+
+test("rankWikilinkCandidates fuzzy-matches accent-insensitively and prefers vault over shelf", () => {
+  const ranked = rankWikilinkCandidates(
+    [
+      { target: "Notas de Projeto", source: "shelf" },
+      { target: "Notas de Projeto", source: "vault", path: "trabalho/Notas de Projeto.md" },
+      { target: "Anotações Rápidas", source: "vault", path: "Anotações Rápidas.md" },
+      { target: "Arquitetura", source: "shelf" },
+    ],
+    "ntpr"
+  );
+  assert.equal(ranked.length, 1);
+  assert.equal(ranked[0].target, "Notas de Projeto");
+  assert.equal(ranked[0].source, "vault");
+
+  const accentMatch = rankWikilinkCandidates(
+    [
+      { target: "Anotações Rápidas", source: "vault" },
+      { target: "Outro", source: "shelf" },
+    ],
+    "anotacoes"
+  );
+  assert.equal(accentMatch[0].target, "Anotações Rápidas");
+
+  const withQuote = rankWikilinkCandidates(
+    [
+      { target: "Dom Casmurro", source: "shelf", badge: "EPUB" },
+      { target: "Olhos de ressaca Dom Casmurro", label: "Olhos de ressaca", source: "annot", badge: "Citação", insertText: "> Olhos de ressaca\n> — *Dom Casmurro, pág. 12*" },
+    ],
+    "ressaca"
+  );
+  assert.equal(withQuote[0].badge, "Citação");
+  assert.ok(withQuote[0].insertText.includes("> — *Dom Casmurro, pág. 12*"));
 });
 
 test("filterAndSortLibraryItems supports onlyEditable filter", () => {
@@ -160,6 +219,7 @@ test("loadEditorPrefs returns defaults and sanitizes invalid values", () => {
     setItem: (k, v) => store.set(k, String(v)),
   };
   try {
+    assert.equal(DEFAULT_EDITOR_PREFS.showToolbar, false);
     assert.deepEqual(loadEditorPrefs(), DEFAULT_EDITOR_PREFS);
     store.set(
       "releaf-editor-prefs",
@@ -271,7 +331,25 @@ test("structural wiring: CodeMirror is lazy-only in sw.js and editor UI elements
     "newNoteModal",
     "editorView",
     "editorToolbar",
-    "edModeLiveBtn",
+    "editorInsertWrap",
+    "editorInsertBtn",
+    "editorInsertMenu",
+    "editorPinBarMenuBtn",
+    "editorHistoryGroup",
+    "edTopUndoBtn",
+    "edTopRedoBtn",
+    "edFormatPillCloseBtn",
+    "edPillMoreBtn",
+    "edModeCycleBtn",
+    "pillEdModeRow",
+    "pillEdOptsDetails",
+    "pillEdViewBtn",
+    "editorSaveDiskBtn",
+    "editorWikilinkPopover",
+    "edWikiTabFilesBtn",
+    "edWikiTabAnnotsBtn",
+    "editorWikilinkInput",
+    "editorWikilinkList",
     "readEditBtn",
     "pillEditDocBtn",
     "editorUnsavedModal",
@@ -279,4 +357,19 @@ test("structural wiring: CodeMirror is lazy-only in sw.js and editor UI elements
   ]) {
     assert.ok(html.includes(`id="${id}"`), `web/index.html must include #${id}`);
   }
+  assert.ok(html.includes('data-ed-mode-pick="live"'), "#pillGroupEditor must include view mode fallback buttons");
+  assert.ok(!html.includes('id="editorOptionsPopover"'), "editorOptionsPopover must be consolidated under #pillMorePopover");
+  assert.ok(!html.includes('id="editorSaveMenu"'), "editorSaveMenu must be consolidated under #pillMorePopover");
+
+  assert.ok(
+    html.includes('class="annot-dock editor-format-pill" id="editorFormatBar"'),
+    "#editorFormatBar must reuse .annot-dock as floating pill"
+  );
+  const wsIdx = html.indexOf('id="editorWorkspace"');
+  const fmtIdx = html.indexOf('id="editorFormatBar"');
+  const paneIdx = html.indexOf('id="editorPane"');
+  assert.ok(
+    wsIdx > 0 && fmtIdx > wsIdx && paneIdx > fmtIdx,
+    "#editorFormatBar must sit inside #editorWorkspace before #editorPane"
+  );
 });

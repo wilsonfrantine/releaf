@@ -2,7 +2,7 @@
 
 import { renderMarkdownDocument } from "../markdown-engine.js";
 import { computeFileFingerprint } from "../storage.js";
-import { fileStem } from "../utils.js";
+import { fileStem, readBlobAsText } from "../utils.js";
 
 const MD_EXTS = new Set(["md", "markdown"]);
 const MD_MIMES = new Set(["text/markdown", "text/x-markdown"]);
@@ -56,7 +56,7 @@ export class MarkdownDocumentAdapter {
 
   async open(file) {
     const contentIdPromise = computeFileFingerprint(file).catch(() => null);
-    const raw = await file.text();
+    const raw = await readBlobAsText(file);
     const rendered = renderMarkdownDocument(raw, {
       highlight: true,
       wrapTables: true,

@@ -286,7 +286,6 @@ export function bindAppEvents(ctx) {
   $("largeWarning")?.addEventListener("click", (e) => {
     if (e.target === $("largeWarning")) ctx.decideLargeFile(false);
   });
-  $("backToWork").onclick = () => ctx.showWorkspace();
 
   // Mode Switcher Dropdown & Inspector Quick Actions
   $("modeMenuBtn").onclick = (e) => {
@@ -305,7 +304,7 @@ export function bindAppEvents(ctx) {
   $("menuOpenFileBtn").onclick = () => ctx.openFilePicker("default");
   $("readEditBtn")?.addEventListener("click", () => {
     ctx.setPillPopover(null);
-    textEditor.enterEdit();
+    textEditor.toggleEditMode();
   });
   $("pillEditDocBtn")?.addEventListener("click", () => {
     ctx.setPillPopover(null);
@@ -325,9 +324,22 @@ export function bindAppEvents(ctx) {
     ctx.setPillPopover(null);
     textEditor.save();
   });
+  $("editorSaveDiskBtn")?.addEventListener("click", () => {
+    ctx.setPillPopover(null);
+    textEditor.save({ writeToDisk: true });
+  });
   $("pillEdDownloadBtn")?.addEventListener("click", () => {
     ctx.setPillPopover(null);
     textEditor.downloadCopy();
+  });
+  $("pillEdViewBtn")?.addEventListener("click", () => {
+    ctx.setPillPopover("view");
+  });
+  document.querySelectorAll("[data-ed-mode-pick]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      textEditor.setViewMode(btn.dataset.edModePick);
+      ctx.setPillPopover(null);
+    });
   });
   $("pillEdPrefsBtn")?.addEventListener("click", () => {
     ctx.setPillPopover(null);
@@ -704,26 +716,57 @@ export function bindAppEvents(ctx) {
     if (!target) return;
 
     const scrollToWikiAnchor = (rawHeading) => {
-      if (!rawHeading || !S.doc?.isReflow) return;
-      const slug = rawHeading
+      if (!rawHeading || !S.doc) return;
+      const cleanRaw = String(rawHeading).trim();
+      const pageAnnotMatch = cleanRaw.match(/^p(\d+)(?:~(.+))?$/i);
+      const onlyAnnotMatch = !pageAnnotMatch ? cleanRaw.match(/^annot~(.+)$/i) : null;
+
+      if (pageAnnotMatch || onlyAnnotMatch) {
+        const pageNo = pageAnnotMatch ? Math.max(1, Number(pageAnnotMatch[1]) || 1) : 0;
+        const annotId = pageAnnotMatch ? String(pageAnnotMatch[2] || "").trim() : String(onlyAnnotMatch[1] || "").trim();
+        setTimeout(async () => {
+          const item = annotId ? (S.annotations || []).find((a) => String(a?.id || "") === annotId) : null;
+          if (item) {
+            if (S.doc?.isReflow) {
+              await reflowReader.goToPage(item.page || pageNo || 1, { recordJump: true });
+              reflowReader.scrollToAnnotation(item.id);
+            } else {
+              const normY = item.y ?? item.rects?.[0]?.y ?? item.points?.[0]?.y ?? 0;
+              reader.scrollToNormalizedPoint(item.page || pageNo || 1, normY, { smooth: true });
+              requestAnimationFrame(() => reader.flashAnnotation(item.page || pageNo || 1, item.id));
+            }
+            return;
+          }
+          if (pageNo > 0) {
+            if (S.doc?.isReflow) reflowReader.goToPage(pageNo, { recordJump: true });
+            else reader.goToPage(pageNo);
+          }
+        }, 160);
+        return;
+      }
+
+      if (!S.doc.isReflow) return;
+      const slug = cleanRaw
         .replace(/^\^/, "")
         .normalize("NFD")
         .replace(/[\u0300-\u036f]/g, "")
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, "");
-      const anchor = rawHeading.startsWith("^") ? `md-blk-${slug}` : slug;
+      const anchor = cleanRaw.startsWith("^") ? `md-blk-${slug}` : slug;
       setTimeout(() => reflowReader.scrollToAnchor(anchor), 120);
     };
 
-    // 1. Try optional local notes folder (if authorized)
+    // 1. Try optional local notes folder (if authorized) — notes (.md) first, then docs (.pdf/.epub/.txt)
     const folderStatus = getNotesFolderStatus();
     if (folderStatus.authorized) {
       const currentRelPath = resolveCurrentDocVaultPath(S.doc);
-      const vaultRes = await resolveVaultNoteFile(target, currentRelPath);
+      const vaultRes = await resolveVaultNoteFile(target, currentRelPath, { includeDocs: true });
       if (vaultRes.ok && vaultRes.file) {
         const opened = await ctx.openPrimaryFile(vaultRes.file, { forceRead: true });
-        if (opened) scrollToWikiAnchor(heading || vaultRes.ref?.headingPart || "");
+        if (opened) {
+          scrollToWikiAnchor(heading || vaultRes.ref?.headingPart || "");
+        }
         return;
       }
     }
@@ -736,21 +779,23 @@ export function bindAppEvents(ctx) {
       return;
     }
 
-    // 3. Fallback to documents already on the Shelf
+    // 3. Fallback to documents already on the Shelf (MD first, then PDF / EPUB / TXT)
     const wanted = normalizeNoteLookupKey(target);
     const items = Array.isArray(S.libraryItems) ? S.libraryItems : [];
-    const found = items.find(
-      (it) =>
-        (it.kind || "") === "md" &&
-        (normalizeNoteLookupKey(it.title) === wanted || normalizeNoteLookupKey(fileStem(it.name || "")) === wanted)
-    );
+    const matchesTarget = (it) =>
+      normalizeNoteLookupKey(it.title) === wanted ||
+      normalizeNoteLookupKey(fileStem(it.name || "")) === wanted ||
+      normalizeNoteLookupKey(it.name || "") === wanted;
+    const found =
+      items.find((it) => (it.kind || "") === "md" && matchesTarget(it)) ||
+      items.find((it) => matchesTarget(it));
     if (found) {
       await library.openLibraryEntry(found.key);
       scrollToWikiAnchor(heading);
       return;
     }
 
-    // 3. Calm, actionable feedback depending on folder link state
+    // 4. Friendly fallback popup offering to open the file locally
     if (folderStatus.linked && !folderStatus.authorized) {
       toast(`Não encontramos “${target}” na estante.`, 4600, {
         actionLabel: "Autorizar pasta",
@@ -758,14 +803,16 @@ export function bindAppEvents(ctx) {
       });
       return;
     }
-    if (!folderStatus.linked && folderStatus.supported) {
-      toast(`Não encontramos “${target}” na estante.`, 4600, {
-        actionLabel: "Escolher pasta",
-        onAction: () => ctx.handlePickNotesFolder(),
-      });
-      return;
+    const openLocally = await ctx.confirmStorageAction({
+      title: "Abrir arquivo localmente:",
+      fileName: target,
+      body: `Não encontramos “${target}” na pasta vinculada nem na estante. Deseja selecionar este arquivo no aparelho para abri-lo agora?`,
+      confirmLabel: "Escolher arquivo…",
+      cancelLabel: "Agora não",
+    });
+    if (openLocally) {
+      ctx.openFilePicker("default");
     }
-    toast(`Não encontramos a nota “${target}”.`, 3200);
   });
 
   $("selContinueScrollBtn")?.addEventListener("click", () => {
@@ -1083,6 +1130,9 @@ export function bindAppEvents(ctx) {
         $("edConflictCancelBtn")?.click();
         return;
       }
+      if (textEditor.closeOpenPopovers?.()) {
+        return;
+      }
       if ($("bookInfoModal") && !$("bookInfoModal").hidden) {
         ctx.closeBookInfoModal();
         return;
@@ -1319,6 +1369,15 @@ export function bindAppEvents(ctx) {
     }
 
     if (!S.showingHome) {
+      if (textEditor.isDirty()) {
+        ctx.enterAppHistoryEntry();
+        textEditor.guardNavigation().then((ok) => {
+          if (ok) {
+            ctx.showHome({ fromHistory: false, bypassEditorGuard: true });
+          }
+        });
+        return;
+      }
       library.closeRemoveModal();
       if ($("largeWarning") && !$("largeWarning").hidden) {
         ctx.decideLargeFile(false);
@@ -1354,7 +1413,7 @@ export function bindAppEvents(ctx) {
   });
 
   window.addEventListener("resize", () => {
-    applyPanelWidths();
+    ctx.applyPanelWidths();
     if (isDesktopWide()) {
       $("sidebarBackdrop").hidden = true;
       $("inspectorBackdrop").hidden = true;

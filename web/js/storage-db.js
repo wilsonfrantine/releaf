@@ -283,6 +283,10 @@ export async function idbSaveAnnotations(doc, list) {
   }
 }
 
+export async function idbLoadAllAnnotations() {
+  return idbGetAllEntries(STORE_ANNOTS);
+}
+
 export async function idbLoadReadingState(doc) {
   const key = docKey(doc);
   if (!key) return null;

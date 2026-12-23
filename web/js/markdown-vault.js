@@ -6,6 +6,7 @@ import { idbDeleteFileHandle, idbLoadFileHandle, idbSaveFileHandle } from "./sto
 export const MD_VAULT_FOLDER_KEY = "__md_notes_folder__";
 
 const MD_EXT_RE = /\.(?:md|markdown)$/i;
+const DOC_EXT_RE = /\.(?:pdf|epub|txt)$/i;
 const IMAGE_EXT_RE = /\.(?:png|jpe?g|gif|webp|avif|svg|bmp)$/i;
 const IGNORED_DIRS = new Set(["node_modules"]);
 
@@ -98,6 +99,11 @@ export function isMarkdownFilePath(filePath) {
   return MD_EXT_RE.test(clean);
 }
 
+export function isDocumentFilePath(filePath) {
+  const clean = String(filePath || "").split("?")[0].split("#")[0].trim();
+  return DOC_EXT_RE.test(clean);
+}
+
 function getDirSegments(relPath) {
   const norm = normalizeVaultPath(relPath);
   const idx = norm.lastIndexOf("/");
@@ -133,7 +139,12 @@ function buildEntryMeta(relPath, handle, kind) {
   const norm = normalizeVaultPath(relPath);
   const slashIdx = norm.lastIndexOf("/");
   const name = slashIdx >= 0 ? norm.slice(slashIdx + 1) : norm;
-  const stem = kind === "md" ? name.replace(MD_EXT_RE, "") : name;
+  const stem =
+    kind === "md"
+      ? name.replace(MD_EXT_RE, "")
+      : kind === "doc"
+        ? name.replace(DOC_EXT_RE, "")
+        : name;
   return {
     path: norm,
     lowerPath: norm.toLowerCase(),
@@ -179,12 +190,15 @@ export function matchVaultEntry(entries, rawTarget, currentDocRelPath = "", { pr
     return null;
   };
 
-  const relPaths = isImage
-    ? [relNorm]
-    : [relNorm, `${relNorm}.md`, `${relNorm}.markdown`].filter((p) => p && p !== ".md" && p !== ".markdown");
-  const rootPaths = isImage
-    ? [rootNorm]
-    : [rootNorm, `${rootNorm}.md`, `${rootNorm}.markdown`].filter((p) => p && p !== ".md" && p !== ".markdown");
+  const isDoc = preferKind === "doc";
+  const expandTarget = (base) => {
+    if (!base) return [];
+    if (isImage) return [base];
+    if (isDoc) return [base, `${base}.pdf`, `${base}.epub`, `${base}.txt`];
+    return [base, `${base}.md`, `${base}.markdown`, `${base}.pdf`, `${base}.epub`, `${base}.txt`];
+  };
+  const relPaths = expandTarget(relNorm).filter((p) => p && !/^\.(?:md|markdown|pdf|epub|txt)$/i.test(p));
+  const rootPaths = expandTarget(rootNorm).filter((p) => p && !/^\.(?:md|markdown|pdf|epub|txt)$/i.test(p));
 
   // 1. Exact path relative to current document directory
   const exactRel = exactCandidates(relPaths);
@@ -250,6 +264,8 @@ export async function scanDirectoryEntries(dirHandle, { maxEntries = 5000, maxDe
         } else if (isImageFilePath(name)) {
           entries.push(buildEntryMeta(relPath, child, "image"));
           imageCount++;
+        } else if (isDocumentFilePath(name)) {
+          entries.push(buildEntryMeta(relPath, child, "doc"));
         }
       }
     }
@@ -404,6 +420,18 @@ export function listVaultNotes() {
     .map((e) => ({ path: e.path, name: e.name, stem: e.stem }));
 }
 
+export function listVaultDocuments() {
+  if (!vaultState.authorized || !vaultState.indexed) return [];
+  return vaultState.entries
+    .filter((e) => e.kind === "md" || e.kind === "doc")
+    .map((e) => ({
+      path: e.path,
+      name: e.name,
+      stem: e.stem,
+      ext: String(e.name.split(".").pop() || "md").toLowerCase(),
+    }));
+}
+
 export function resolveCurrentDocVaultPath(doc) {
   if (!doc?.file) return "";
   const source = getFileSource(doc.file);
@@ -428,12 +456,16 @@ export async function resolveVaultImageUrl(rawSrc, currentDocRelPath = "") {
   }
 }
 
-export async function resolveVaultNoteFile(rawTarget, currentDocRelPath = "") {
+export async function resolveVaultNoteFile(rawTarget, currentDocRelPath = "", { includeDocs = false } = {}) {
   if (!vaultState.authorized || !vaultState.indexed) {
     return { ok: false, reason: vaultState.handle ? "permission-denied" : "no-folder" };
   }
   const ref = parseTargetRef(rawTarget);
-  const entry = matchVaultEntry(vaultState.entries, ref.pathPart, currentDocRelPath, { preferKind: "md" });
+  const entry =
+    matchVaultEntry(vaultState.entries, ref.pathPart, currentDocRelPath, { preferKind: "md" }) ||
+    (includeDocs
+      ? matchVaultEntry(vaultState.entries, ref.pathPart, currentDocRelPath, { preferKind: "doc" })
+      : null);
   if (!entry?.handle?.getFile) {
     return { ok: false, reason: "not-found", ref };
   }

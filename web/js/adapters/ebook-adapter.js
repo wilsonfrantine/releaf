@@ -1,7 +1,7 @@
 export { parseMarkdownToHtml } from "../markdown-engine.js";
 import { parseMarkdownToHtml as _parseMarkdownToHtml } from "../markdown-engine.js";
 import { computeFileFingerprint } from "../storage.js";
-import { fileStem } from "../utils.js";
+import { fileStem, readBlobAsText } from "../utils.js";
 import { ensureJsZip } from "../vendor-loader.js";
 
 const MAX_LOADED_CHAPTERS = 8;
@@ -328,8 +328,24 @@ function guessMime(path, declared = "") {
 }
 
 function extractBodyText(html) {
-  const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
-  return parsed.body?.textContent || "";
+  if (typeof DOMParser === "function") {
+    try {
+      const parsed = new DOMParser().parseFromString(String(html || ""), "text/html");
+      return parsed.body?.textContent || "";
+    } catch {
+      // fall through to regex strip
+    }
+  }
+  return String(html || "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&amp;/gi, "&")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function sanitizeXmlLocalName(node, name) {
@@ -1094,7 +1110,7 @@ export class EbookDocumentAdapter {
   }
 
   async #openMarkdown(file, meta) {
-    const raw = await file.text();
+    const raw = await readBlobAsText(file);
     const lines = raw.replace(/\r\n?/g, "\n").split("\n");
     const sections = [];
     let currentLines = [];
@@ -1164,7 +1180,7 @@ export class EbookDocumentAdapter {
   }
 
   async #openText(file, meta) {
-    const raw = await file.text();
+    const raw = await readBlobAsText(file);
     const blocks = raw
       .replace(/\r\n?/g, "\n")
       .split(/\n{2,}/)

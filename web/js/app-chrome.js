@@ -199,6 +199,10 @@ export function createReadingChromeController(deps) {
     if (viewBtn) {
       viewBtn.hidden = editing || S.topbarTools.view !== false;
     }
+    const edViewBtn = $("pillEdViewBtn");
+    if (edViewBtn) {
+      edViewBtn.hidden = !editing || !window.matchMedia("(max-width: 420px)").matches;
+    }
   }
 
   function syncTopbarTools() {
@@ -554,6 +558,9 @@ export function createReadingChromeController(deps) {
       if (showMore) {
         syncPillMoreRedundancy();
         morePop.scrollTop = 0;
+      } else {
+        const edOpts = $("pillEdOptsDetails");
+        if (edOpts) edOpts.open = false;
       }
     }
     if (jumpPop) jumpPop.hidden = !showJump;

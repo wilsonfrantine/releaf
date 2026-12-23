@@ -1296,8 +1296,7 @@ button.lib-status-badge.is-notes-only:hover {
   .home-topbar .topbar-right {
     gap: 4px;
   }
-  .home-topbar #homeOpenBtn,
-  .home-topbar #backToWork {
+  .home-topbar #homeOpenBtn {
     padding: 0 9px;
   }
 }

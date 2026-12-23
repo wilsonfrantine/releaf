@@ -8,6 +8,108 @@ export function isEditableDoc(doc) {
   return Boolean(doc && isEditableKind(doc.kind) && !doc.isBuiltInGuide);
 }
 
+function normalizeFuzzyText(str) {
+  return String(str ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function fuzzySubsequenceScore(text, query) {
+  if (!query) return 0;
+  let ti = 0;
+  let qi = 0;
+  let first = -1;
+  let prev = -2;
+  let consec = 0;
+  while (ti < text.length && qi < query.length) {
+    if (text[ti] === query[qi]) {
+      if (first === -1) first = ti;
+      if (ti === prev + 1) consec += 1;
+      prev = ti;
+      qi += 1;
+    }
+    ti += 1;
+  }
+  if (qi < query.length) return -1;
+  const spread = prev - first + 1;
+  return 120 + consec * 18 - Math.min(80, spread - query.length) - Math.min(30, first);
+}
+
+/**
+ * Deduplicate and rank wikilink candidates (Vault + Estante) using lightweight fuzzy matching.
+ */
+export function rankWikilinkCandidates(candidates = [], query = "", { limit = 12 } = {}) {
+  const list = Array.isArray(candidates) ? candidates : [];
+  const seen = new Map();
+  for (const item of list) {
+    const target = String(item?.target || item?.stem || item?.title || "").trim();
+    if (!target) continue;
+    const isQuote = Boolean(item?.insertText);
+    const key = isQuote
+      ? `quote:${normalizeFuzzyText(item.insertText).slice(0, 120)}`
+      : normalizeFuzzyText(target);
+    if (!key) continue;
+    const prev = seen.get(key);
+    if (!prev || (prev.source !== "vault" && item.source === "vault")) {
+      seen.set(key, {
+        target,
+        label: String(item?.label || target).trim(),
+        source: item?.source === "vault" ? "vault" : isQuote ? "annot" : "shelf",
+        badge: String(item?.badge || (item?.source === "vault" ? "Vault" : isQuote ? "Citação" : "Estante")),
+        path: String(item?.path || "").trim(),
+        ...(isQuote ? { insertText: String(item.insertText) } : {}),
+      });
+    }
+  }
+
+  const deduped = [...seen.values()];
+  const q = normalizeFuzzyText(query);
+  if (!q) {
+    return deduped
+      .sort((a, b) => (a.source === b.source ? a.label.localeCompare(b.label, "pt-BR") : a.source === "vault" ? -1 : 1))
+      .slice(0, limit);
+  }
+
+  const scored = [];
+  for (const item of deduped) {
+    const hayTarget = normalizeFuzzyText(item.target);
+    const hayLabel = normalizeFuzzyText(item.label);
+    const hayPath = normalizeFuzzyText(item.path);
+    let score = -1;
+
+    if (hayTarget === q || hayLabel === q) {
+      score = 1000;
+    } else if (hayTarget.startsWith(q) || hayLabel.startsWith(q)) {
+      score = 700 - Math.min(100, hayTarget.length - q.length);
+    } else {
+      const idx = hayTarget.indexOf(q);
+      const labelIdx = hayLabel.indexOf(q);
+      const bestIdx = idx >= 0 ? idx : labelIdx;
+      if (bestIdx >= 0) {
+        const atWord = bestIdx === 0 || /[\s\-_/.]/.test((idx >= 0 ? hayTarget : hayLabel)[bestIdx - 1]);
+        score = (atWord ? 560 : 420) - Math.min(80, bestIdx);
+      } else {
+        const sub = Math.max(
+          fuzzySubsequenceScore(hayTarget, q),
+          fuzzySubsequenceScore(hayLabel, q),
+          hayPath ? fuzzySubsequenceScore(hayPath, q) - 40 : -1
+        );
+        if (sub >= 0) score = sub;
+      }
+    }
+
+    if (score >= 0) {
+      scored.push({ ...item, score: score + (item.source === "vault" ? 5 : 0) });
+    }
+  }
+
+  return scored
+    .sort((a, b) => b.score - a.score || a.label.localeCompare(b.label, "pt-BR"))
+    .slice(0, limit);
+}
+
 export function extractEditorStats(text) {
   const src = String(text ?? "");
   const trimmed = src.trim();
@@ -258,8 +360,34 @@ export function applyMarkdownFormat(text, from, to, action) {
       return wrap("**", "**", "negrito");
     case "italic":
       return wrap("*", "*", "itálico");
+    case "strike":
+      return wrap("~~", "~~", "tachado");
+    case "highlight":
+      return wrap("==", "==", "destaque");
     case "inlinecode":
       return wrap("`", "`", "código");
+    case "wikilink":
+      return wrap("[[", "]]", "Nota");
+    case "footnote": {
+      let maxNum = 0;
+      for (const m of src.matchAll(/\[\^(\d+)\]/g)) {
+        const n = Number(m[1]);
+        if (Number.isFinite(n) && n > maxNum) maxNum = n;
+      }
+      const nextNum = maxNum + 1;
+      const ref = `[^${nextNum}]`;
+      const before = src.slice(0, start) + ref + src.slice(end);
+      const defPrefix = before.length === 0 ? "" : before.endsWith("\n\n") ? "" : before.endsWith("\n") ? "\n" : "\n\n";
+      const defHead = `${ref}: `;
+      const defPlaceholder = "Nota de rodapé";
+      const nextText = `${before}${defPrefix}${defHead}${defPlaceholder}`;
+      const selFrom = before.length + defPrefix.length + defHead.length;
+      return {
+        text: nextText,
+        selectionFrom: selFrom,
+        selectionTo: selFrom + defPlaceholder.length,
+      };
+    }
     case "link": {
       const label = selected || "texto";
       const tail = "](https://)";
@@ -302,10 +430,83 @@ export function applyMarkdownFormat(text, from, to, action) {
     }
     case "list":
       return prefixSelectedLines(src, start, end, "- ");
+    case "ol": {
+      const lineStart = src.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+      const lineEndRaw = src.indexOf("\n", end);
+      const lineEnd = lineEndRaw === -1 ? src.length : lineEndRaw;
+      const block = src.slice(lineStart, lineEnd);
+      const numbered = block
+        .split("\n")
+        .map((line, idx) => `${idx + 1}. ${line}`)
+        .join("\n");
+      const nextText = src.slice(0, lineStart) + numbered + src.slice(lineEnd);
+      return {
+        text: nextText,
+        selectionFrom: lineStart,
+        selectionTo: lineStart + numbered.length,
+      };
+    }
     case "task":
       return prefixSelectedLines(src, start, end, "- [ ] ");
     case "quote":
       return prefixSelectedLines(src, start, end, "> ");
+    case "hr": {
+      const prefix = start > 0 && src[start - 1] !== "\n" ? "\n\n" : start > 0 ? "\n" : "";
+      const suffix = end < src.length && src[end] !== "\n" ? "\n\n" : "\n";
+      const inserted = `${prefix}---${suffix}`;
+      const nextText = src.slice(0, start) + inserted + src.slice(end);
+      const cursor = start + inserted.length;
+      return {
+        text: nextText,
+        selectionFrom: cursor,
+        selectionTo: cursor,
+      };
+    }
+    case "callout": {
+      const inner = selected || "Escreva aqui…";
+      const prefix = start > 0 && src[start - 1] !== "\n" ? "\n" : "";
+      const suffix = end < src.length && src[end] !== "\n" ? "\n" : "";
+      const head = "> [!note] Nota\n> ";
+      const body = inner.split("\n").join("\n> ");
+      const inserted = `${prefix}${head}${body}${suffix}`;
+      const nextText = src.slice(0, start) + inserted + src.slice(end);
+      const selFrom = start + prefix.length + head.length;
+      return {
+        text: nextText,
+        selectionFrom: selFrom,
+        selectionTo: selFrom + body.length,
+      };
+    }
+    case "details": {
+      const inner = selected || "Conteúdo recolhido";
+      const prefix = start > 0 && src[start - 1] !== "\n" ? "\n" : "";
+      const suffix = end < src.length && src[end] !== "\n" ? "\n" : "";
+      const open = "<details>\n<summary>Título</summary>\n\n";
+      const close = "\n</details>";
+      const inserted = `${prefix}${open}${inner}${close}${suffix}`;
+      const nextText = src.slice(0, start) + inserted + src.slice(end);
+      const selFrom = start + prefix.length + open.length;
+      return {
+        text: nextText,
+        selectionFrom: selFrom,
+        selectionTo: selFrom + inner.length,
+      };
+    }
+    case "math": {
+      const inner = selected || "E = mc^2";
+      const prefix = start > 0 && src[start - 1] !== "\n" ? "\n" : "";
+      const suffix = end < src.length && src[end] !== "\n" ? "\n" : "";
+      const open = "$$\n";
+      const close = "\n$$";
+      const inserted = `${prefix}${open}${inner}${close}${suffix}`;
+      const nextText = src.slice(0, start) + inserted + src.slice(end);
+      const selFrom = start + prefix.length + open.length;
+      return {
+        text: nextText,
+        selectionFrom: selFrom,
+        selectionTo: selFrom + inner.length,
+      };
+    }
     case "codeblock": {
       const inner = selected || "código";
       const open = "```\n";

@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.35.1";
+export const APP_VERSION = "0.38.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -554,7 +554,7 @@ export const DEFAULT_EDITOR_PREFS = {
   lineNumbers: true,
   wordWrap: true,
   syntaxHighlight: true,
-  showToolbar: true,
+  showToolbar: false,
   syncScroll: true,
   preferredMdMode: "live", // "live" | "code" | "split"
 };

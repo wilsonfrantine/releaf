@@ -234,6 +234,8 @@ export function cleanPdfText(raw) {
 
 const FRIENDLY_ERROR_DEFAULTS = {
   open: "Não conseguimos abrir este arquivo. Ele pode estar danificado ou em um formato que ainda não suportamos.",
+  editor: "Não foi possível abrir o editor agora. Tente novamente em instantes.",
+  "editor-save": "Não conseguimos salvar as alterações agora. Seu rascunho continua seguro.",
   export: "Não conseguimos gerar o arquivo agora. Tente novamente em instantes.",
   "process-pdf": "Não conseguimos concluir a edição deste PDF agora. Tente novamente em instantes.",
   "backup-export": "Não conseguimos gerar o backup agora. Tente novamente em instantes.",
@@ -244,6 +246,31 @@ const FRIENDLY_ERROR_DEFAULTS = {
   define: "Não conseguimos consultar a definição agora. Verifique sua conexão e tente novamente.",
   generic: "Algo não saiu como esperado. Tente novamente em instantes.",
 };
+
+/** Read a File/Blob as UTF-8 text with FileReader fallback for older mobile browsers. */
+export async function readBlobAsText(blob) {
+  if (!blob) return "";
+  if (typeof blob.text === "function") {
+    try {
+      return await blob.text();
+    } catch {
+      // fall through to FileReader
+    }
+  }
+  if (typeof FileReader === "function") {
+    return new Promise((resolve, reject) => {
+      try {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result ?? ""));
+        reader.onerror = () => reject(reader.error || new Error("Falha ao ler texto do arquivo."));
+        reader.readAsText(blob, "utf-8");
+      } catch (err) {
+        reject(err);
+      }
+    });
+  }
+  return "";
+}
 
 /** Translate raw technical errors into calm, human-friendly Portuguese copy. */
 export function friendlyErrorMessage(err, context = "generic") {

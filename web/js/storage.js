@@ -6,6 +6,7 @@ export {
   legacyDocKey,
   docKey,
   idbLoadAnnotations,
+  idbLoadAllAnnotations,
   idbSaveAnnotations,
   idbLoadReadingState,
   idbSaveReadingState,

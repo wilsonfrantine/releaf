@@ -461,18 +461,6 @@
   flex: 1;
   padding: 0 6px;
 }
-.back-work-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.back-work-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  flex: none;
-}
 .home-install-pill {
   display: inline-flex;
   align-items: center;

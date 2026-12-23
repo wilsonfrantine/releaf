@@ -355,7 +355,7 @@ const textEditor = new TextEditorController({
       $("reflowView").hidden = S.mode !== "read" || !S.doc?.isReflow || mode !== "read";
     }
     if ($("readEditBtn")) {
-      $("readEditBtn").hidden = mode !== "read" || !isEditableDoc(S.doc);
+      $("readEditBtn").hidden = !isEditableDoc(S.doc);
     }
     syncPillMoreRedundancy();
   },
@@ -775,7 +775,7 @@ function syncDocumentKindUI() {
   if ($("optSectionMarkdown")) $("optSectionMarkdown").hidden = !isMarkdown;
   const editable = isEditableDoc(S.doc);
   if ($("optSectionEditor")) $("optSectionEditor").hidden = !editable;
-  if ($("readEditBtn")) $("readEditBtn").hidden = !editable || textEditor.isEditing();
+  if ($("readEditBtn")) $("readEditBtn").hidden = !editable;
   if ($("pillEditDocBtn")) $("pillEditDocBtn").hidden = !editable;
   if ($("pdfPenOnlyOpts")) $("pdfPenOnlyOpts").hidden = isReflow;
   if ($("optSectionRec")) $("optSectionRec").hidden = isReflow;
@@ -873,33 +873,33 @@ function setMode(mode) {
     btn.setAttribute("aria-current", active ? "page" : "false");
   });
 
-  $("orgToolbar").hidden = !(mode === "extract" || CUTTING(mode));
-  $("joinToolbar").hidden = mode !== "join";
-  $("splitQuickMethod").hidden = !CUTTING(mode);
+  if ($("orgToolbar")) $("orgToolbar").hidden = !(mode === "extract" || CUTTING(mode));
+  if ($("joinToolbar")) $("joinToolbar").hidden = mode !== "join";
+  if ($("splitQuickMethod")) $("splitQuickMethod").hidden = !CUTTING(mode);
   $("manualMethodBtn")?.classList.toggle("is-active", mode === "ranges");
   $("chapterMethodBtn")?.classList.toggle("is-active", mode === "chapters");
-  $("chapterMethodBtn").disabled = !(S.doc && S.doc.outline.length);
+  if ($("chapterMethodBtn")) $("chapterMethodBtn").disabled = !(S.doc && S.doc.outline.length);
 
   if (mode !== "read" && textEditor.isEditing()) {
     textEditor.exitToRead();
   }
-  $("readerView").hidden = mode !== "read" || Boolean(S.doc?.isReflow);
+  if ($("readerView")) $("readerView").hidden = mode !== "read" || Boolean(S.doc?.isReflow);
   if ($("reflowView")) $("reflowView").hidden = mode !== "read" || !S.doc?.isReflow || S.editorMode !== "read";
   if ($("editorView") && mode !== "read") $("editorView").hidden = true;
-  $("organizerView").hidden = !(mode === "extract" || CUTTING(mode));
-  $("joinView").hidden = mode !== "join";
-  $("resultsView").hidden = true;
-  $("readProgressWrap").hidden = mode !== "read";
+  if ($("organizerView")) $("organizerView").hidden = !(mode === "extract" || CUTTING(mode));
+  if ($("joinView")) $("joinView").hidden = mode !== "join";
+  if ($("resultsView")) $("resultsView").hidden = true;
+  if ($("readProgressWrap")) $("readProgressWrap").hidden = mode !== "read";
 
-  $("paneReadSettings").hidden = mode !== "read";
-  $("paneExtract").hidden = mode !== "extract";
-  $("paneSplit").hidden = !CUTTING(mode);
-  $("paneJoinInspector").hidden = mode !== "join";
+  if ($("paneReadSettings")) $("paneReadSettings").hidden = mode !== "read";
+  if ($("paneExtract")) $("paneExtract").hidden = mode !== "extract";
+  if ($("paneSplit")) $("paneSplit").hidden = !CUTTING(mode);
+  if ($("paneJoinInspector")) $("paneJoinInspector").hidden = mode !== "join";
 
-  $("cutToolsBox").hidden = mode === "chapters";
-  $("chapterSplitBox").hidden = !S.doc?.outline?.length;
-  $("addCurrent").hidden = !S.doc || Boolean(S.doc.isReflow);
-  $("addCurrentTop").hidden = !S.doc || Boolean(S.doc.isReflow);
+  if ($("cutToolsBox")) $("cutToolsBox").hidden = mode === "chapters";
+  if ($("chapterSplitBox")) $("chapterSplitBox").hidden = !S.doc?.outline?.length;
+  if ($("addCurrent")) $("addCurrent").hidden = !S.doc || Boolean(S.doc.isReflow);
+  if ($("addCurrentTop")) $("addCurrentTop").hidden = !S.doc || Boolean(S.doc.isReflow);
 
   const titleMap = {
     read: "Preferências",
@@ -908,7 +908,7 @@ function setMode(mode) {
     chapters: "Dividir por capítulos",
     join: "Combinar arquivos",
   };
-  $("inspectorTitle").textContent = titleMap[mode] || "Preferências";
+  if ($("inspectorTitle")) $("inspectorTitle").textContent = titleMap[mode] || "Preferências";
 
   if (isMobileViewport()) {
     setInspectorOpen(false);
@@ -977,17 +977,9 @@ function syncHomeCards() {
 function syncActionStates() {
   const hasDoc = !!S.doc;
   const isReflow = Boolean(S.doc?.isReflow);
-  const hasWork = hasDoc || S.join.length > 0;
 
-  $("viewHome").hidden = !S.showingHome;
-  $("viewWorkspace").hidden = S.showingHome;
-  $("backToWork").hidden = !hasWork || !S.showingHome;
-  if (hasWork) {
-    const backLabel = S.doc ? `Voltar para "${S.doc.title}"` : "Voltar para Combinar PDFs";
-    $("backToWork").dataset.tip = backLabel;
-    $("backToWork").removeAttribute("title");
-    $("backToWork").setAttribute("aria-label", backLabel);
-  }
+  if ($("viewHome")) $("viewHome").hidden = !S.showingHome;
+  if ($("viewWorkspace")) $("viewWorkspace").hidden = S.showingHome;
 
   document.querySelectorAll(".mode-menu-item[data-mode]").forEach((btn) => {
     const m = btn.dataset.mode;
@@ -996,12 +988,12 @@ function syncActionStates() {
   });
 
   if (S.doc) {
-    $("docTitle").textContent = S.doc.title;
-    $("statPages").textContent = S.doc.pageCount.toLocaleString();
-    $("statSize").textContent = fmtSize(S.doc.size);
-    $("statToc").textContent = S.doc.outline.length ? String(S.doc.outline.length) : "0";
+    if ($("docTitle")) $("docTitle").textContent = S.doc.title;
+    if ($("statPages")) $("statPages").textContent = S.doc.pageCount.toLocaleString();
+    if ($("statSize")) $("statSize").textContent = fmtSize(S.doc.size);
+    if ($("statToc")) $("statToc").textContent = S.doc.outline.length ? String(S.doc.outline.length) : "0";
   } else {
-    $("docTitle").textContent = "Combinar PDFs";
+    if ($("docTitle")) $("docTitle").textContent = "Combinar PDFs";
   }
 
   const extractCount = S.pages.size;
@@ -1095,6 +1087,12 @@ function showWorkspace({ fromHistory = false } = {}) {
   S.showingResults = false;
   setHomeAppearanceOpen(false);
   setTopbarHidden(false);
+  if (S.doc && isEditableDoc(S.doc) && !textEditor.activeDoc) {
+    textEditor.openForDoc(S.doc);
+  }
+  if ($("reflowView") && S.doc?.isReflow && S.mode === "read" && !textEditor.isEditing()) {
+    $("reflowView").hidden = false;
+  }
   syncActionStates();
   if (!fromHistory) {
     enterAppHistoryEntry();
@@ -1160,9 +1158,15 @@ async function promptAutoCacheConfirmIfNeeded(file, libRes) {
 }
 
 async function openPrimaryFile(file, { forceRead = false, targetMode = null, skipLibrary = false } = {}) {
-  if (!(await textEditor.guardNavigation())) {
+  if (textEditor.isDirty() && !(await textEditor.guardNavigation())) {
     return false;
   }
+  const pushedHistory = S.showingHome;
+  if (pushedHistory) {
+    enterAppHistoryEntry();
+  }
+  let openedOk = false;
+  let errorStage = "open";
   setHomeAppearanceOpen(false);
   const isMd = MarkdownDocumentAdapter.canHandle(file);
   const isEbook = isMd || EbookDocumentAdapter.canHandle(file);
@@ -1173,6 +1177,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null, ski
       const adapter = isMd
         ? await new MarkdownDocumentAdapter().open(file)
         : await new EbookDocumentAdapter().open(file);
+      errorStage = "generic";
       if (skipLibrary) adapter.isBuiltInGuide = true;
       const prevDoc = S.doc;
       reader.teardown();
@@ -1223,7 +1228,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null, ski
       syncSidebarBookHeader();
 
       setTopbarHidden(false);
-      enterAppHistoryEntry();
+      openedOk = true;
       if (!forceRead && (targetMode === "extract" || targetMode === "ranges")) {
         toast("Utilitários PDF funcionam apenas com PDF — abri o arquivo no leitor.", 3400);
       } else if (savedReading?.chapterIndex > 0) {
@@ -1235,6 +1240,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null, ski
     }
 
     const adapter = await PdfDocumentAdapter.open(file, { onPassword: requestPdfPassword });
+    errorStage = "generic";
     const prevDoc = S.doc;
     textEditor.teardown();
     reader.teardown();
@@ -1280,7 +1286,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null, ski
     const nextMode = forceRead ? "read" : targetMode || (S.mode === "join" ? "read" : S.mode);
     setMode(nextMode);
     setTopbarHidden(false);
-    enterAppHistoryEntry();
+    openedOk = true;
     await reader.mountDocument(adapter);
     setReadFitUI(S.readFit);
     bookmarks.syncButtons();
@@ -1306,14 +1312,22 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null, ski
     if (err instanceof PdfPasswordCancelledError || err?.name === "PdfPasswordCancelledError") {
       return false;
     }
-    toast(reportFriendlyError("open", err));
+    toast(reportFriendlyError(errorStage, err));
     return false;
   } finally {
+    if (!openedOk && pushedHistory && S.showingHome) {
+      leaveAppHistoryEntry();
+    }
     hideAppLoader();
   }
 }
 
 async function queueJoinPdf(file) {
+  const pushedHistory = S.showingHome;
+  if (pushedHistory) {
+    enterAppHistoryEntry();
+  }
+  let openedOk = false;
   try {
     showAppLoader(`Carregando ${file.name}…`, 90);
     const entry = await PdfDocumentAdapter.inspectForJoin(file, { onPassword: requestPdfPassword });
@@ -1327,7 +1341,7 @@ async function queueJoinPdf(file) {
     S.showingResults = false;
     joiner.paint();
     setMode("join");
-    enterAppHistoryEntry();
+    openedOk = true;
     hideToast();
     return true;
   } catch (err) {
@@ -1337,6 +1351,9 @@ async function queueJoinPdf(file) {
     toast(reportFriendlyError("open", err));
     return false;
   } finally {
+    if (!openedOk && pushedHistory && S.showingHome) {
+      leaveAppHistoryEntry();
+    }
     hideAppLoader();
   }
 }
@@ -1706,6 +1723,7 @@ function bootstrap() {
     wireNewNoteModal,
     setSidebarOpen,
     setTopbarPinned,
+    applyPanelWidths,
     toggleFullscreenMode,
     getNativeFullscreenElement,
     applyFullscreenUIState,
