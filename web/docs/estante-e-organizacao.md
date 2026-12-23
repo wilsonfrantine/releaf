@@ -59,7 +59,8 @@ O Releaf acerta a maioria sozinho, mas **você sempre pode ajustar**: clique no 
 
 - **Visualização:** toque no ícone de grade ao lado da busca para alternar entre **Capas**, **Capas reduzidas** e **Lista**.
 - **Busca:** digite parte do título, autor ou nome do arquivo (a busca também encontra itens em **Recentes**).
-- **Filtros:** clique em **Filtros** para escolher formato (`EPUB`, `PDF`, `MD`, `TXT`), **Tipo** (`Leituras`, `Artigos`, `Rápidos`), filtros rápidos (**Offline**, **Com notas**) e ordenação (**Recentes**, **Título**, **Progresso**).
+- **Filtros:** clique em **Filtros** para escolher formato (`EPUB`, `PDF`, `MD`, `TXT`), **Tipo** (`Leituras`, `Artigos`, `Rápidos`), filtros rápidos (**Offline**, **Com notas**, **Editáveis** para mostrar só `.md` e `.txt`) e ordenação (**Recentes**, **Título**, **Progresso**).
+- **Nova nota:** toque em **Nova nota** na barra da estante (ou pela busca rápida `⌘K`) para criar um arquivo `.md` ou `.txt` do zero e já abrir no editor.
 
 ---
 

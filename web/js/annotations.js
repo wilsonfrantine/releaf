@@ -3391,6 +3391,9 @@ export class AnnotationsController {
           ? `Cap. ${(item.chapterIndex ?? item.page - 1) + 1}`
           : `Pág. ${item.page}`;
       meta.append(dot, el("span", "annot-card-page", pageLabel), el("span", "annot-card-kind", kindLabel));
+      if (item.staleAnchor) {
+        meta.appendChild(el("span", "annot-stale-badge", "Trecho alterado na edição"));
+      }
 
       const actions = el("div", "annot-card-actions");
       const editBtn = el("button", "icon-mini-btn");
@@ -3444,6 +3447,10 @@ export class AnnotationsController {
       }
 
       li.onclick = () => {
+        if (item.staleAnchor) {
+          this.openNotePopover(item.id);
+          return;
+        }
         this.onJumpToAnnotation?.(item);
       };
       list.appendChild(li);

@@ -2753,7 +2753,9 @@ export class ReflowReaderController {
     const list = S.annotations.filter(
       (a) =>
         a.chapterIndex === S.chapterIndex &&
+        !a.staleAnchor &&
         typeof a.startOffset === "number" &&
+        a.startOffset >= 0 &&
         typeof a.endOffset === "number" &&
         a.endOffset > a.startOffset,
     );

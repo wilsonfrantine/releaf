@@ -105,3 +105,25 @@ export async function ensureMermaid() {
   }
   return globalThis.mermaid;
 }
+
+export async function ensureCodeMirror() {
+  if (!pendingLoads.has("codemirror")) {
+    pendingLoads.set(
+      "codemirror",
+      import("../vendor/optional/codemirror/codemirror.min.mjs").catch((err) => {
+        pendingLoads.delete("codemirror");
+        throw new Error(
+          err?.message
+            ? "Não foi possível carregar o editor de texto local."
+            : "Não foi possível carregar o editor de texto local."
+        );
+      })
+    );
+  }
+  const mod = await pendingLoads.get("codemirror");
+  if (!mod?.EditorState || !mod?.EditorView) {
+    pendingLoads.delete("codemirror");
+    throw new Error("O editor de texto local não foi inicializado corretamente.");
+  }
+  return mod;
+}

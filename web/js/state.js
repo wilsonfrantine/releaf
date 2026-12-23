@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.34.0";
+export const APP_VERSION = "0.35.0";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -550,6 +550,60 @@ export function saveMarkdownPrefs(prefs) {
   }
 }
 
+export const DEFAULT_EDITOR_PREFS = {
+  lineNumbers: true,
+  wordWrap: true,
+  syntaxHighlight: true,
+  showToolbar: true,
+  syncScroll: true,
+  preferredMdMode: "live", // "live" | "code" | "split"
+};
+
+const VALID_EDITOR_MD_MODES = ["live", "code", "split"];
+
+export function loadEditorPrefs() {
+  try {
+    const raw = localStorage.getItem("releaf-editor-prefs");
+    if (!raw) return { ...DEFAULT_EDITOR_PREFS };
+    const parsed = JSON.parse(raw);
+    return {
+      lineNumbers:
+        typeof parsed?.lineNumbers === "boolean"
+          ? parsed.lineNumbers
+          : DEFAULT_EDITOR_PREFS.lineNumbers,
+      wordWrap:
+        typeof parsed?.wordWrap === "boolean"
+          ? parsed.wordWrap
+          : DEFAULT_EDITOR_PREFS.wordWrap,
+      syntaxHighlight:
+        typeof parsed?.syntaxHighlight === "boolean"
+          ? parsed.syntaxHighlight
+          : DEFAULT_EDITOR_PREFS.syntaxHighlight,
+      showToolbar:
+        typeof parsed?.showToolbar === "boolean"
+          ? parsed.showToolbar
+          : DEFAULT_EDITOR_PREFS.showToolbar,
+      syncScroll:
+        typeof parsed?.syncScroll === "boolean"
+          ? parsed.syncScroll
+          : DEFAULT_EDITOR_PREFS.syncScroll,
+      preferredMdMode: VALID_EDITOR_MD_MODES.includes(parsed?.preferredMdMode)
+        ? parsed.preferredMdMode
+        : DEFAULT_EDITOR_PREFS.preferredMdMode,
+    };
+  } catch {
+    return { ...DEFAULT_EDITOR_PREFS };
+  }
+}
+
+export function saveEditorPrefs(prefs) {
+  try {
+    localStorage.setItem("releaf-editor-prefs", JSON.stringify(prefs));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function loadEbookPrefs() {
   try {
     const raw = localStorage.getItem("releaf-ebook-prefs");
@@ -867,6 +921,8 @@ export const S = {
   ebookRotation: 0, // 0 | 90 | 180 | 270
   ebookPrefs: loadEbookPrefs(),
   markdownPrefs: loadMarkdownPrefs(),
+  editorPrefs: loadEditorPrefs(),
+  editorMode: "read", // "read" | "live" | "code" | "split"
   libraryPrefs: loadLibraryPrefs(),
   libraryItems: [],
 

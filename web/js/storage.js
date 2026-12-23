@@ -3,7 +3,7 @@
 import { mergeShelfState, mergeUserCategory } from "./shelf-policy.js";
 
 const DB_NAME = "releaf-db";
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 const STORE_ANNOTS = "annotations";
 const STORE_READING = "readingState";
 const STORE_LIB_META = "libraryMeta";
@@ -11,6 +11,7 @@ const STORE_LIB_FILES = "libraryFiles";
 const STORE_BOOKMARKS = "bookmarks";
 const STORE_FILE_HANDLES = "fileHandles";
 const STORE_TOMBSTONES = "tombstones";
+const STORE_DRAFTS = "editorDrafts";
 const TOMBSTONE_MAX_AGE_MS = 90 * 86400_000;
 
 let dbPromise = null;
@@ -182,6 +183,9 @@ function openDb() {
         }
         if (!db.objectStoreNames.contains(STORE_TOMBSTONES)) {
           db.createObjectStore(STORE_TOMBSTONES);
+        }
+        if (!db.objectStoreNames.contains(STORE_DRAFTS)) {
+          db.createObjectStore(STORE_DRAFTS);
         }
       };
       req.onsuccess = () => resolve(req.result);
@@ -673,6 +677,126 @@ export async function idbHasFileHandle(key) {
 
 export async function idbDeleteFileHandle(key) {
   return idbDelete(STORE_FILE_HANDLES, key);
+}
+
+const memoryDrafts = new Map();
+
+export async function idbLoadDraft(key) {
+  if (!key) return null;
+  const fromIdb = await idbGet(STORE_DRAFTS, key);
+  if (fromIdb && typeof fromIdb === "object") return fromIdb;
+  return memoryDrafts.get(key) || null;
+}
+
+export async function idbSaveDraft(key, draft) {
+  if (!key || !draft || typeof draft !== "object") return false;
+  const record = {
+    text: String(draft.text ?? ""),
+    savedAt: Number(draft.savedAt) || Date.now(),
+    name: String(draft.name || ""),
+    kind: String(draft.kind || ""),
+    baseDocKey: String(draft.baseDocKey || key),
+  };
+  memoryDrafts.set(key, record);
+  const ok = await idbSet(STORE_DRAFTS, key, record);
+  if (ok) memoryDrafts.delete(key);
+  return ok;
+}
+
+export async function idbDeleteDraft(key) {
+  if (!key) return false;
+  memoryDrafts.delete(key);
+  return idbDelete(STORE_DRAFTS, key);
+}
+
+export async function idbMigrateDocumentKey(
+  oldKey,
+  newKey,
+  {
+    annotations,
+    readingState,
+    bookmarks,
+    docNote,
+    file,
+    metaUpdates = {},
+    preserveHandle = true,
+  } = {}
+) {
+  if (!newKey) return false;
+  const sameKey = !oldKey || oldKey === newKey;
+
+  const [oldMeta, oldAnnots, oldReading, oldBookmarks, oldHandle] = await Promise.all([
+    oldKey ? idbGet(STORE_LIB_META, oldKey) : Promise.resolve(null),
+    oldKey ? idbGet(STORE_ANNOTS, oldKey) : Promise.resolve(null),
+    oldKey ? idbGet(STORE_READING, oldKey) : Promise.resolve(null),
+    oldKey ? idbGet(STORE_BOOKMARKS, oldKey) : Promise.resolve(null),
+    oldKey && preserveHandle ? idbGet(STORE_FILE_HANDLES, oldKey) : Promise.resolve(null),
+  ]);
+
+  const now = Date.now();
+  const baseMeta = oldMeta && typeof oldMeta === "object" ? { ...oldMeta } : {};
+  const nextMeta = {
+    ...baseMeta,
+    ...metaUpdates,
+    key: newKey,
+    contentId: newKey,
+    hasFile: file ? true : Boolean(metaUpdates.hasFile ?? baseMeta.hasFile),
+    hasHandle:
+      typeof metaUpdates.hasHandle === "boolean"
+        ? metaUpdates.hasHandle
+        : Boolean((preserveHandle && oldHandle?.handle) || baseMeta.hasHandle),
+    lastOpenedAt: metaUpdates.lastOpenedAt || now,
+    updatedAt: now,
+  };
+  if (file) {
+    nextMeta.size = file.size || nextMeta.size || 0;
+    nextMeta.name = file.name || nextMeta.name || "";
+  }
+
+  const nextAnnots = Array.isArray(annotations)
+    ? annotations
+    : Array.isArray(oldAnnots)
+      ? oldAnnots
+      : [];
+
+  const nextReading = {
+    ...(oldReading && typeof oldReading === "object" ? oldReading : {}),
+    ...(readingState && typeof readingState === "object" ? readingState : {}),
+    updatedAt: now,
+  };
+  if (typeof docNote === "string") {
+    nextReading.docNote = docNote;
+    nextReading.docNoteUpdatedAt = now;
+  }
+
+  const nextBookmarks = Array.isArray(bookmarks)
+    ? bookmarks
+    : Array.isArray(oldBookmarks)
+      ? oldBookmarks
+      : [];
+
+  await Promise.all([
+    idbSet(STORE_LIB_META, newKey, nextMeta),
+    file ? idbSaveLibraryFile(newKey, file) : Promise.resolve(false),
+    idbSet(STORE_ANNOTS, newKey, nextAnnots),
+    idbSet(STORE_READING, newKey, nextReading),
+    idbSet(STORE_BOOKMARKS, newKey, nextBookmarks),
+    preserveHandle && oldHandle?.handle ? idbSet(STORE_FILE_HANDLES, newKey, oldHandle) : Promise.resolve(false),
+    idbDeleteDraft(newKey),
+  ]);
+
+  if (!sameKey && oldKey) {
+    await Promise.all([
+      idbDelete(STORE_LIB_META, oldKey),
+      idbDelete(STORE_LIB_FILES, oldKey),
+      idbDelete(STORE_ANNOTS, oldKey),
+      idbDelete(STORE_READING, oldKey),
+      idbDelete(STORE_BOOKMARKS, oldKey),
+      idbDelete(STORE_FILE_HANDLES, oldKey),
+      idbDeleteDraft(oldKey),
+    ]);
+  }
+  return nextMeta;
 }
 
 async function idbGetAllEntries(storeName) {

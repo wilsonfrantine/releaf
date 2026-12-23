@@ -7,9 +7,9 @@
  * - Atualizar VENDOR_CACHE apenas quando arquivos em web/vendor/ forem alterados.
  */
 const CACHE_PREFIX = "releaf-";
-const SHELL_CACHE = "releaf-shell-v0.34.0";
+const SHELL_CACHE = "releaf-shell-v0.35.0";
 const VENDOR_CACHE = "releaf-vendor-v2";
-const OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v1";
+const OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v2";
 const FONT_CACHE = "releaf-fonts-v1";
 const SHARE_CACHE = "releaf-share-v1";
 const VALID_CACHES = new Set([SHELL_CACHE, VENDOR_CACHE, OPTIONAL_VENDOR_CACHE, FONT_CACHE, SHARE_CACHE]);
@@ -51,6 +51,7 @@ const SHELL_ASSETS = [
   "./js/cloud-sync.js",
   "./js/cloud-ui.js",
   "./js/command-palette.js",
+  "./js/editor-reanchor.js",
   "./js/exporters.js",
   "./js/gdrive-source.js",
   "./js/ink-recognizer.js",
@@ -59,6 +60,7 @@ const SHELL_ASSETS = [
   "./js/main.js",
   "./js/markdown-engine.js",
   "./js/markdown-highlight.js",
+  "./js/markdown-live-preview.js",
   "./js/markdown-vault.js",
   "./js/onedrive-source.js",
   "./js/organizer.js",
@@ -77,6 +79,7 @@ const SHELL_ASSETS = [
   "./js/sources.js",
   "./js/state.js",
   "./js/storage.js",
+  "./js/text-editor.js",
   "./js/tooltip.js",
   "./js/tts-reader.js",
   "./js/utils.js",
@@ -120,6 +123,7 @@ const OPTIONAL_VENDOR_ASSETS = [
   "./vendor/optional/katex/fonts/KaTeX_Size4-Regular.woff2",
   "./vendor/optional/katex/fonts/KaTeX_Typewriter-Regular.woff2",
   "./vendor/optional/mermaid/mermaid.min.js",
+  "./vendor/optional/codemirror/codemirror.min.mjs",
 ];
 
 self.addEventListener("install", (event) => {

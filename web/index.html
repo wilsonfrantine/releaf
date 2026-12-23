@@ -558,6 +558,10 @@
             </button>
           </div>
           <div class="shelf-toolbar-right">
+            <button type="button" class="annots-bar-btn shelf-new-note-btn" id="libNewNoteBtn" title="Criar nova nota (.md ou .txt)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/></svg>
+              <span>Nova nota</span>
+            </button>
             <button type="button" class="annots-bar-btn shelf-filter-btn" id="libFilterToggleBtn" aria-expanded="false" aria-controls="libFilterPanel">
               <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
               <span id="libFilterBtnLabel">Filtros</span>
@@ -583,6 +587,7 @@
           <div class="shelf-quick-chips" role="group" aria-label="Filtros rápidos">
             <button type="button" class="choice-chip" id="libFilterOfflineBtn" aria-pressed="false">Offline</button>
             <button type="button" class="choice-chip" id="libFilterNotesBtn" aria-pressed="false">Com notas</button>
+            <button type="button" class="choice-chip" id="libFilterEditableBtn" aria-pressed="false">Editáveis</button>
           </div>
           <div class="shelf-sort-group">
             <span class="shelf-sort-label">Ordenar</span>
@@ -714,6 +719,10 @@
       <span class="crumb-sep" aria-hidden="true">/</span>
       <span class="doc-title" id="docTitle">Documento</span>
       <span class="doc-format-badge" id="docFormatBadge" hidden>PDF</span>
+      <span class="editor-mode-badge" id="editorModeBadge" role="status" aria-live="polite" hidden>
+        <span class="editor-mode-badge-dot" aria-hidden="true"></span>
+        <span>Modo edição</span>
+      </span>
       <button type="button" class="read-status-pill read-only-btn" id="readStatusBtn" aria-expanded="false" aria-label="Posição de leitura" title="Ir para página ou capítulo">
         <span id="readStatusText">1 / 1</span>
       </button>
@@ -741,6 +750,67 @@
         <button type="button" class="btn btn-ghost sm" id="joinAddMore">+ Adicionar PDFs</button>
         <button type="button" class="btn btn-ghost sm hide-sm" id="addCurrentTop" hidden>Usar PDF aberto</button>
       </div>
+
+      <!-- Text/Markdown Editor Contextual Controls -->
+      <div class="ctx-toolbar editor-topbar-toolbar" id="editorToolbar" hidden>
+        <div class="seg-group" id="editorModeGroup" role="group" aria-label="Visualização do editor">
+          <button type="button" class="seg-btn" id="edModeLiveBtn" aria-pressed="false" title="Prévia ao vivo estilo Obsidian">Visual</button>
+          <button type="button" class="seg-btn" id="edModeCodeBtn" aria-pressed="false" title="Código-fonte Markdown">Código</button>
+          <button type="button" class="seg-btn" id="edModeSplitBtn" aria-pressed="false" title="Código e prévia lado a lado">Dividido</button>
+        </div>
+        <button type="button" class="btn btn-ghost sm ed-mobile-preview-btn" id="edMobilePreviewToggleBtn" aria-pressed="false" hidden>Preview</button>
+        <div class="editor-save-group">
+          <button type="button" class="btn btn-primary sm editor-save-btn" id="editorSaveBtn" title="Salvar alterações (⌘S)">
+            <span class="editor-dirty-dot" id="editorDirtyDot" hidden aria-hidden="true"></span>
+            <span>Salvar</span>
+          </button>
+          <button type="button" class="icon-btn sm editor-save-caret" id="editorSaveMenuBtn" aria-label="Mais opções de salvamento" aria-expanded="false" aria-haspopup="menu" title="Mais opções de salvamento">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+          <div class="pill-popover pill-popover-menu editor-save-menu" id="editorSaveMenu" role="menu" hidden>
+            <button type="button" class="pill-menu-item" id="editorSaveDiskBtn" role="menuitem" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+              <span>Salvar no arquivo original</span>
+            </button>
+            <button type="button" class="pill-menu-item" id="editorDownloadBtn" role="menuitem">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              <span>Baixar cópia</span>
+            </button>
+          </div>
+        </div>
+        <button type="button" class="btn btn-ghost sm editor-exit-read-btn" id="edModeReadBtn" title="Voltar ao modo de leitura (⌘E)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
+          <span>Leitura</span>
+        </button>
+        <div class="editor-options-wrap">
+          <button type="button" class="icon-btn sm" id="editorOptionsBtn" aria-label="Opções do editor" aria-expanded="false" aria-haspopup="dialog" title="Opções do editor">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
+          </button>
+          <div class="pill-popover editor-options-popover" id="editorOptionsPopover" role="dialog" aria-label="Opções do editor" hidden>
+            <p class="pill-menu-heading">OPÇÕES DO EDITOR</p>
+            <label class="pref-toggle">
+              <span>Números de linha</span>
+              <input type="checkbox" id="edOptLineNumbers" checked>
+            </label>
+            <label class="pref-toggle">
+              <span>Quebra de linha</span>
+              <input type="checkbox" id="edOptWordWrap" checked>
+            </label>
+            <label class="pref-toggle">
+              <span>Realce de sintaxe</span>
+              <input type="checkbox" id="edOptSyntax" checked>
+            </label>
+            <label class="pref-toggle">
+              <span>Barra de formatação</span>
+              <input type="checkbox" id="edOptToolbar" checked>
+            </label>
+            <label class="pref-toggle">
+              <span>Sincronizar rolagem</span>
+              <input type="checkbox" id="edOptSyncScroll" checked>
+            </label>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="topbar-right">
@@ -753,6 +823,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
         </button>
       </div>
+
+      <button type="button" class="icon-btn read-only-btn" id="readEditBtn" title="Editar documento (E)" aria-label="Editar documento" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22h6a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v10"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10.4 12.6a2 2 0 1 1 3 3L8 21l-4 1 1-4Z"/></svg>
+      </button>
 
       <button type="button" class="icon-btn read-only-btn hide-sm" id="readSearchBtn" title="Buscar texto (⌘F)" aria-label="Buscar texto">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
@@ -1258,6 +1332,13 @@
 
       <!-- Reflowable Ebook Reader View (EPUB / MD / TXT) -->
       <section class="stage-view reflow-view" id="reflowView" data-paper="original" data-rotation="0" hidden>
+        <div class="editor-inline-banner" id="editorUnsavedReadBanner" role="status" aria-live="polite" hidden>
+          <span>Você tem alterações ainda não salvas no editor.</span>
+          <div class="editor-inline-banner-actions">
+            <button type="button" class="btn btn-primary sm" id="editorUnsavedReadSaveBtn">Salvar agora</button>
+            <button type="button" class="btn btn-ghost sm" id="editorUnsavedReadBackBtn">Voltar ao editor</button>
+          </div>
+        </div>
         <button type="button" class="page-bookmark-ribbon is-reflow-ribbon" id="reflowBookmarkRibbon" aria-label="Editar marca-página" title="Editar marca-página" hidden>
           <svg viewBox="0 0 24 34" aria-hidden="true"><path d="M2 0h20a1 1 0 0 1 1 1v31.5a1 1 0 0 1-1.64.77L12 25.5l-9.36 7.77A1 1 0 0 1 1 32.5V1a1 1 0 0 1 1-1Z"/></svg>
         </button>
@@ -1323,6 +1404,58 @@
           </div>
           <div class="footnote-pop-body" id="footnotePopoverBody"></div>
         </div>
+      </section>
+
+      <!-- Markdown / TXT Editor View (CodeMirror 6 lazy-loaded) -->
+      <section class="stage-view editor-view" id="editorView" data-paper="original" data-editor-mode="read" hidden>
+        <div class="editor-inline-banner" id="editorDraftBanner" role="status" aria-live="polite" hidden>
+          <span id="editorDraftMsg">Há um rascunho não salvo deste arquivo.</span>
+          <div class="editor-inline-banner-actions">
+            <button type="button" class="btn btn-primary sm" id="editorDraftRestoreBtn">Restaurar rascunho</button>
+            <button type="button" class="btn btn-ghost sm" id="editorDraftDiscardBtn">Descartar</button>
+          </div>
+        </div>
+        <div class="editor-format-bar" id="editorFormatBar" role="toolbar" aria-label="Formatação rápida">
+          <div class="editor-fmt-group">
+            <button type="button" class="icon-mini-btn editor-fmt-btn" data-ed-fmt="heading" title="Título (alternar nível)" aria-label="Título">H</button>
+            <button type="button" class="icon-mini-btn editor-fmt-btn" data-ed-fmt="bold" title="Negrito (⌘B)" aria-label="Negrito"><strong>B</strong></button>
+            <button type="button" class="icon-mini-btn editor-fmt-btn" data-ed-fmt="italic" title="Itálico (⌘I)" aria-label="Itálico"><em>I</em></button>
+            <button type="button" class="icon-mini-btn editor-fmt-btn" data-ed-fmt="list" title="Lista" aria-label="Lista">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="12" r="1.2" fill="currentColor" stroke="none"/><circle cx="4" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>
+            </button>
+            <button type="button" class="icon-mini-btn editor-fmt-btn" data-ed-fmt="task" title="Lista de tarefas" aria-label="Lista de tarefas">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="16" height="16" rx="2"/><polyline points="7 12 10 15 16 9"/></svg>
+            </button>
+            <button type="button" class="icon-mini-btn editor-fmt-btn" data-ed-fmt="quote" title="Citação" aria-label="Citação">”</button>
+            <button type="button" class="icon-mini-btn editor-fmt-btn" data-ed-fmt="link" title="Link (⌘K)" aria-label="Link">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </button>
+            <button type="button" class="icon-mini-btn editor-fmt-btn" data-ed-fmt="codeblock" title="Bloco de código" aria-label="Bloco de código">&lt;/&gt;</button>
+          </div>
+          <div class="editor-fmt-group editor-fmt-right">
+            <button type="button" class="icon-mini-btn editor-fmt-btn" id="edUndoBtn" title="Desfazer (⌘Z)" aria-label="Desfazer">↶</button>
+            <button type="button" class="icon-mini-btn editor-fmt-btn" id="edRedoBtn" title="Refazer (⌘⇧Z)" aria-label="Refazer">↷</button>
+            <button type="button" class="icon-mini-btn editor-fmt-btn" id="edFindBtn" title="Buscar e substituir (Ctrl+F)" aria-label="Buscar e substituir">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="editor-workspace" id="editorWorkspace">
+          <div class="editor-pane" id="editorPane">
+            <div class="editor-cm-host" id="editorCmHost"></div>
+          </div>
+          <div class="editor-split-divider" id="editorSplitDivider" role="separator" aria-orientation="vertical" aria-label="Redimensionar editor e prévia"></div>
+          <div class="editor-preview-pane" id="editorPreviewPane">
+            <article class="reflow-article editor-preview-article">
+              <div class="reflow-content" id="editorPreviewContent"></div>
+            </article>
+          </div>
+        </div>
+        <footer class="editor-status-bar" id="editorStatusBar">
+          <span id="editorStatusPos">Ln 1, Col 1</span>
+          <span id="editorStatusWords">0 palavras · 0 car.</span>
+          <span class="editor-status-save" id="editorStatusSave" aria-live="polite">Salvo</span>
+        </footer>
       </section>
 
       <!-- Organizer View (Extract & Split) -->
@@ -1671,6 +1804,35 @@
               </div>
             </details>
 
+            <details class="opt-section" id="optSectionEditor" name="read-settings-acc" hidden>
+              <summary class="opt-summary">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22h6a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v10"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10.4 12.6a2 2 0 1 1 3 3L8 21l-4 1 1-4Z"/></svg>
+                <span>Editor (.md / .txt)</span>
+              </summary>
+              <div class="opt-body">
+                <label class="pref-toggle">
+                  <span>Números de linha</span>
+                  <input type="checkbox" id="prefEdLineNumbers" checked>
+                </label>
+                <label class="pref-toggle">
+                  <span>Quebra de linha</span>
+                  <input type="checkbox" id="prefEdWordWrap" checked>
+                </label>
+                <label class="pref-toggle">
+                  <span>Realce de sintaxe</span>
+                  <input type="checkbox" id="prefEdSyntax" checked>
+                </label>
+                <label class="pref-toggle">
+                  <span>Barra de formatação</span>
+                  <input type="checkbox" id="prefEdToolbar" checked>
+                </label>
+                <label class="pref-toggle">
+                  <span>Sincronizar rolagem</span>
+                  <input type="checkbox" id="prefEdSyncScroll" checked>
+                </label>
+              </div>
+            </details>
+
             <details class="opt-section" id="optSectionInterface" name="read-settings-acc">
               <summary class="opt-summary">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/></svg>
@@ -1978,8 +2140,36 @@
   </div>
 
   <div class="pill-popover pill-popover-menu" id="pillMorePopover" role="menu" aria-label="Opções" hidden>
+    <div class="pill-menu-group" id="pillGroupEditor" hidden>
+      <p class="pill-menu-heading">EDIÇÃO</p>
+      <button type="button" class="pill-menu-item" id="pillEdBackToReadBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6s3-2 7-2 5 2 5 2v14s-1.5-1-5-1-7 2-7 2z"/><path d="M22 6s-3-2-7-2-5 2-5 2v14s1.5-1 5-1 7 2 7 2z"/></svg>
+        <span>Voltar à leitura</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillEdFindBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <span>Buscar e substituir</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillEdSaveBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+        <span>Salvar alterações</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillEdDownloadBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>Baixar cópia</span>
+      </button>
+      <button type="button" class="pill-menu-item" id="pillEdPrefsBtn" role="menuitem">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>
+        <span>Opções do editor</span>
+      </button>
+    </div>
+
     <div class="pill-menu-group" id="pillGroupDoc">
       <p class="pill-menu-heading">DOCUMENTO</p>
+      <button type="button" class="pill-menu-item" id="pillEditDocBtn" role="menuitem" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22h6a2 2 0 0 0 2-2V7l-5-5H6a2 2 0 0 0-2 2v10"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10.4 12.6a2 2 0 1 1 3 3L8 21l-4 1 1-4Z"/></svg>
+        <span>Editar documento</span>
+      </button>
       <button type="button" class="pill-menu-item" id="pillSearchBtn" role="menuitem">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7.5"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <span>Buscar texto</span>
@@ -2595,6 +2785,58 @@
 </div>
 
 <div class="reflow-print-all" id="reflowPrintAll" aria-hidden="true" hidden></div>
+
+<!-- ── New Note Modal (.md / .txt) ───────────────────────────────────── -->
+<div class="large-warning-backdrop" id="newNoteModal" role="dialog" aria-modal="true" aria-labelledby="newNoteTitle" hidden>
+  <div class="large-warning-dialog recent-remove-dialog new-note-dialog">
+    <div class="large-warning-copy">
+      <strong id="newNoteTitle">Nova nota</strong>
+      <p>Crie um arquivo leve direto na sua estante para escrever e ler com calma.</p>
+      <label class="new-note-field">
+        <span>Título da nota</span>
+        <input type="text" id="newNoteTitleInput" placeholder="Ex.: Anotações de leitura" autocomplete="off">
+      </label>
+      <div class="seg-group new-note-fmt-group" role="group" aria-label="Formato da nota">
+        <button type="button" class="seg-btn is-active" id="newNoteFmtMdBtn" aria-pressed="true">Markdown (.md)</button>
+        <button type="button" class="seg-btn" id="newNoteFmtTxtBtn" aria-pressed="false">Texto (.txt)</button>
+      </div>
+    </div>
+    <div class="recent-remove-actions">
+      <button type="button" class="btn btn-primary" id="newNoteCreateBtn">Criar e editar</button>
+      <button type="button" class="btn btn-ghost" id="newNoteCancelBtn">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Editor Unsaved Changes Modal ──────────────────────────────────── -->
+<div class="large-warning-backdrop" id="editorUnsavedModal" role="dialog" aria-modal="true" aria-labelledby="editorUnsavedTitle" hidden>
+  <div class="large-warning-dialog recent-remove-dialog">
+    <div class="large-warning-copy">
+      <strong id="editorUnsavedTitle">Alterações não salvas</strong>
+      <p id="editorUnsavedMsg">Você editou esta nota e ainda não salvou.</p>
+    </div>
+    <div class="recent-remove-actions">
+      <button type="button" class="btn btn-primary" id="edUnsavedSaveBtn">Salvar e sair</button>
+      <button type="button" class="btn btn-danger" id="edUnsavedDiscardBtn">Descartar</button>
+      <button type="button" class="btn btn-ghost" id="edUnsavedCancelBtn">Continuar editando</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Editor External Disk Conflict Modal ───────────────────────────── -->
+<div class="large-warning-backdrop" id="editorConflictModal" role="dialog" aria-modal="true" aria-labelledby="editorConflictTitle" hidden>
+  <div class="large-warning-dialog recent-remove-dialog">
+    <div class="large-warning-copy">
+      <strong id="editorConflictTitle">Arquivo alterado em outro lugar</strong>
+      <p id="editorConflictMsg">Este arquivo foi modificado fora do Releaf desde que você o abriu.</p>
+    </div>
+    <div class="recent-remove-actions">
+      <button type="button" class="btn btn-primary" id="edConflictDownloadBtn">Baixar como cópia</button>
+      <button type="button" class="btn btn-danger" id="edConflictOverwriteBtn">Sobrescrever arquivo</button>
+      <button type="button" class="btn btn-ghost" id="edConflictCancelBtn">Cancelar</button>
+    </div>
+  </div>
+</div>
 
 <script type="module" src="./app.js"></script>
 </body>

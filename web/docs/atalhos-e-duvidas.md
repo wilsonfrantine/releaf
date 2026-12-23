@@ -53,6 +53,15 @@ No Windows e no Linux, use `Ctrl` no lugar de `⌘`.
 | Borracha | `E` |
 | Desfazer / Refazer | `⌘Z` / `⌘⇧Z` |
 
+### Editor de notas (`.md` e `.txt`)
+
+| Ação | Atalho |
+|---|---|
+| Entrar ou sair do modo Editar | `E` / `⌘E` |
+| Salvar alterações | `⌘S` |
+| Negrito / Itálico / Link (Markdown) | `⌘B` / `⌘I` / `⌘K` |
+| Buscar e substituir no código | `Ctrl+F` / `Ctrl+H` |
+
 ### Trocar de modo (PDF)
 
 | Modo | Atalho |

@@ -55,23 +55,19 @@ Recentes é uma lista de memória (por `lastOpenedAt`); a Estante guarda só o q
   - Mermaid autônomo sob demanda em `web/vendor/optional/mermaid/mermaid.min.js` renderizando blocos ` ```mermaid ` adaptados ao papel (`original`, `sepia`, `dark`, `night`), com alternância Diagrama/Código, ampliação no Lightbox e fallback seguro em caso de erro.
   - Módulo `web/js/markdown-vault.js` com vínculo opcional de pasta local (`showDirectoryPicker`, somente leitura) em *Preferências → Markdown*, resolvendo imagens relativas (`![]()` / `![[img.png]]`), `[[Wikilinks]]`, links relativos `.md`, transclusão `![[Nota#Seção]]` / `![[Nota#^bloco]]` (tanto da pasta quanto da Estante como fallback) e abertura rápida pela Paleta de Comandos (`⌘K`).
 
-### Ciclo F — Editor Leve de Markdown e Texto (`.md` / `.txt`, futuro)
-> Diretriz: manter o Releaf como **leitor em primeiro lugar**, sem inflar o app para virar um clone do Obsidian/VS Code. Reaproveitar `markdown-engine.js`, `markdown-vault.js`, `sources.js` e `storage.js`.
+### Ciclo F — Editor Leve de Markdown e Texto (`.md` / `.txt`, `v0.35.0`, concluído)
+> Diretriz: manter o Releaf como **leitor em primeiro lugar**, sem inflar o app para virar um clone do Obsidian/VS Code. Reaproveita `markdown-engine.js`, `markdown-vault.js`, `sources.js` e `storage.js`.
 
-- [ ] **Fase 1 (leve e imediata) — Escrita editorial + persistência na Estante / download**:
-  - Alternância discreta **Ler ↔ Editar** (botão ou `E` / `⌘E`) preservando papel (`original`/`sepia`/`dark`/`night`), fonte e largura de coluna do leitor.
-  - Superfície em `<textarea>` editorial zero-build (indentação com `Tab`, atalhos básicos `⌘B`, `⌘I`, `⌘K`, `⌘S`, contagem discreta de palavras/caracteres e desfazer/refazer).
-  - Preview dividido opcional no desktop largo usando `renderMarkdownDocument()` com *debounce*.
-  - Criação de nova nota em branco (`.md` / `.txt`) na Estante ou via `⌘K`.
-  - Estado de alterações não salvas (*dirty state*), autosave de rascunho local no IndexedDB e proteção ao trocar de documento ou voltar à Estante.
-  - **Migração de identidade (`docKey` / `contentId`)**: ao salvar um arquivo editado, o fingerprint `fp:<sha256>` (primeiros/últimos 64 KB + tamanho em `web/js/storage.js`) muda; é obrigatório migrar/vincular anotações, favoritos e progresso à nova chave para não parecer que sumiram.
-  - **Re-ancoragem de anotações**: como destaques em `.md`/`.txt` usam `startOffset`/`endOffset` em `reflow-reader.js`, edições acima do trecho podem deslocar marcas; re-ancorar por `quote` (busca aproximada no texto atualizado) ou sinalizar com tranquilidade quando um destaque ficou desatualizado (sem apagar a nota).
-  - Persistência na Estante (IndexedDB, atualizando `size`, `totalWords`, `title` e metadados) + fallback universal para **Baixar cópia atualizada** (`.md` / `.txt`).
-- [ ] **Fase 2 (desktop com disco / Vault) — Escrita direta e edição avançada opcional**:
-  - Gravação direta via `FileSystemFileHandle` (`createWritable()`), pedindo permissão `readwrite` **somente sob demanda** ao editar/salvar (hoje `markdown-vault.js` é estritamente `mode: "read"`).
-  - Detecção de conflito externo comparando `file.lastModified` antes de sobrescrever (ex.: nota alterada fora do Releaf, como no Obsidian).
-  - Barra minimalista opcional de formatação no modo Editar (título, negrito, itálico, lista, tarefa `- [ ]`, link, bloco de código), oculta no modo leitura.
-  - Avaliar bundle opcional em `web/vendor/optional/` (ex.: CodeMirror 6) apenas se *syntax highlight* ao digitar ou *Live Preview* se tornar necessário.
+- [x] **Fase 1 (`v0.35.0`) — Escrita editorial + Live Preview estilo Obsidian + persistência na Estante / download**:
+  - Alternância **Leitura ↔ Edição** (`E` / `⌘E`, ícone documento+lápis, selo **Modo edição** na barra superior fixa, botão dedicado **Leitura** e menu `⋮` contextual exclusivo para edição).
+  - Modo padrão **Visual** (Live Preview estilo Obsidian em coluna única usando a mesma folha editorial `--rf-*`/`--md-*` do modo leitura: clicar na linha ou bloco revela o código Markdown; blocos multilinha como frontmatter, código/Mermaid, `$$` KaTeX, callouts e tabelas renderizam via `markdown-engine.js`), além dos modos opcionais **Código** e **Dividido** (duas telas com divisor ajustável e sincronização de rolagem).
+  - Cursor largo estilo terminal, 5 opções ligáveis/desligáveis (números de linha, quebra de linha, realce de sintaxe, barra de formatação e sincronizar rolagem) espelhadas no popover do editor e em *Preferências → Editor (.md / .txt)*.
+  - Criação de **Nova nota** (`.md` / `.txt`) na barra da Estante e via `⌘K`, além do filtro rápido **Editáveis** (`.md` + `.txt`) compartilhado entre Estante e Recentes.
+  - Salvamento explícito (`⌘S`) na Estante (IndexedDB), autosave de rascunho recuperável (`editorDrafts` no IDB v6), modal próprio de alterações não salvas, migração automática de identidade (`idbMigrateDocumentKey`) e re-ancoragem de anotações (`editor-reanchor.js`, preservando trechos alterados com selo *"Trecho alterado na edição"*), + **Baixar cópia**.
+- [x] **Fase 2 (`v0.35.0`) — Bundle sob demanda CodeMirror 6 + escrita direta opcional no disco / Vault**:
+  - Bundle ESM sob demanda do **CodeMirror 6** em `web/vendor/optional/codemirror/codemirror.min.mjs` (`releaf-vendor-opt-v2`), carregado apenas ao entrar no modo edição via `ensureCodeMirror()`.
+  - Gravação direta via `FileSystemFileHandle` (`createWritable()`), pedindo permissão `readwrite` **somente sob demanda** e detectando conflito externo via `file.lastModified` com modal próprio do Releaf.
+  - Barra minimalista opcional de formatação no modo Editar (título, negrito, itálico, lista, tarefa `- [ ]`, citação, link, bloco de código, desfazer/refazer, busca/substituição), oculta no modo leitura.
 
 ### Ciclo D — Conversor Assistido `PDF → MD / EPUB` (Human-in-the-Loop)
 - [ ] **Evolução sobre [`web/js/pdf-text-layout.js`](../web/js/pdf-text-layout.js)**:

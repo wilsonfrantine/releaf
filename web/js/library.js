@@ -176,6 +176,7 @@ export function filterAndSortLibraryItems(
     category = "all",
     onlyOffline = false,
     onlyWithNotes = false,
+    onlyEditable = false,
     query = "",
     sortBy = "recent",
   } = {}
@@ -186,6 +187,7 @@ export function filterAndSortLibraryItems(
     if (!item) return false;
     if (format && format !== "all" && item.kind !== format) return false;
     if (category && category !== "all" && resolveDocumentProfile(item) !== category) return false;
+    if (onlyEditable && item.kind !== "md" && item.kind !== "txt") return false;
     if (onlyOffline && !(item.hasFile || item.hasHandle)) return false;
     if (onlyWithNotes) {
       const hasNotes = Number(item.annotCount || 0) > 0 || Boolean(String(item.docNote || "").trim());
@@ -303,6 +305,7 @@ export class LibraryController {
     this.category = "all";
     this.onlyOffline = false;
     this.onlyWithNotes = false;
+    this.onlyEditable = false;
     this.sortBy = S.libraryPrefs?.sortBy || "recent";
     this.viewMode = LIB_VIEW_MODES.includes(S.libraryPrefs?.viewMode)
       ? S.libraryPrefs.viewMode
@@ -599,6 +602,15 @@ export class LibraryController {
       this.renderShelf();
     });
 
+    $("libFilterEditableBtn")?.addEventListener("click", () => {
+      this.onlyEditable = !this.onlyEditable;
+      const btn = $("libFilterEditableBtn");
+      btn?.classList.toggle("is-active", this.onlyEditable);
+      btn?.setAttribute("aria-pressed", String(this.onlyEditable));
+      this.#syncFilterToggleBadge();
+      this.renderShelf();
+    });
+
     document.querySelectorAll("[data-lib-sort]").forEach((btn) => {
       btn.addEventListener("click", () => {
         this.sortBy = btn.dataset.libSort || "recent";
@@ -803,6 +815,7 @@ export class LibraryController {
     else if (this.category === "document") activeParts.push("Rápidos");
     if (this.onlyOffline) activeParts.push("Offline");
     if (this.onlyWithNotes) activeParts.push("Notas");
+    if (this.onlyEditable) activeParts.push("Editáveis");
     const hasSort = this.sortBy && this.sortBy !== "recent";
     if (hasSort) {
       activeParts.push(this.sortBy === "title" ? "A–Z" : "Progresso");
@@ -900,6 +913,7 @@ export class LibraryController {
     this.category = "all";
     this.onlyOffline = false;
     this.onlyWithNotes = false;
+    this.onlyEditable = false;
     const searchInput = $("libSearchInput");
     if (searchInput) searchInput.value = "";
     document.querySelectorAll("[data-lib-filter]").forEach((b) => {
@@ -921,6 +935,11 @@ export class LibraryController {
     if (notesBtn) {
       notesBtn.classList.remove("is-active");
       notesBtn.setAttribute("aria-pressed", "false");
+    }
+    const editBtn = $("libFilterEditableBtn");
+    if (editBtn) {
+      editBtn.classList.remove("is-active");
+      editBtn.setAttribute("aria-pressed", "false");
     }
     this.#syncFilterToggleBadge();
     this.renderShelf();
@@ -2435,7 +2454,8 @@ export class LibraryController {
         this.filter !== "all" ||
         this.category !== "all" ||
         this.onlyOffline ||
-        this.onlyWithNotes,
+        this.onlyWithNotes ||
+        this.onlyEditable,
     );
     const { shelfItems, recentsOnly } = partitionShelfAndRecents(S.libraryItems, { showRecents });
     const filterOpts = {
@@ -2443,6 +2463,7 @@ export class LibraryController {
       category: this.category,
       onlyOffline: this.onlyOffline,
       onlyWithNotes: this.onlyWithNotes,
+      onlyEditable: this.onlyEditable,
       query: this.query,
       sortBy: this.sortBy,
     };

@@ -109,6 +109,8 @@ export class MarkdownDocumentAdapter {
       footnotesCount: rendered.footnotesCount || 0,
       coverUrl: null,
       size: file.size,
+      rawText: raw,
+      fileLastModified: Number(file?.lastModified || 0),
       pageCount: 1,
       totalWords: wordCount,
       chapters,

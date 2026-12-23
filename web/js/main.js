@@ -14,6 +14,7 @@ import {
   formatExtractedPdfText,
   parsePageRangeSpec,
 } from "./exporters.js";
+import { isEditableDoc } from "./editor-reanchor.js";
 import { JoinerController } from "./joiner.js";
 import { LibraryController } from "./library.js";
 import {
@@ -41,6 +42,7 @@ import {
   mapRotatedAxis,
 } from "./reflow-reader.js";
 import { TtsReaderController } from "./tts-reader.js";
+import { TextEditorController } from "./text-editor.js";
 import { SearchController } from "./search.js";
 import { SelectionLookupController, isEditableContextTarget } from "./selection-lookup.js";
 import {
@@ -460,6 +462,7 @@ async function toggleFullscreenMode(force = null) {
 function setTopbarHidden(hidden) {
   const canHide =
     S.mode === "read" &&
+    !textEditor.isEditing() &&
     Boolean(S.doc) &&
     (!S.topbarPinned || isFullscreenMode) &&
     !S.showingHome &&
@@ -519,13 +522,31 @@ const TOPBAR_TOOL_ITEMS = [
 ];
 
 function syncPillMoreRedundancy() {
+  const editing = textEditor.isEditing();
+  const isReflow = Boolean(S.doc?.isReflow);
+  const edGroup = $("pillGroupEditor");
+  if (edGroup) edGroup.hidden = !editing;
+
+  const docGroup = $("pillGroupDoc");
+  if (docGroup) docGroup.hidden = editing;
+  const outputGroup = $("pillGroupOutput");
+  if (outputGroup) outputGroup.hidden = editing;
+  const pdfGroup = $("pillPdfModesGroup");
+  if (pdfGroup) pdfGroup.hidden = editing || isReflow;
+  const recentGroup = $("pillRecentDocsGroup");
+  if (recentGroup && editing) recentGroup.hidden = true;
+  const fsBtn = $("pillFullscreenBtn");
+  if (fsBtn) fsBtn.hidden = editing;
+  const pinBtn = $("pillPinTopbarBtn");
+  if (pinBtn) pinBtn.hidden = editing;
+
   const searchBtn = $("pillSearchBtn");
   if (searchBtn) {
-    searchBtn.hidden = !isMobileViewport() && S.topbarTools.search !== false;
+    searchBtn.hidden = editing || (!isMobileViewport() && S.topbarTools.search !== false);
   }
   const viewBtn = $("pillViewBtn");
   if (viewBtn) {
-    viewBtn.hidden = S.topbarTools.view !== false;
+    viewBtn.hidden = editing || S.topbarTools.view !== false;
   }
 }
 
@@ -680,6 +701,32 @@ function showNativePdfNotePopover({ pageNo, author, text, anchorEl } = {}) {
   pop.style.left = `${left}px`;
   pop.style.top = `${top}px`;
 }
+
+const textEditor = new TextEditorController({
+  onDocumentSaved: async ({ newDoc, annotations: nextAnnots }) => {
+    S.doc = newDoc;
+    S.annotations = nextAnnots;
+    if ($("docTitle")) $("docTitle").textContent = newDoc.title || newDoc.name || "Documento";
+    paintSidebarOutline();
+    syncSidebarBookHeader();
+    annotations.renderInspectorList();
+    syncDocumentKindUI();
+    reflowReader.open(newDoc, { chapterIndex: S.chapterIndex || 0 });
+    await library.refresh();
+  },
+  onModeChange: (mode) => {
+    if (mode !== "read") {
+      setTopbarHidden(false);
+    }
+    if ($("reflowView")) {
+      $("reflowView").hidden = S.mode !== "read" || !S.doc?.isReflow || mode !== "read";
+    }
+    if ($("readEditBtn")) {
+      $("readEditBtn").hidden = mode !== "read" || !isEditableDoc(S.doc);
+    }
+    syncPillMoreRedundancy();
+  },
+});
 
 const reflowReader = new ReflowReaderController({
   onChapterChange: () => {
@@ -1182,6 +1229,17 @@ const palette = new CommandPalette({
 function buildCommandList() {
   const isReflow = Boolean(S.doc?.isReflow);
   const cmds = [
+    { group: "Navegação", label: "Nova nota (.md / .txt)", keywords: "nova nota criar escrever markdown txt", run: () => openNewNoteModal() },
+    ...(isEditableDoc(S.doc)
+      ? [{
+          group: "Editor",
+          label: textEditor.isEditing() ? "Voltar à leitura" : "Editar documento",
+          shortcut: "E",
+          keywords: "editar escrever codigo preview markdown txt",
+          requiresDoc: true,
+          run: () => textEditor.toggleEditMode(),
+        }]
+      : []),
     { group: "Navegação", label: "Buscar texto no PDF…", shortcut: "⌘F", requiresDoc: true, run: () => { setMode("read"); search.open(); } },
     ...(S.doc ? [{ group: "Navegação", label: isFullscreenMode ? "Sair da tela cheia" : "Tela cheia", shortcut: "F", requiresDoc: true, run: () => toggleFullscreenMode() }] : []),
     ...(S.doc && isReflow ? [{ group: "Leitor", label: "Ouvir em voz alta (TTS)", keywords: "tts voz audio ler ouvir", requiresDoc: true, run: () => ttsReader.open() }] : []),
@@ -1543,9 +1601,11 @@ function setPaper(paper) {
   applyPaper(paper, { doc: targetDoc });
   reader.setPaper(S.paper);
   if ($("reflowView")) $("reflowView").dataset.paper = S.paper;
+  if ($("editorView")) $("editorView").dataset.paper = S.paper;
   if ($("viewWorkspace")) $("viewWorkspace").dataset.paper = S.paper;
   syncPaperSelectors(S.paper);
   syncBrowserChromeColor();
+  textEditor.syncAppearance();
   syncEbookPrefsUI();
   reflowReader.refreshMarkdownMermaidTheme?.();
 }
@@ -2195,6 +2255,7 @@ function updateEbookPref(key, val) {
   else saveEbookPrefs(prefs);
   syncEbookPrefsUI();
   reflowReader.applyPreferences();
+  textEditor.syncAppearance();
   syncBottomPill();
 }
 
@@ -2592,6 +2653,10 @@ function syncDocumentKindUI() {
   if ($("prefEbookPreserveStylesRow")) $("prefEbookPreserveStylesRow").hidden = isTextDoc;
   if ($("prefEbookRotateRow")) $("prefEbookRotateRow").hidden = isTextDoc;
   if ($("optSectionMarkdown")) $("optSectionMarkdown").hidden = !isMarkdown;
+  const editable = isEditableDoc(S.doc);
+  if ($("optSectionEditor")) $("optSectionEditor").hidden = !editable;
+  if ($("readEditBtn")) $("readEditBtn").hidden = !editable || textEditor.isEditing();
+  if ($("pillEditDocBtn")) $("pillEditDocBtn").hidden = !editable;
   if ($("pdfPenOnlyOpts")) $("pdfPenOnlyOpts").hidden = isReflow;
   if ($("optSectionRec")) $("optSectionRec").hidden = isReflow;
   if ($("pillPdfModesGroup")) $("pillPdfModesGroup").hidden = isReflow;
@@ -2695,8 +2760,12 @@ function setMode(mode) {
   $("chapterMethodBtn")?.classList.toggle("is-active", mode === "chapters");
   $("chapterMethodBtn").disabled = !(S.doc && S.doc.outline.length);
 
+  if (mode !== "read" && textEditor.isEditing()) {
+    textEditor.exitToRead();
+  }
   $("readerView").hidden = mode !== "read" || Boolean(S.doc?.isReflow);
-  if ($("reflowView")) $("reflowView").hidden = mode !== "read" || !S.doc?.isReflow;
+  if ($("reflowView")) $("reflowView").hidden = mode !== "read" || !S.doc?.isReflow || S.editorMode !== "read";
+  if ($("editorView") && mode !== "read") $("editorView").hidden = true;
   $("organizerView").hidden = !(mode === "extract" || CUTTING(mode));
   $("joinView").hidden = mode !== "join";
   $("resultsView").hidden = true;
@@ -2854,10 +2923,17 @@ function clearResultsState() {
   if ($("joinOutputs")) $("joinOutputs").onclick = null;
 }
 
-function showHome({ fromHistory = false } = {}) {
+function showHome({ fromHistory = false, bypassEditorGuard = false } = {}) {
+  if (!bypassEditorGuard && !fromHistory && textEditor.isDirty()) {
+    textEditor.guardNavigation().then((ok) => {
+      if (ok) showHome({ fromHistory, bypassEditorGuard: true });
+    });
+    return;
+  }
   if (pwa.applyPendingUpdateIfIdle()) {
     return;
   }
+  textEditor.teardown();
   if (isFullscreenMode) toggleFullscreenMode(false);
   S.showingHome = true;
   S.showingResults = false;
@@ -2964,6 +3040,9 @@ async function promptAutoCacheConfirmIfNeeded(file, libRes) {
 }
 
 async function openPrimaryFile(file, { forceRead = false, targetMode = null, skipLibrary = false } = {}) {
+  if (!(await textEditor.guardNavigation())) {
+    return false;
+  }
   setHomeAppearanceOpen(false);
   const isMd = MarkdownDocumentAdapter.canHandle(file);
   const isEbook = isMd || EbookDocumentAdapter.canHandle(file);
@@ -3010,6 +3089,11 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null, ski
       syncDocumentKindUI();
       setMode("read");
       reflowReader.open(adapter, savedReading);
+      if (isEditableDoc(adapter)) {
+        await textEditor.openForDoc(adapter);
+      } else {
+        textEditor.teardown();
+      }
       bookmarks.syncButtons();
       if (skipLibrary) {
         library.syncCurrentDocPinUI();
@@ -3032,6 +3116,7 @@ async function openPrimaryFile(file, { forceRead = false, targetMode = null, ski
 
     const adapter = await PdfDocumentAdapter.open(file, { onPassword: requestPdfPassword });
     const prevDoc = S.doc;
+    textEditor.teardown();
     reader.teardown();
     reflowReader.clear();
     organizer.teardown();
@@ -3898,6 +3983,42 @@ function bindEvents() {
   });
   $("wsHomeBtn")?.addEventListener("click", () => showHome());
   $("menuOpenFileBtn").onclick = () => openFilePicker("default");
+  $("readEditBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    textEditor.enterEdit();
+  });
+  $("pillEditDocBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    textEditor.enterEdit();
+  });
+  $("pillEdBackToReadBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    textEditor.exitToRead();
+  });
+  $("pillEdFindBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    if (textEditor.view && textEditor.cm?.openSearchPanel) {
+      textEditor.cm.openSearchPanel(textEditor.view);
+    }
+  });
+  $("pillEdSaveBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    textEditor.save();
+  });
+  $("pillEdDownloadBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    textEditor.downloadCopy();
+  });
+  $("pillEdPrefsBtn")?.addEventListener("click", () => {
+    setPillPopover(null);
+    setInspectorOpen(true);
+    const sec = $("optSectionEditor");
+    if (sec) {
+      sec.open = true;
+      requestAnimationFrame(() => sec.scrollIntoView({ behavior: "smooth", block: "nearest" }));
+    }
+  });
+  wireNewNoteModal();
 
   $("wsSidebarBtn")?.addEventListener("click", () => setSidebarOpen(!S.sidebarOpen));
   $("sidebarCloseBtn")?.addEventListener("click", () => setSidebarOpen(false));
@@ -4048,6 +4169,93 @@ function bindEvents() {
 let extractTextFormat = "md";
 let extractTextRunning = false;
 let extractTextAborted = false;
+
+let newNoteFormat = "md";
+
+function syncNewNoteFormatUI() {
+  const mdBtn = $("newNoteFmtMdBtn");
+  const txtBtn = $("newNoteFmtTxtBtn");
+  if (mdBtn) {
+    const active = newNoteFormat === "md";
+    mdBtn.classList.toggle("is-active", active);
+    mdBtn.setAttribute("aria-pressed", String(active));
+  }
+  if (txtBtn) {
+    const active = newNoteFormat === "txt";
+    txtBtn.classList.toggle("is-active", active);
+    txtBtn.setAttribute("aria-pressed", String(active));
+  }
+}
+
+function closeNewNoteModal() {
+  const modal = $("newNoteModal");
+  if (modal) modal.hidden = true;
+}
+
+function openNewNoteModal(defaultFmt = "md") {
+  const modal = $("newNoteModal");
+  if (!modal) return;
+  newNoteFormat = defaultFmt === "txt" ? "txt" : "md";
+  syncNewNoteFormatUI();
+  const input = $("newNoteTitleInput");
+  if (input) input.value = "";
+  modal.hidden = false;
+  requestAnimationFrame(() => input?.focus());
+}
+
+function sanitizeNoteFileName(rawTitle, ext) {
+  const base = String(rawTitle || "")
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, "-")
+    .replace(/\s+/g, " ")
+    .replace(/\.(?:md|markdown|txt)$/i, "")
+    .trim();
+  const safe = base || "Nova nota";
+  return `${safe}.${ext}`;
+}
+
+async function createAndOpenNewNote() {
+  const input = $("newNoteTitleInput");
+  const rawTitle = String(input?.value || "").trim() || "Nova nota";
+  const ext = newNoteFormat === "txt" ? "txt" : "md";
+  const fileName = sanitizeNoteFileName(rawTitle, ext);
+  const initialContent = ext === "md" ? `# ${rawTitle}\n\n` : "";
+  const mime = ext === "md" ? "text/markdown;charset=utf-8" : "text/plain;charset=utf-8";
+  const file = new File([initialContent], fileName, { type: mime, lastModified: Date.now() });
+
+  closeNewNoteModal();
+  const opened = await openPrimaryFile(file, { forceRead: true });
+  if (opened && S.doc) {
+    const key = docKey(S.doc);
+    if (key) {
+      await library.setInShelf(key, true, { silent: true }).catch(() => {});
+    }
+    await textEditor.enterEdit();
+  }
+}
+
+function wireNewNoteModal() {
+  $("libNewNoteBtn")?.addEventListener("click", () => openNewNoteModal("md"));
+  $("newNoteFmtMdBtn")?.addEventListener("click", () => {
+    newNoteFormat = "md";
+    syncNewNoteFormatUI();
+  });
+  $("newNoteFmtTxtBtn")?.addEventListener("click", () => {
+    newNoteFormat = "txt";
+    syncNewNoteFormatUI();
+  });
+  $("newNoteCancelBtn")?.addEventListener("click", () => closeNewNoteModal());
+  $("newNoteCreateBtn")?.addEventListener("click", () => createAndOpenNewNote());
+  $("newNoteTitleInput")?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      createAndOpenNewNote();
+    }
+  });
+  $("newNoteModal")?.addEventListener("click", (e) => {
+    if (e.target === $("newNoteModal")) closeNewNoteModal();
+  });
+}
 
 function closeExtractTextModal() {
   if (extractTextRunning) {
@@ -4707,6 +4915,17 @@ async function runExtractPdfText() {
       return;
     }
 
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "e" && isEditableDoc(S.doc) && !S.showingHome) {
+      e.preventDefault();
+      textEditor.toggleEditMode();
+      return;
+    }
+
+    const insideEditor = Boolean(e.target?.closest?.(".cm-editor")) || textEditor.isEditing();
+    if (insideEditor && e.key !== "Escape") {
+      return;
+    }
+
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "f" && S.doc && !S.showingHome) {
       e.preventDefault();
       if (S.mode !== "read") setMode("read");
@@ -4794,6 +5013,18 @@ async function runExtractPdfText() {
       }
       if (ttsReader.isOpen) {
         ttsReader.close();
+        return;
+      }
+      if ($("newNoteModal") && !$("newNoteModal").hidden) {
+        closeNewNoteModal();
+        return;
+      }
+      if ($("editorUnsavedModal") && !$("editorUnsavedModal").hidden) {
+        $("edUnsavedCancelBtn")?.click();
+        return;
+      }
+      if ($("editorConflictModal") && !$("editorConflictModal").hidden) {
+        $("edConflictCancelBtn")?.click();
         return;
       }
       if ($("bookInfoModal") && !$("bookInfoModal").hidden) {
@@ -4985,9 +5216,14 @@ async function runExtractPdfText() {
     } else if (key === "s" && !e.metaKey && !e.ctrlKey && S.doc && !isReflow) {
       e.preventDefault();
       ensureReadAnnotTool("shape");
-    } else if (key === "e" && !e.metaKey && !e.ctrlKey && S.doc && !isReflow) {
-      e.preventDefault();
-      ensureReadAnnotTool("eraser");
+    } else if (key === "e" && !e.metaKey && !e.ctrlKey && !e.altKey && S.doc) {
+      if (isEditableDoc(S.doc)) {
+        e.preventDefault();
+        textEditor.enterEdit();
+      } else if (!isReflow) {
+        e.preventDefault();
+        ensureReadAnnotTool("eraser");
+      }
     } else if (key === "v" && !e.metaKey && !e.ctrlKey && S.doc && !isReflow && S.annotBarOpen) {
       e.preventDefault();
       ensureReadAnnotTool("select");

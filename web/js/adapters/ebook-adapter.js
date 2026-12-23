@@ -1239,6 +1239,8 @@ export class EbookDocumentAdapter {
       author: "",
       chapters,
       outline,
+      rawText: raw,
+      fileLastModified: Number(file?.lastModified || 0),
       dispose: () => {},
     });
   }
@@ -1255,6 +1257,8 @@ export class EbookDocumentAdapter {
     coverUrl = null,
     chapters,
     outline,
+    rawText = undefined,
+    fileLastModified = undefined,
     loadChapter,
     getPageText,
     dispose,
@@ -1280,6 +1284,8 @@ export class EbookDocumentAdapter {
       pubDate: pubDate || "",
       coverUrl,
       size: file.size,
+      ...(rawText !== undefined ? { rawText } : {}),
+      ...(fileLastModified !== undefined ? { fileLastModified } : {}),
       pageCount: chapters.length,
       totalWords,
       chapters,

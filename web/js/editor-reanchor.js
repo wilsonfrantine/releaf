@@ -1,0 +1,327 @@
+/** Pure helpers for the Markdown/TXT editor: editability checks, stats, formatting, and annotation re-anchoring. */
+
+export function isEditableKind(kind) {
+  return kind === "md" || kind === "txt";
+}
+
+export function isEditableDoc(doc) {
+  return Boolean(doc && isEditableKind(doc.kind) && !doc.isBuiltInGuide);
+}
+
+export function extractEditorStats(text) {
+  const src = String(text ?? "");
+  const trimmed = src.trim();
+  const words = trimmed ? (trimmed.match(/\S+/g) || []).length : 0;
+  const chars = src.length;
+  const lines = src.length ? src.replace(/\r\n?/g, "\n").split("\n").length : 1;
+  return { words, chars, lines };
+}
+
+function findAllOccurrences(haystack, needle) {
+  const matches = [];
+  if (!needle) return matches;
+  let from = 0;
+  while (from <= haystack.length - needle.length) {
+    const idx = haystack.indexOf(needle, from);
+    if (idx === -1) break;
+    matches.push(idx);
+    from = idx + 1;
+  }
+  return matches;
+}
+
+function buildWhitespaceNormalizedMap(text) {
+  let norm = "";
+  const indexMap = []; // norm index -> original index
+  let inSpace = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (/\s/.test(ch)) {
+      if (!inSpace) {
+        norm += " ";
+        indexMap.push(i);
+        inSpace = true;
+      }
+    } else {
+      norm += ch;
+      indexMap.push(i);
+      inSpace = false;
+    }
+  }
+  return { norm, indexMap };
+}
+
+function findNormalizedMatch(haystack, needle, expectedPos) {
+  const normNeedle = String(needle || "").replace(/\s+/g, " ").trim();
+  if (!normNeedle) return null;
+  const { norm, indexMap } = buildWhitespaceNormalizedMap(haystack);
+  const candidates = findAllOccurrences(norm, normNeedle);
+  if (!candidates.length) return null;
+
+  let bestNormStart = candidates[0];
+  let bestDist = Math.abs((indexMap[bestNormStart] ?? 0) - expectedPos);
+  for (let i = 1; i < candidates.length; i++) {
+    const s = candidates[i];
+    const d = Math.abs((indexMap[s] ?? 0) - expectedPos);
+    if (d < bestDist) {
+      bestDist = d;
+      bestNormStart = s;
+    }
+  }
+
+  const start = indexMap[bestNormStart];
+  const lastNormIdx = bestNormStart + normNeedle.length - 1;
+  const end = (indexMap[lastNormIdx] ?? start) + 1;
+  if (typeof start === "number" && end > start) {
+    return { start, end };
+  }
+  return null;
+}
+
+function findFuzzyEdgeMatch(haystack, needle, expectedPos) {
+  const raw = String(needle || "").trim();
+  if (raw.length < 28) return null;
+  const prefix = raw.slice(0, 20);
+  const suffix = raw.slice(-20);
+  const maxSpan = Math.max(Math.round(raw.length * 1.6), raw.length + 80);
+
+  const starts = findAllOccurrences(haystack, prefix);
+  if (!starts.length) return null;
+
+  let best = null;
+  let bestDist = Infinity;
+  for (const s of starts) {
+    const searchFrom = s + prefix.length;
+    const searchLimit = Math.min(haystack.length, s + maxSpan);
+    if (searchLimit <= searchFrom) continue;
+    const windowStr = haystack.slice(searchFrom, searchLimit);
+    const relEnd = windowStr.indexOf(suffix);
+    if (relEnd === -1) continue;
+    const end = searchFrom + relEnd + suffix.length;
+    const d = Math.abs(s - expectedPos);
+    if (d < bestDist) {
+      bestDist = d;
+      best = { start: s, end };
+    }
+  }
+  return best;
+}
+
+/**
+ * Re-anchor text highlights after a document edit without ever deleting user notes.
+ * Returns updated annotations and summary stats.
+ */
+export function reanchorAnnotationsAfterEdit(annotations = [], newPlainText = "", oldPlainText = "") {
+  const list = Array.isArray(annotations) ? annotations : [];
+  const nextText = String(newPlainText ?? "");
+  const oldLen = String(oldPlainText ?? "").length;
+  const newLen = nextText.length;
+
+  let unchanged = 0;
+  let reanchored = 0;
+  let stale = 0;
+
+  const updated = list.map((annot) => {
+    if (!annot || typeof annot !== "object") return annot;
+    const quote = typeof annot.quote === "string" ? annot.quote : "";
+    const hasOffsetFields =
+      typeof annot.startOffset === "number" || typeof annot.endOffset === "number";
+
+    // Leave non-quote or non-offset annotations untouched (e.g. free notes / drawings).
+    if (!quote || !hasOffsetFields) {
+      return { ...annot };
+    }
+
+    const prevStart = typeof annot.startOffset === "number" ? annot.startOffset : -1;
+    const prevEnd = typeof annot.endOffset === "number" ? annot.endOffset : -1;
+
+    // 1. Exact match at existing offsets.
+    if (prevStart >= 0 && prevEnd > prevStart && nextText.slice(prevStart, prevEnd) === quote) {
+      unchanged += 1;
+      if (annot.staleAnchor) {
+        return { ...annot, staleAnchor: false };
+      }
+      return { ...annot };
+    }
+
+    const expectedPos =
+      prevStart >= 0 && oldLen > 0
+        ? Math.round((prevStart / oldLen) * newLen)
+        : Math.max(0, prevStart);
+
+    // 2. Gather best exact match and best whitespace-normalized match, choosing the closest to expectedPos.
+    const exactMatches = findAllOccurrences(nextText, quote);
+    let bestExact = null;
+    if (exactMatches.length > 0) {
+      let bestStart = exactMatches[0];
+      let bestDist = Math.abs(bestStart - expectedPos);
+      for (let i = 1; i < exactMatches.length; i++) {
+        const s = exactMatches[i];
+        const d = Math.abs(s - expectedPos);
+        if (d < bestDist) {
+          bestDist = d;
+          bestStart = s;
+        }
+      }
+      bestExact = { start: bestStart, end: bestStart + quote.length, dist: bestDist };
+    }
+
+    const normMatch = findNormalizedMatch(nextText, quote, expectedPos);
+    const bestNorm = normMatch
+      ? { start: normMatch.start, end: normMatch.end, dist: Math.abs(normMatch.start - expectedPos) }
+      : null;
+
+    if (bestExact || bestNorm) {
+      const winner =
+        bestExact && bestNorm
+          ? bestNorm.dist + 20 < bestExact.dist
+            ? bestNorm
+            : bestExact
+          : bestExact || bestNorm;
+      reanchored += 1;
+      return {
+        ...annot,
+        startOffset: winner.start,
+        endOffset: winner.end,
+        staleAnchor: false,
+      };
+    }
+
+    // 4. Fuzzy prefix + suffix match for longer excerpts (>= 28 chars).
+    const fuzzyMatch = findFuzzyEdgeMatch(nextText, quote, expectedPos);
+    if (fuzzyMatch) {
+      reanchored += 1;
+      return {
+        ...annot,
+        startOffset: fuzzyMatch.start,
+        endOffset: fuzzyMatch.end,
+        staleAnchor: false,
+      };
+    }
+
+    // 5. Preserve annotation safely and mark anchor as changed.
+    stale += 1;
+    return {
+      ...annot,
+      startOffset: -1,
+      endOffset: -1,
+      staleAnchor: true,
+    };
+  });
+
+  return {
+    annotations: updated,
+    stats: {
+      total: list.length,
+      unchanged,
+      reanchored,
+      stale,
+    },
+  };
+}
+
+function prefixSelectedLines(text, from, to, prefix) {
+  const lineStart = text.lastIndexOf("\n", Math.max(0, from - 1)) + 1;
+  const lineEndRaw = text.indexOf("\n", to);
+  const lineEnd = lineEndRaw === -1 ? text.length : lineEndRaw;
+  const block = text.slice(lineStart, lineEnd);
+  const lines = block.split("\n");
+  const nextLines = lines.map((line) => `${prefix}${line}`);
+  const replacement = nextLines.join("\n");
+  const nextText = text.slice(0, lineStart) + replacement + text.slice(lineEnd);
+  return {
+    text: nextText,
+    selectionFrom: lineStart,
+    selectionTo: lineStart + replacement.length,
+  };
+}
+
+export function applyMarkdownFormat(text, from, to, action) {
+  const src = String(text ?? "");
+  const start = Math.max(0, Math.min(src.length, Number(from) || 0));
+  const end = Math.max(start, Math.min(src.length, Number(to) || 0));
+  const selected = src.slice(start, end);
+
+  const wrap = (open, close, placeholder) => {
+    const inner = selected || placeholder;
+    const inserted = `${open}${inner}${close}`;
+    const nextText = src.slice(0, start) + inserted + src.slice(end);
+    return {
+      text: nextText,
+      selectionFrom: start + open.length,
+      selectionTo: start + open.length + inner.length,
+    };
+  };
+
+  switch (action) {
+    case "bold":
+      return wrap("**", "**", "negrito");
+    case "italic":
+      return wrap("*", "*", "itálico");
+    case "inlinecode":
+      return wrap("`", "`", "código");
+    case "link": {
+      const label = selected || "texto";
+      const tail = "](https://)";
+      const inserted = `[${label}${tail}`;
+      const nextText = src.slice(0, start) + inserted + src.slice(end);
+      if (selected) {
+        const urlStart = start + label.length + 3;
+        return {
+          text: nextText,
+          selectionFrom: urlStart,
+          selectionTo: urlStart + 8,
+        };
+      }
+      return {
+        text: nextText,
+        selectionFrom: start + 1,
+        selectionTo: start + 1 + label.length,
+      };
+    }
+    case "heading": {
+      const lineStart = src.lastIndexOf("\n", Math.max(0, start - 1)) + 1;
+      const lineEndRaw = src.indexOf("\n", end);
+      const lineEnd = lineEndRaw === -1 ? src.length : lineEndRaw;
+      const line = src.slice(lineStart, lineEnd);
+      const m = line.match(/^(#{1,6})\s+/);
+      let nextLine;
+      if (!m) {
+        nextLine = `## ${line || "Título"}`;
+      } else if (m[1].length < 4) {
+        nextLine = `#${line}`;
+      } else {
+        nextLine = line.replace(/^#{1,6}\s+/, "");
+      }
+      const nextText = src.slice(0, lineStart) + nextLine + src.slice(lineEnd);
+      return {
+        text: nextText,
+        selectionFrom: lineStart + nextLine.length,
+        selectionTo: lineStart + nextLine.length,
+      };
+    }
+    case "list":
+      return prefixSelectedLines(src, start, end, "- ");
+    case "task":
+      return prefixSelectedLines(src, start, end, "- [ ] ");
+    case "quote":
+      return prefixSelectedLines(src, start, end, "> ");
+    case "codeblock": {
+      const inner = selected || "código";
+      const open = "```\n";
+      const close = "\n```";
+      const prefix = start > 0 && src[start - 1] !== "\n" ? "\n" : "";
+      const suffix = end < src.length && src[end] !== "\n" ? "\n" : "";
+      const inserted = `${prefix}${open}${inner}${close}${suffix}`;
+      const nextText = src.slice(0, start) + inserted + src.slice(end);
+      const selFrom = start + prefix.length + open.length;
+      return {
+        text: nextText,
+        selectionFrom: selFrom,
+        selectionTo: selFrom + inner.length,
+      };
+    }
+    default:
+      return { text: src, selectionFrom: start, selectionTo: end };
+  }
+}
