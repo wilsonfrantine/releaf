@@ -69,6 +69,22 @@ Recentes é uma lista de memória (por `lastOpenedAt`); a Estante guarda só o q
   - Gravação direta via `FileSystemFileHandle` (`createWritable()`), pedindo permissão `readwrite` **somente sob demanda** e detectando conflito externo via `file.lastModified` com modal próprio do Releaf.
   - Barra minimalista opcional de formatação no modo Editar (título, negrito, itálico, lista, tarefa `- [ ]`, citação, link, bloco de código, desfazer/refazer, busca/substituição), oculta no modo leitura.
 
+### Ciclo I — Escrita Longa & Publicação (Markdown Editorial, futuro)
+> Diretriz: usar **Markdown (`.md`) como formato-fonte único e interoperável** para posts, artigos e livros, adotando convenções abertas (Pandoc / Quarto / YAML frontmatter) sem inventar sintaxe proprietária — e mantendo saídas como PDF, EPUB e `.tex` como formatos de exportação.
+
+- [ ] **Etapa 1 — Estrutura, paginação e preferências no YAML**:
+  - Quebra de página explícita via `<!-- pagebreak -->` (invisível fora do Releaf; divisor discreto na edição/leitura e `break-after: page` no `@media print` / novo capítulo no EPUB).
+  - Sumário automático (`[TOC]` ou `toc: true` no frontmatter) e numeração opcional de seções (`number-sections: true`).
+  - Preferências de diagramação/exportação no frontmatter YAML (`lang`, `bibliography`, `export.pdf`, `export.epub`), com interface visual simples opcional para quem não quiser escrever YAML à mão.
+- [ ] **Etapa 2 — Rótulos, referências cruzadas e interface de leitura**:
+  - Legendas e rótulos no padrão Pandoc/Quarto (`{#fig-...}`, `{#tbl-...}`, `{#sec-...}`, `{#eq-...}`), referências clicáveis `@ref` com numeração automática e listas automáticas (`lof: true`, `lot: true`).
+  - Inserção assistida no menu `+` do editor e autocomplete de `@ref` (reaproveitando o padrão já usado em `[[wikilink]]`).
+  - **Design da interface de leitura**: definir como o Releaf aproveita esses rótulos e metadados na sidebar/sumário (ex.: abas ou seções colapsáveis de *Sumário*, *Figuras*, *Tabelas* e *Referências*) sem poluir a leitura simples.
+- [ ] **Etapa 3 — Compilação, bibliografia e exportação local (zero backend)**:
+  - Exportador **`.md → .epub`** via `JSZip` (a partir de um `.md` ou de capítulos `.md` ordenados, gerando `content.opf`, `nav.xhtml`/`toc.ncx`, CSS editorial e capa opcional).
+  - Citações `[@chave]` + arquivo `.bib` local com geração automática de lista de referências.
+  - Exportador opcional **`.md → .tex`** limpo para quem precisar finalizar a diagramação fora (LaTeX/Overleaf).
+
 ### Ciclo D — Conversor Assistido `PDF → MD / EPUB` (Human-in-the-Loop)
 - [ ] **Evolução sobre [`web/js/pdf-text-layout.js`](../web/js/pdf-text-layout.js)**:
   - **Inferência cross-page**: amostrar páginas para detectar cabeçalhos/rodapés repetidos, margens espelhadas (par/ímpar), colunas (1 vs. 2), fonte de corpo e zona de notas de rodapé.
