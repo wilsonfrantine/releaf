@@ -839,6 +839,14 @@
                   <span class="ed-menu-glyph" aria-hidden="true">[[</span>
                   <span>Wikilink</span>
                 </button>
+                <button type="button" class="pill-menu-item" data-ed-fmt="table" role="menuitem">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="9" y1="10" x2="9" y2="20"/><line x1="15" y1="10" x2="15" y2="20"/></svg>
+                  <span>Tabela</span>
+                </button>
+                <button type="button" class="pill-menu-item" data-ed-fmt="mermaid" role="menuitem">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="7" height="5" rx="1.5"/><rect x="14" y="4" width="7" height="5" rx="1.5"/><rect x="8.5" y="15" width="7" height="5" rx="1.5"/><path d="M6.5 9v3h11V9"/><path d="M12 12v3"/></svg>
+                  <span>Diagrama</span>
+                </button>
               </div>
             </div>
             <div class="pill-menu-group editor-insert-mobile-history">
@@ -1533,6 +1541,35 @@
             </div>
             <input type="search" class="editor-wikilink-input" id="editorWikilinkInput" placeholder="Buscar arquivo ou digitar nome…" autocomplete="off" spellcheck="false" aria-label="Buscar arquivo ou anotação">
             <div class="editor-wikilink-list" id="editorWikilinkList" role="listbox" aria-label="Sugestões"></div>
+          </div>
+          <div class="pill-popover editor-table-popover" id="editorTablePopover" role="dialog" aria-labelledby="edTableDialogTitle" hidden>
+            <div class="editor-mini-dialog-head">
+              <strong id="edTableDialogTitle">Inserir tabela</strong>
+              <span class="editor-mini-dialog-hint" id="edTableSizeHint">3 linhas × 3 colunas</span>
+            </div>
+            <div class="editor-table-grid" id="edTableGrid" role="grid" aria-label="Escolher tamanho da tabela"></div>
+            <div class="editor-table-inputs">
+              <label class="editor-table-field" for="edTableRowsInput">
+                <span>Linhas</span>
+                <input type="number" id="edTableRowsInput" min="1" max="20" value="3" inputmode="numeric">
+              </label>
+              <span class="editor-table-times" aria-hidden="true">×</span>
+              <label class="editor-table-field" for="edTableColsInput">
+                <span>Colunas</span>
+                <input type="number" id="edTableColsInput" min="1" max="10" value="3" inputmode="numeric">
+              </label>
+            </div>
+            <div class="editor-mini-dialog-actions">
+              <button type="button" class="btn btn-ghost sm" id="edTableCancelBtn">Cancelar</button>
+              <button type="button" class="btn btn-primary sm" id="edTableInsertBtn">Inserir tabela</button>
+            </div>
+          </div>
+          <div class="pill-popover editor-mermaid-popover" id="editorMermaidPopover" role="dialog" aria-labelledby="edMermaidDialogTitle" hidden>
+            <div class="editor-mini-dialog-head">
+              <strong id="edMermaidDialogTitle">Inserir diagrama</strong>
+              <span class="editor-mini-dialog-hint">Escolha um modelo</span>
+            </div>
+            <div class="editor-mermaid-list" id="edMermaidList" role="listbox" aria-label="Modelos de diagrama"></div>
           </div>
           <div class="editor-split-divider" id="editorSplitDivider" role="separator" aria-orientation="vertical" aria-label="Redimensionar editor e prévia"></div>
           <div class="editor-preview-pane" id="editorPreviewPane">

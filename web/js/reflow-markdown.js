@@ -1,6 +1,6 @@
 /** Markdown-specific rendering helpers (KaTeX, heading folds, Mermaid, Vault embeds, heading spy). */
 
-import { renderMarkdownEmbed } from "./markdown-engine.js";
+import { getMermaidThemeConfig, polishMermaidSvg, renderMarkdownEmbed } from "./markdown-engine.js";
 import {
   getNotesFolderStatus,
   isImageFilePath,
@@ -184,152 +184,6 @@ function _revealElementIfFolded(ctrl, targetEl) {
   }
 }
 
-function getMermaidThemeConfig() {
-  const paper = S.paper || "original";
-  const fontFamily = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
-  const sharedLayout = {
-    flowchart: {
-      useMaxWidth: true,
-      htmlLabels: true,
-      curve: "basis",
-      padding: 16,
-      nodeSpacing: 46,
-      rankSpacing: 52,
-      diagramPadding: 12,
-    },
-    sequence: {
-      useMaxWidth: true,
-      actorMargin: 44,
-      boxMargin: 10,
-      noteMargin: 10,
-      messageMargin: 36,
-      mirrorActors: false,
-    },
-  };
-  if (paper === "dark") {
-    return {
-      theme: "base",
-      ...sharedLayout,
-      themeVariables: {
-        darkMode: true,
-        background: "transparent",
-        fontFamily,
-        primaryColor: "#1f2633",
-        primaryTextColor: "#e6ebf5",
-        primaryBorderColor: "#50607a",
-        secondaryColor: "#1a2230",
-        secondaryTextColor: "#dbe2ef",
-        secondaryBorderColor: "#46556e",
-        tertiaryColor: "#151a24",
-        tertiaryTextColor: "#cdd6e6",
-        tertiaryBorderColor: "#3c4960",
-        lineColor: "#8a9ab5",
-        edgeLabelBackground: "#11141b",
-        clusterBkg: "#161b26",
-        clusterBorder: "#3a465c",
-        actorBkg: "#1f2633",
-        actorBorder: "#50607a",
-        actorTextColor: "#e6ebf5",
-        actorLineColor: "#586882",
-        noteBkgColor: "#252c3b",
-        noteTextColor: "#e6ebf5",
-        noteBorderColor: "#586882",
-      },
-    };
-  }
-  if (paper === "night") {
-    return {
-      theme: "base",
-      ...sharedLayout,
-      themeVariables: {
-        darkMode: true,
-        background: "transparent",
-        fontFamily,
-        primaryColor: "#12151c",
-        primaryTextColor: "#e5eaf2",
-        primaryBorderColor: "#455269",
-        secondaryColor: "#0e1117",
-        secondaryTextColor: "#d9e0ec",
-        secondaryBorderColor: "#3b475c",
-        tertiaryColor: "#080a0e",
-        tertiaryTextColor: "#cbd4e3",
-        tertiaryBorderColor: "#313b4e",
-        lineColor: "#7c8ba6",
-        edgeLabelBackground: "#000000",
-        clusterBkg: "#0b0d12",
-        clusterBorder: "#2f384a",
-        actorBkg: "#12151c",
-        actorBorder: "#455269",
-        actorTextColor: "#e5eaf2",
-        actorLineColor: "#4e5c75",
-        noteBkgColor: "#171c26",
-        noteTextColor: "#e5eaf2",
-        noteBorderColor: "#4e5c75",
-      },
-    };
-  }
-  if (paper === "sepia") {
-    return {
-      theme: "base",
-      ...sharedLayout,
-      themeVariables: {
-        darkMode: false,
-        background: "transparent",
-        fontFamily,
-        primaryColor: "#efe6d3",
-        primaryTextColor: "#342a1d",
-        primaryBorderColor: "#a89270",
-        secondaryColor: "#f3ebdb",
-        secondaryTextColor: "#3d3122",
-        secondaryBorderColor: "#bda889",
-        tertiaryColor: "#faf4e8",
-        tertiaryTextColor: "#342a1d",
-        tertiaryBorderColor: "#c8b599",
-        lineColor: "#6e5c45",
-        edgeLabelBackground: "#f6efdf",
-        clusterBkg: "#f1e8d6",
-        clusterBorder: "#c4b092",
-        actorBkg: "#efe6d3",
-        actorBorder: "#a89270",
-        actorTextColor: "#342a1d",
-        actorLineColor: "#9c8767",
-        noteBkgColor: "#f8f0dc",
-        noteTextColor: "#342a1d",
-        noteBorderColor: "#bca580",
-      },
-    };
-  }
-  return {
-    theme: "base",
-    ...sharedLayout,
-    themeVariables: {
-      darkMode: false,
-      background: "transparent",
-      fontFamily,
-      primaryColor: "#e8e7e0",
-      primaryTextColor: "#232528",
-      primaryBorderColor: "#9aa1ae",
-      secondaryColor: "#edebe4",
-      secondaryTextColor: "#252830",
-      secondaryBorderColor: "#b4bac5",
-      tertiaryColor: "#f2f1eb",
-      tertiaryTextColor: "#232528",
-      tertiaryBorderColor: "#c8cdd6",
-      lineColor: "#5c6473",
-      edgeLabelBackground: "#f2f1eb",
-      clusterBkg: "#eae9e2",
-      clusterBorder: "#cfd3db",
-      actorBkg: "#e8e7e0",
-      actorBorder: "#9aa1ae",
-      actorTextColor: "#232528",
-      actorLineColor: "#8b93a1",
-      noteBkgColor: "#f5efdc",
-      noteTextColor: "#2b2a24",
-      noteBorderColor: "#d6c89d",
-    },
-  };
-}
-
 function ensureMermaidHeadButtons(block) {
   const head = block?.querySelector(".md-code-head");
   if (!head) return;
@@ -379,7 +233,7 @@ export async function renderMarkdownMermaid(ctrl, seq = ctrl._renderSeq) {
   }
   if (seq !== ctrl._renderSeq || !ctrl.content) return;
 
-  const themeCfg = getMermaidThemeConfig();
+  const themeCfg = getMermaidThemeConfig(S.paper || "original");
   try {
     mermaid.initialize({
       startOnLoad: false,
@@ -421,6 +275,7 @@ export async function renderMarkdownMermaid(ctrl, seq = ctrl._renderSeq) {
         }
       }
       canvas.innerHTML = svg;
+      polishMermaidSvg(canvas);
       block.querySelector(":scope > .md-mermaid-error-note")?.remove();
       block.classList.add("is-mermaid-rendered");
       block.classList.remove("is-mermaid-error");

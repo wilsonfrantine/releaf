@@ -65,7 +65,7 @@ Recentes é uma lista de memória (por `lastOpenedAt`); a Estante guarda só o q
   - Criação de **Nova nota** (`.md` / `.txt`) na barra da Estante e via `⌘K`, além do filtro rápido **Editáveis** (`.md` + `.txt`) compartilhado entre Estante e Recentes.
   - Salvamento explícito (`⌘S`) na Estante (IndexedDB), autosave de rascunho recuperável (`editorDrafts` no IDB v6), modal próprio de alterações não salvas, migração automática de identidade (`idbMigrateDocumentKey`) e re-ancoragem de anotações (`editor-reanchor.js`, preservando trechos alterados com selo *"Trecho alterado na edição"*), + **Baixar cópia**.
 - [x] **Fase 2 (`v0.35.0`) — Bundle sob demanda CodeMirror 6 + escrita direta opcional no disco / Vault**:
-  - Bundle ESM sob demanda do **CodeMirror 6** em `web/vendor/optional/codemirror/codemirror.min.mjs` (`releaf-vendor-opt-v2`), carregado apenas ao entrar no modo edição via `ensureCodeMirror()`.
+  - Bundle ESM sob demanda do **CodeMirror 6** em `web/vendor/optional/codemirror/codemirror.min.mjs` (`releaf-vendor-opt-v3`), carregado apenas ao entrar no modo edição via `ensureCodeMirror()`.
   - Gravação direta via `FileSystemFileHandle` (`createWritable()`), pedindo permissão `readwrite` **somente sob demanda** e detectando conflito externo via `file.lastModified` com modal próprio do Releaf.
   - Barra minimalista opcional de formatação no modo Editar (título, negrito, itálico, lista, tarefa `- [ ]`, citação, link, bloco de código, desfazer/refazer, busca/substituição), oculta no modo leitura.
 

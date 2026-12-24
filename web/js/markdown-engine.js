@@ -1393,6 +1393,360 @@ export function renderMarkdownEmbed(rawText, ref = "", opts = {}) {
   };
 }
 
+/** Shared authorial Releaf Mermaid theme configuration for reading mode, Live Preview, and split preview. */
+export function getMermaidThemeConfig(paper = "original") {
+  const fontFamily = "Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif";
+  const sharedLayout = {
+    flowchart: {
+      useMaxWidth: true,
+      htmlLabels: true,
+      curve: "basis",
+      padding: 18,
+      wrappingWidth: 220,
+      nodeSpacing: 48,
+      rankSpacing: 56,
+      diagramPadding: 16,
+    },
+    sequence: {
+      useMaxWidth: true,
+      actorMargin: 46,
+      boxMargin: 12,
+      noteMargin: 12,
+      messageMargin: 38,
+      mirrorActors: false,
+    },
+    pie: {
+      textPosition: 0.72,
+    },
+    mindmap: {
+      padding: 16,
+    },
+  };
+
+  if (paper === "dark") {
+    return {
+      theme: "base",
+      ...sharedLayout,
+      themeVariables: {
+        darkMode: true,
+        background: "transparent",
+        fontFamily,
+        fontSize: "14px",
+        primaryColor: "#1f2b27",
+        primaryTextColor: "#e6efe9",
+        primaryBorderColor: "#3f7d64",
+        secondaryColor: "#23262e",
+        secondaryTextColor: "#dbe2ec",
+        secondaryBorderColor: "#465063",
+        tertiaryColor: "#1a1e24",
+        tertiaryTextColor: "#cbd4e2",
+        tertiaryBorderColor: "#384152",
+        lineColor: "#7ea194",
+        edgeLabelBackground: "#1b1f24",
+        clusterBkg: "#181d22",
+        clusterBorder: "#32453e",
+        actorBkg: "#1f2b27",
+        actorBorder: "#3f7d64",
+        actorTextColor: "#e6efe9",
+        actorLineColor: "#506860",
+        signalColor: "#89a89d",
+        signalTextColor: "#e6efe9",
+        labelBoxBkgColor: "#23262e",
+        labelBoxBorderColor: "#465063",
+        labelTextColor: "#dbe2ec",
+        noteBkgColor: "#2d2820",
+        noteTextColor: "#f0e3cf",
+        noteBorderColor: "#8f6f42",
+        pie1: "#5ea88a",
+        pie2: "#7393ab",
+        pie3: "#d4ab74",
+        pie4: "#948cb5",
+        pie5: "#6f9c92",
+        pie6: "#c48a84",
+        pieStrokeColor: "#1e2024",
+        pieStrokeWidth: "1.5px",
+        pieOuterStrokeColor: "#3a454f",
+        pieOuterStrokeWidth: "1px",
+        pieOpacity: "0.86",
+        pieTitleTextColor: "#eceef2",
+        pieSectionTextColor: "#141517",
+        pieLegendTextColor: "#cfd5e0",
+        cScale0: "#1f2b27",
+        cScale1: "#242c36",
+        cScale2: "#2c2820",
+        cScale3: "#282433",
+      },
+    };
+  }
+
+  if (paper === "night") {
+    return {
+      theme: "base",
+      ...sharedLayout,
+      themeVariables: {
+        darkMode: true,
+        background: "transparent",
+        fontFamily,
+        fontSize: "14px",
+        primaryColor: "#101916",
+        primaryTextColor: "#e4ede8",
+        primaryBorderColor: "#336b54",
+        secondaryColor: "#12151a",
+        secondaryTextColor: "#d9e0ea",
+        secondaryBorderColor: "#3a4252",
+        tertiaryColor: "#0a0c0f",
+        tertiaryTextColor: "#c8d1df",
+        tertiaryBorderColor: "#2c3442",
+        lineColor: "#6d8f82",
+        edgeLabelBackground: "#000000",
+        clusterBkg: "#0a0d0c",
+        clusterBorder: "#263630",
+        actorBkg: "#101916",
+        actorBorder: "#336b54",
+        actorTextColor: "#e4ede8",
+        actorLineColor: "#405950",
+        signalColor: "#78998c",
+        signalTextColor: "#e4ede8",
+        labelBoxBkgColor: "#12151a",
+        labelBoxBorderColor: "#3a4252",
+        labelTextColor: "#d9e0ea",
+        noteBkgColor: "#1c1812",
+        noteTextColor: "#eadcc5",
+        noteBorderColor: "#6e5633",
+        pie1: "#4d9478",
+        pie2: "#64849c",
+        pie3: "#c49a64",
+        pie4: "#847ca3",
+        pie5: "#5e8a80",
+        pie6: "#b37b75",
+        pieStrokeColor: "#000000",
+        pieStrokeWidth: "1.5px",
+        pieOuterStrokeColor: "#1f262e",
+        pieOuterStrokeWidth: "1px",
+        pieOpacity: "0.86",
+        pieTitleTextColor: "#e5eaf2",
+        pieSectionTextColor: "#0b0d0e",
+        pieLegendTextColor: "#c7cfdc",
+        cScale0: "#101916",
+        cScale1: "#121820",
+        cScale2: "#1a1712",
+        cScale3: "#18141f",
+      },
+    };
+  }
+
+  if (paper === "sepia") {
+    return {
+      theme: "base",
+      ...sharedLayout,
+      themeVariables: {
+        darkMode: false,
+        background: "transparent",
+        fontFamily,
+        fontSize: "14px",
+        primaryColor: "#eee2cc",
+        primaryTextColor: "#3b2e20",
+        primaryBorderColor: "#b89672",
+        secondaryColor: "#f3ead9",
+        secondaryTextColor: "#4a3b2a",
+        secondaryBorderColor: "#c9b092",
+        tertiaryColor: "#faf4e8",
+        tertiaryTextColor: "#3b2e20",
+        tertiaryBorderColor: "#d6c2a8",
+        lineColor: "#8c6d4d",
+        edgeLabelBackground: "#f7f1e3",
+        clusterBkg: "#f1e7d5",
+        clusterBorder: "#cfb798",
+        actorBkg: "#eee2cc",
+        actorBorder: "#b89672",
+        actorTextColor: "#3b2e20",
+        actorLineColor: "#a88d6e",
+        signalColor: "#8c6d4d",
+        signalTextColor: "#3b2e20",
+        labelBoxBkgColor: "#f3ead9",
+        labelBoxBorderColor: "#c9b092",
+        labelTextColor: "#3b2e20",
+        noteBkgColor: "#f6ebd4",
+        noteTextColor: "#3b2e20",
+        noteBorderColor: "#c7a97e",
+        pie1: "#b5916b",
+        pie2: "#8fa694",
+        pie3: "#cfa97c",
+        pie4: "#b59995",
+        pie5: "#c79e6c",
+        pie6: "#9e9484",
+        pieStrokeColor: "#f7f2e7",
+        pieStrokeWidth: "1.5px",
+        pieOuterStrokeColor: "#d6c2a8",
+        pieOuterStrokeWidth: "1px",
+        pieOpacity: "0.88",
+        pieTitleTextColor: "#3b2e20",
+        pieSectionTextColor: "#2f2418",
+        pieLegendTextColor: "#5e503d",
+        cScale0: "#dfd0b4",
+        cScale1: "#c9d4cb",
+        cScale2: "#d8c3ae",
+        cScale3: "#c9bfb8",
+      },
+    };
+  }
+
+  return {
+    theme: "base",
+    ...sharedLayout,
+    themeVariables: {
+      darkMode: false,
+      background: "transparent",
+      fontFamily,
+      fontSize: "14px",
+      primaryColor: "#eaf4ef",
+      primaryTextColor: "#1f332a",
+      primaryBorderColor: "#7fb89d",
+      secondaryColor: "#f3f1eb",
+      secondaryTextColor: "#2f353d",
+      secondaryBorderColor: "#bcc2ca",
+      tertiaryColor: "#faf9f5",
+      tertiaryTextColor: "#2f353d",
+      tertiaryBorderColor: "#d2d6dc",
+      lineColor: "#42594e",
+      edgeLabelBackground: "#f7f6f2",
+      clusterBkg: "#f1f0ea",
+      clusterBorder: "#b9c4be",
+      actorBkg: "#eaf4ef",
+      actorBorder: "#6fa88d",
+      actorTextColor: "#1f332a",
+      actorLineColor: "#637a70",
+      signalColor: "#42594e",
+      signalTextColor: "#23292d",
+      labelBoxBkgColor: "#f3f1eb",
+      labelBoxBorderColor: "#b8c0c8",
+      labelTextColor: "#2f353d",
+      noteBkgColor: "#f8f0df",
+      noteTextColor: "#42331f",
+      noteBorderColor: "#d4b282",
+      pie1: "#7fb89d",
+      pie2: "#8fb0bc",
+      pie3: "#dbb685",
+      pie4: "#ada4c7",
+      pie5: "#9ad4b8",
+      pie6: "#d1a39d",
+      pieStrokeColor: "#f7f6f2",
+      pieStrokeWidth: "1.5px",
+      pieOuterStrokeColor: "#d0d5d2",
+      pieOuterStrokeWidth: "1px",
+      pieOpacity: "0.92",
+      pieTitleTextColor: "#232528",
+      pieSectionTextColor: "#1f2b26",
+      pieLegendTextColor: "#474c54",
+      cScale0: "#cfe6da",
+      cScale1: "#ccdde6",
+      cScale2: "#e8d6b8",
+      cScale3: "#d7d0e6",
+    },
+  };
+}
+
+/** Post-process rendered Mermaid SVGs (editorial timeline: clean horizontal line, accent dots, no dangling dashed arrows). */
+export function polishMermaidSvg(container) {
+  const svg = container?.querySelector?.("svg");
+  if (!svg) return;
+  const axisLine = svg.querySelector(".lineWrapper line");
+  const timelineNodes = [...svg.querySelectorAll(".timeline-node")];
+  if (!axisLine || !timelineNodes.length) return;
+
+  const ns = "http://www.w3.org/2000/svg";
+  const svgRect = svg.getBoundingClientRect?.();
+  const ctm = svg.getScreenCTM?.();
+  if (!svgRect || !svgRect.width || !ctm) return;
+  const inv = ctm.inverse();
+
+  const toSvgPt = (clientX, clientY) => {
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    return pt.matrixTransform(inv);
+  };
+
+  // Pick the true horizontal axis by geometry (widest horizontal line in the SVG, not fragile class order).
+  let axisEl = null;
+  let bestSpan = 0;
+  for (const ln of svg.querySelectorAll("line")) {
+    const r = ln.getBoundingClientRect();
+    if (r.width > bestSpan && r.width > r.height * 4) {
+      bestSpan = r.width;
+      axisEl = ln;
+    }
+  }
+  if (!axisEl) return;
+  const axisRect = axisEl.getBoundingClientRect();
+  const axisY = toSvgPt(axisRect.left, axisRect.top + axisRect.height / 2).y;
+
+  // Hide default arrowhead on the main horizontal axis line.
+  axisEl.removeAttribute("marker-end");
+  axisEl.setAttribute("marker-end", "none");
+  axisEl.classList.add("releaf-tl-axis");
+
+  // Hide Mermaid's default dangling vertical dashed lines; we draw clean editorial ticks below.
+  for (const ln of svg.querySelectorAll("line[stroke-dasharray]")) {
+    ln.style.display = "none";
+  }
+
+  // Classify upper (year/title) vs lower (event description) labels and collect exact dot positions.
+  const xs = [];
+  let topBottomY = axisY;
+  let botTopY = axisY;
+  for (const node of timelineNodes) {
+    const textEl = node.querySelector("text");
+    if (!textEl) continue;
+    const r = textEl.getBoundingClientRect();
+    if (!r.width && !r.height) continue;
+    const center = toSvgPt(r.left + r.width / 2, r.top + r.height / 2);
+    if (center.y < axisY) {
+      textEl.classList.add("releaf-tl-year");
+      xs.push(center.x);
+      const bot = toSvgPt(r.left + r.width / 2, r.bottom).y;
+      if (bot < axisY) topBottomY = Math.min(topBottomY, bot);
+    } else {
+      textEl.classList.add("releaf-tl-desc");
+      const top = toSvgPt(r.left + r.width / 2, r.top).y;
+      if (top > axisY) botTopY = Math.max(botTopY, top);
+    }
+  }
+
+  // Deduplicate milestone x-coordinates (merge values within 4 SVG units).
+  const uniqueXs = [];
+  for (const x of xs.sort((a, b) => a - b)) {
+    if (!uniqueXs.length || Math.abs(x - uniqueXs[uniqueXs.length - 1]) > 4) {
+      uniqueXs.push(x);
+    }
+  }
+
+  // Draw clean vertical ticks + accent milestone dots directly on the horizontal axis.
+  svg.querySelector(".releaf-tl-dots")?.remove();
+  const group = document.createElementNS(ns, "g");
+  group.setAttribute("class", "releaf-tl-dots");
+  const tickTop = Math.min(axisY - 12, topBottomY + 12);
+  const tickBot = Math.max(axisY + 12, botTopY - 12);
+  for (const x of uniqueXs) {
+    const tick = document.createElementNS(ns, "line");
+    tick.setAttribute("class", "releaf-tl-tick");
+    tick.setAttribute("x1", String(x));
+    tick.setAttribute("x2", String(x));
+    tick.setAttribute("y1", String(tickTop));
+    tick.setAttribute("y2", String(botTopY > axisY + 20 ? tickBot : axisY));
+    group.appendChild(tick);
+
+    const dot = document.createElementNS(ns, "circle");
+    dot.setAttribute("class", "releaf-tl-dot");
+    dot.setAttribute("cx", String(x));
+    dot.setAttribute("cy", String(axisY));
+    dot.setAttribute("r", "5");
+    group.appendChild(dot);
+  }
+  svg.appendChild(group);
+  svg.classList.add("releaf-tl-polished");
+}
+
 /** Legacy wrapper kept for backward compatibility (v019_tier1.test.mjs & ebook-adapter.js). */
 export function parseMarkdownToHtml(mdText, usedIds = new Set(), opts = {}) {
   const res = renderMarkdownDocument(mdText, {

@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.38.3";
+export const APP_VERSION = "0.38.5";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];

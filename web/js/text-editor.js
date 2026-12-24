@@ -3,13 +3,17 @@
 import { EbookDocumentAdapter } from "./adapters/ebook-adapter.js";
 import { MarkdownDocumentAdapter } from "./adapters/markdown-adapter.js";
 import {
+  MERMAID_TEMPLATES,
   applyMarkdownFormat,
+  buildMarkdownTable,
+  buildMermaidBlock,
   extractEditorStats,
+  insertMarkdownBlock,
   isEditableDoc,
   rankWikilinkCandidates,
   reanchorAnnotationsAfterEdit,
 } from "./editor-reanchor.js";
-import { renderMarkdownDocument } from "./markdown-engine.js";
+import { getMermaidThemeConfig, polishMermaidSvg, renderMarkdownDocument } from "./markdown-engine.js";
 import { createMarkdownLivePreview } from "./markdown-live-preview.js";
 import {
   getNotesFolderStatus,
@@ -73,43 +77,6 @@ function isSplitCapableViewport() {
   return Boolean(window.matchMedia?.(`(min-width: ${SPLIT_MIN_WIDTH}px)`)?.matches);
 }
 
-function getMermaidThemeConfig(paper) {
-  if (paper === "dark" || paper === "night") {
-    return {
-      theme: "dark",
-      themeVariables: {
-        background: "transparent",
-        primaryColor: paper === "night" ? "#1e2228" : "#252932",
-        primaryTextColor: "#e6e8ec",
-        primaryBorderColor: "#485263",
-        lineColor: "#9aa5b5",
-      },
-    };
-  }
-  if (paper === "sepia") {
-    return {
-      theme: "base",
-      themeVariables: {
-        background: "transparent",
-        primaryColor: "#ede4cc",
-        primaryTextColor: "#2b2a24",
-        primaryBorderColor: "#bcae87",
-        lineColor: "#6d634a",
-      },
-    };
-  }
-  return {
-    theme: "base",
-    themeVariables: {
-      background: "transparent",
-      primaryColor: "#eef2f6",
-      primaryTextColor: "#1f242c",
-      primaryBorderColor: "#b7c2d0",
-      lineColor: "#5b6675",
-    },
-  };
-}
-
 function buildReleafHighlightStyle(cm) {
   const t = cm.tags;
   return cm.HighlightStyle.define([
@@ -161,6 +128,9 @@ export class TextEditorController {
     this._wikiTab = "files";
     this._wikiAnnotCandidates = [];
     this._wikiAnnotsLoading = false;
+    this._tableDialogState = null;
+    this._mermaidDialogState = null;
+    this._mermaidActiveIdx = 0;
 
     this._debouncedSaveDraft = debounce(() => this.#persistDraftNow(), DRAFT_DEBOUNCE_MS);
     this._debouncedRenderPreview = debounce(() => this.#renderPreview(), PREVIEW_DEBOUNCE_MS);
@@ -244,10 +214,55 @@ export class TextEditorController {
     document.addEventListener("click", (e) => {
       if (
         !e.target?.closest?.(
-          "#editorInsertMenu, #editorInsertBtn, #editorWikilinkPopover"
+          "#editorInsertMenu, #editorInsertBtn, #editorWikilinkPopover, #editorTablePopover, #editorMermaidPopover"
         )
       ) {
         this.#closePopovers();
+      }
+    });
+
+    // Table mini-dialog controls
+    this.#initTableGrid();
+    $("edTableRowsInput")?.addEventListener("input", () => this.#syncTableDialogPreview());
+    $("edTableColsInput")?.addEventListener("input", () => this.#syncTableDialogPreview());
+    $("edTableCancelBtn")?.addEventListener("click", () => {
+      this.#closeTableDialog();
+      this.view?.focus();
+    });
+    $("edTableInsertBtn")?.addEventListener("click", () => this.#confirmTableDialog());
+    $("editorTablePopover")?.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        this.#closeTableDialog();
+        this.view?.focus();
+      } else if (e.key === "Enter" && e.target?.id !== "edTableCancelBtn") {
+        e.preventDefault();
+        this.#confirmTableDialog();
+      }
+    });
+
+    // Mermaid template picker controls
+    this.#initMermaidList();
+    $("editorMermaidPopover")?.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        this._mermaidActiveIdx = (this._mermaidActiveIdx + 1) % MERMAID_TEMPLATES.length;
+        this.#syncMermaidActive({ focus: true });
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        this._mermaidActiveIdx =
+          (this._mermaidActiveIdx - 1 + MERMAID_TEMPLATES.length) % MERMAID_TEMPLATES.length;
+        this.#syncMermaidActive({ focus: true });
+      } else if (e.key === "Enter") {
+        e.preventDefault();
+        const tpl = MERMAID_TEMPLATES[this._mermaidActiveIdx];
+        if (tpl) this.#confirmMermaidDialog(tpl.id);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        this.#closeMermaidDialog();
+        this.view?.focus();
       }
     });
 
@@ -308,8 +323,8 @@ export class TextEditorController {
       });
       btn.addEventListener("click", () => {
         const fromMenu = Boolean(btn.closest("#editorInsertMenu"));
-        this.applyFormat(btn.dataset.edFmt);
         if (fromMenu) this.#closePopovers();
+        this.applyFormat(btn.dataset.edFmt);
       });
     });
 
@@ -706,9 +721,180 @@ export class TextEditorController {
     this.view.focus();
   }
 
+  #initTableGrid() {
+    const grid = $("edTableGrid");
+    if (!grid || grid.childElementCount > 0) return;
+    const maxR = 6;
+    const maxC = 6;
+    for (let r = 1; r <= maxR; r++) {
+      for (let c = 1; c <= maxC; c++) {
+        const cell = document.createElement("button");
+        cell.type = "button";
+        cell.className = "editor-table-cell";
+        cell.dataset.row = String(r);
+        cell.dataset.col = String(c);
+        cell.setAttribute("aria-label", `${r} ${r === 1 ? "linha" : "linhas"} por ${c} ${c === 1 ? "coluna" : "colunas"}`);
+        cell.addEventListener("pointerenter", () => {
+          const rowsIn = $("edTableRowsInput");
+          const colsIn = $("edTableColsInput");
+          if (rowsIn) rowsIn.value = String(r);
+          if (colsIn) colsIn.value = String(c);
+          this.#syncTableDialogPreview(r, c);
+        });
+        cell.addEventListener("click", () => {
+          this.#confirmTableDialog(r, c);
+        });
+        grid.appendChild(cell);
+      }
+    }
+  }
+
+  #syncTableDialogPreview(overrideRows = null, overrideCols = null) {
+    const rowsRaw = overrideRows ?? Number($("edTableRowsInput")?.value || 3);
+    const colsRaw = overrideCols ?? Number($("edTableColsInput")?.value || 3);
+    const r = Math.max(1, Math.min(20, Math.round(rowsRaw || 3)));
+    const c = Math.max(1, Math.min(10, Math.round(colsRaw || 3)));
+    const hint = $("edTableSizeHint");
+    if (hint) {
+      hint.textContent = `${r} ${r === 1 ? "linha" : "linhas"} × ${c} ${c === 1 ? "coluna" : "colunas"}`;
+    }
+    const grid = $("edTableGrid");
+    if (!grid) return;
+    grid.querySelectorAll(".editor-table-cell").forEach((cell) => {
+      const cr = Number(cell.dataset.row);
+      const cc = Number(cell.dataset.col);
+      cell.classList.toggle("is-highlighted", cr <= r && cc <= c);
+    });
+  }
+
+  openTableDialog() {
+    if (!this.view || this.activeDoc?.kind !== "md") return;
+    const pop = $("editorTablePopover");
+    if (!pop) return;
+    const sel = this.view.state.selection.main;
+    this.#closePopovers();
+    this._tableDialogState = { from: sel.from, to: sel.to };
+    const rowsIn = $("edTableRowsInput");
+    const colsIn = $("edTableColsInput");
+    if (rowsIn) rowsIn.value = "3";
+    if (colsIn) colsIn.value = "3";
+    this.#initTableGrid();
+    this.#syncTableDialogPreview(3, 3);
+    pop.hidden = false;
+    requestAnimationFrame(() => rowsIn?.focus());
+  }
+
+  #closeTableDialog() {
+    const pop = $("editorTablePopover");
+    if (pop && !pop.hidden) {
+      pop.hidden = true;
+      this._tableDialogState = null;
+      return true;
+    }
+    return false;
+  }
+
+  #confirmTableDialog(overrideRows = null, overrideCols = null) {
+    const rows = overrideRows ?? Number($("edTableRowsInput")?.value || 3);
+    const cols = overrideCols ?? Number($("edTableColsInput")?.value || 3);
+    const st = this._tableDialogState;
+    this.#closeTableDialog();
+    if (!this.view || !st) return;
+    const src = this.view.state.doc.toString();
+    const res = insertMarkdownBlock(src, st.from, st.to, buildMarkdownTable(rows, cols), {
+      selectText: "Coluna 1",
+    });
+    this.view.dispatch({
+      changes: { from: 0, to: src.length, insert: res.text },
+      selection: { anchor: res.selectionFrom, head: res.selectionTo },
+    });
+    this.view.focus();
+  }
+
+  #initMermaidList() {
+    const list = $("edMermaidList");
+    if (!list || list.childElementCount > 0) return;
+    MERMAID_TEMPLATES.forEach((tpl, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "editor-mermaid-item";
+      btn.setAttribute("role", "option");
+      btn.dataset.mermaidId = tpl.id;
+      const title = document.createElement("span");
+      title.className = "editor-mermaid-title";
+      title.textContent = tpl.label;
+      const desc = document.createElement("span");
+      desc.className = "editor-mermaid-desc";
+      desc.textContent = tpl.description;
+      btn.append(title, desc);
+      btn.addEventListener("pointerenter", () => {
+        this._mermaidActiveIdx = idx;
+        this.#syncMermaidActive();
+      });
+      btn.addEventListener("click", () => this.#confirmMermaidDialog(tpl.id));
+      list.appendChild(btn);
+    });
+  }
+
+  #syncMermaidActive({ focus = false } = {}) {
+    const list = $("edMermaidList");
+    if (!list) return;
+    list.querySelectorAll(".editor-mermaid-item").forEach((el, idx) => {
+      const active = idx === this._mermaidActiveIdx;
+      el.classList.toggle("is-selected", active);
+      el.setAttribute("aria-selected", String(active));
+      if (active) {
+        el.scrollIntoView({ block: "nearest" });
+        if (focus) el.focus();
+      }
+    });
+  }
+
+  openMermaidDialog() {
+    if (!this.view || this.activeDoc?.kind !== "md") return;
+    const pop = $("editorMermaidPopover");
+    if (!pop) return;
+    const sel = this.view.state.selection.main;
+    this.#closePopovers();
+    this._mermaidDialogState = { from: sel.from, to: sel.to };
+    this._mermaidActiveIdx = 0;
+    this.#initMermaidList();
+    pop.hidden = false;
+    requestAnimationFrame(() => this.#syncMermaidActive({ focus: true }));
+  }
+
+  #closeMermaidDialog() {
+    const pop = $("editorMermaidPopover");
+    if (pop && !pop.hidden) {
+      pop.hidden = true;
+      this._mermaidDialogState = null;
+      return true;
+    }
+    return false;
+  }
+
+  #confirmMermaidDialog(templateId) {
+    const st = this._mermaidDialogState;
+    this.#closeMermaidDialog();
+    if (!this.view || !st) return;
+    const src = this.view.state.doc.toString();
+    const res = insertMarkdownBlock(src, st.from, st.to, buildMermaidBlock(templateId));
+    this.view.dispatch({
+      changes: { from: 0, to: src.length, insert: res.text },
+      selection: { anchor: res.selectionFrom, head: res.selectionTo },
+    });
+    this.view.focus();
+  }
+
   #closePopovers() {
     let closed = false;
     if (this.#closeWikilinkPicker()) {
+      closed = true;
+    }
+    if (this.#closeTableDialog()) {
+      closed = true;
+    }
+    if (this.#closeMermaidDialog()) {
       closed = true;
     }
     const insertMenu = $("editorInsertMenu");
@@ -1326,6 +1512,14 @@ export class TextEditorController {
       this.openWikilinkPicker();
       return;
     }
+    if (action === "table") {
+      this.openTableDialog();
+      return;
+    }
+    if (action === "mermaid") {
+      this.openMermaidDialog();
+      return;
+    }
     const sel = this.view.state.selection.main;
     const src = this.view.state.doc.toString();
     const res = applyMarkdownFormat(src, sel.from, sel.to, action);
@@ -1443,20 +1637,31 @@ export class TextEditorController {
         if (token !== this._previewToken) return;
         const paper = resolvePaperForDoc(this.activeDoc) || S.paper || "original";
         mermaid.initialize({ startOnLoad: false, securityLevel: "strict", ...getMermaidThemeConfig(paper) });
-        const blocks = [...container.querySelectorAll(".md-mermaid-block")];
+        const blocks = [...container.querySelectorAll('.md-code-block[data-md-mermaid="1"]')];
         for (const blk of blocks) {
-          const srcEl = blk.querySelector("code");
+          const srcEl = blk.querySelector("pre code");
           const code = srcEl?.textContent?.trim() || "";
           if (!code) continue;
+          const renderId = `ed-mmd-${++this._mermaidSeq}`;
           try {
-            const { svg } = await mermaid.render(`ed-mmd-${++this._mermaidSeq}`, code);
+            const result = await mermaid.render(renderId, code);
             if (token !== this._previewToken) return;
+            const svg = typeof result === "string" ? result : result?.svg || "";
+            if (!svg) continue;
             const out = document.createElement("div");
-            out.className = "md-mermaid-canvas";
+            out.className = "md-mermaid-canvas rf-scroll-wrap";
+            out.setAttribute("role", "img");
+            out.setAttribute("aria-label", "Diagrama");
             out.innerHTML = svg;
             const pre = blk.querySelector("pre");
             if (pre) pre.replaceWith(out);
+            blk.classList.add("is-mermaid-rendered");
+            polishMermaidSvg(out);
+            const langBadge = blk.querySelector(".md-code-lang");
+            if (langBadge) langBadge.textContent = "Diagrama";
           } catch {
+            document.getElementById(`d${renderId}`)?.remove();
+            document.getElementById(renderId)?.remove();
             // leave readable source block
           }
         }

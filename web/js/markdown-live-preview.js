@@ -1,6 +1,6 @@
 /** Obsidian-style Live Preview extension for CodeMirror 6 (.md documents). */
 
-import { renderMarkdownDocument } from "./markdown-engine.js";
+import { getMermaidThemeConfig, polishMermaidSvg, renderMarkdownDocument } from "./markdown-engine.js";
 import { getNotesFolderStatus, resolveVaultImageUrl } from "./markdown-vault.js";
 import { ensureKaTeX, ensureMermaid } from "./vendor-loader.js";
 
@@ -208,43 +208,6 @@ export function isRangeTouchedBySelection(from, to, selectionRanges, doc) {
   return false;
 }
 
-function getMermaidThemeConfig(paper) {
-  if (paper === "dark" || paper === "night") {
-    return {
-      theme: "dark",
-      themeVariables: {
-        background: "transparent",
-        primaryColor: paper === "night" ? "#1e2228" : "#252932",
-        primaryTextColor: "#e6e8ec",
-        primaryBorderColor: "#485263",
-        lineColor: "#9aa5b5",
-      },
-    };
-  }
-  if (paper === "sepia") {
-    return {
-      theme: "base",
-      themeVariables: {
-        background: "transparent",
-        primaryColor: "#ede4cc",
-        primaryTextColor: "#2b2a24",
-        primaryBorderColor: "#bcae87",
-        lineColor: "#6d634a",
-      },
-    };
-  }
-  return {
-    theme: "base",
-    themeVariables: {
-      background: "transparent",
-      primaryColor: "#eef2f6",
-      primaryTextColor: "#1f242c",
-      primaryBorderColor: "#b7c2d0",
-      lineColor: "#5b6675",
-    },
-  };
-}
-
 let mermaidWidgetSeq = 0;
 
 /**
@@ -318,19 +281,30 @@ export function createMarkdownLivePreview(cm, options = {}) {
               securityLevel: "strict",
               ...getMermaidThemeConfig(getPaper()),
             });
-            const blocks = [...wrap.querySelectorAll(".md-mermaid-block")];
+            const blocks = [...wrap.querySelectorAll('.md-code-block[data-md-mermaid="1"]')];
             for (const blk of blocks) {
-              const code = blk.querySelector("code")?.textContent?.trim() || "";
+              const code = blk.querySelector("pre code")?.textContent?.trim() || "";
               if (!code) continue;
+              const renderId = `lp-mmd-${++mermaidWidgetSeq}`;
               try {
-                const { svg } = await mermaid.render(`lp-mmd-${++mermaidWidgetSeq}`, code);
+                const result = await mermaid.render(renderId, code);
                 if (!wrap.isConnected) return;
+                const svg = typeof result === "string" ? result : result?.svg || "";
+                if (!svg) continue;
                 const out = document.createElement("div");
-                out.className = "md-mermaid-canvas";
+                out.className = "md-mermaid-canvas rf-scroll-wrap";
+                out.setAttribute("role", "img");
+                out.setAttribute("aria-label", "Diagrama");
                 out.innerHTML = svg;
                 const pre = blk.querySelector("pre");
                 if (pre) pre.replaceWith(out);
+                blk.classList.add("is-mermaid-rendered");
+                polishMermaidSvg(out);
+                const langBadge = blk.querySelector(".md-code-lang");
+                if (langBadge) langBadge.textContent = "Diagrama";
               } catch {
+                document.getElementById(`d${renderId}`)?.remove();
+                document.getElementById(renderId)?.remove();
                 // Leave readable code fallback
               }
             }

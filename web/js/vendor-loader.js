@@ -95,7 +95,7 @@ export async function ensureKaTeX() {
 export async function ensureMermaid() {
   if (!globalThis.mermaid) {
     try {
-      await loadClassicScript("./vendor/optional/mermaid/mermaid.min.js");
+      await loadClassicScript("./vendor/optional/mermaid/mermaid.min.js?v=11.17.2");
     } catch {
       throw new Error("Não foi possível carregar o renderizador de diagramas local.");
     }

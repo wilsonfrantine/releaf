@@ -5,8 +5,12 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
+  MERMAID_TEMPLATES,
   applyMarkdownFormat,
+  buildMarkdownTable,
+  buildMermaidBlock,
   extractEditorStats,
+  insertMarkdownBlock,
   isEditableDoc,
   isEditableKind,
   rankWikilinkCandidates,
@@ -312,7 +316,7 @@ test("structural wiring: CodeMirror is lazy-only in sw.js and editor UI elements
 
   assert.ok(loader.includes("export async function ensureCodeMirror()"));
   assert.ok(sw.includes('"./vendor/optional/codemirror/codemirror.min.mjs"'));
-  assert.ok(sw.includes('OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v2"'));
+  assert.ok(sw.includes('OPTIONAL_VENDOR_CACHE = "releaf-vendor-opt-v3"'));
   assert.ok(sw.includes('"./js/editor-reanchor.js"'));
   assert.ok(sw.includes('"./js/markdown-live-preview.js"'));
   assert.ok(sw.includes('"./js/text-editor.js"'));
@@ -350,6 +354,14 @@ test("structural wiring: CodeMirror is lazy-only in sw.js and editor UI elements
     "edWikiTabAnnotsBtn",
     "editorWikilinkInput",
     "editorWikilinkList",
+    "editorTablePopover",
+    "edTableGrid",
+    "edTableRowsInput",
+    "edTableColsInput",
+    "edTableCancelBtn",
+    "edTableInsertBtn",
+    "editorMermaidPopover",
+    "edMermaidList",
     "readEditBtn",
     "pillEditDocBtn",
     "editorUnsavedModal",
@@ -372,4 +384,47 @@ test("structural wiring: CodeMirror is lazy-only in sw.js and editor UI elements
     wsIdx > 0 && fmtIdx > wsIdx && paneIdx > fmtIdx,
     "#editorFormatBar must sit inside #editorWorkspace before #editorPane"
   );
+  assert.ok(html.includes('data-ed-fmt="table"'), "#editorInsertMenu must include Tabela action");
+  assert.ok(html.includes('data-ed-fmt="mermaid"'), "#editorInsertMenu must include Diagrama action");
+
+  const lpSrc = fs.readFileSync(path.join(rootDir, "web/js/markdown-live-preview.js"), "utf8");
+  const edSrc = fs.readFileSync(path.join(rootDir, "web/js/text-editor.js"), "utf8");
+  assert.ok(!lpSrc.includes(".md-mermaid-block"), "Live Preview must query .md-code-block[data-md-mermaid=\"1\"]");
+  assert.ok(!edSrc.includes(".md-mermaid-block"), "Split Preview must query .md-code-block[data-md-mermaid=\"1\"]");
+  assert.ok(lpSrc.includes('data-md-mermaid="1"'));
+  assert.ok(edSrc.includes('data-md-mermaid="1"'));
+});
+
+test("buildMarkdownTable, buildMermaidBlock, and insertMarkdownBlock generate clean GFM/Mermaid blocks", () => {
+  const tbl = buildMarkdownTable(2, 4);
+  const lines = tbl.split("\n");
+  assert.equal(lines.length, 4); // header + sep + 2 data rows
+  assert.equal(lines[0], "| Coluna 1 | Coluna 2 | Coluna 3 | Coluna 4 |");
+  assert.equal(lines[1], "| --- | --- | --- | --- |");
+  assert.equal(lines[2], "|   |   |   |   |");
+
+  // Clamping bounds
+  assert.equal(buildMarkdownTable(0, 99).split("\n").length, 3 + 2); // 0 -> default 3 rows -> 5 lines
+  assert.equal(buildMarkdownTable(25, 1).split("\n").length, 22); // clamped to 20 rows + header + sep
+
+  // Mermaid templates
+  assert.ok(MERMAID_TEMPLATES.length >= 6);
+  for (const tpl of MERMAID_TEMPLATES) {
+    const block = buildMermaidBlock(tpl.id);
+    assert.ok(block.startsWith("```mermaid\n"), `${tpl.id} must open with \`\`\`mermaid`);
+    assert.ok(block.endsWith("\n```"), `${tpl.id} must close with \`\`\``);
+  }
+  assert.equal(buildMermaidBlock("unknown"), buildMermaidBlock("flowchart"));
+
+  // insertMarkdownBlock surrounding blank lines and selectText
+  const res = insertMarkdownBlock("Antes\nDepois", 5, 5, buildMarkdownTable(1, 2), { selectText: "Coluna 1" });
+  assert.ok(res.text.startsWith("Antes\n\n| Coluna 1 | Coluna 2 |"));
+  assert.ok(res.text.endsWith("\n\nDepois"));
+  assert.equal(res.text.slice(res.selectionFrom, res.selectionTo), "Coluna 1");
+
+  // Fallback via applyMarkdownFormat
+  const fmtTable = applyMarkdownFormat("", 0, 0, "table");
+  assert.equal(fmtTable.text.slice(fmtTable.selectionFrom, fmtTable.selectionTo), "Coluna 1");
+  const fmtMermaid = applyMarkdownFormat("", 0, 0, "mermaid");
+  assert.ok(fmtMermaid.text.includes("flowchart TD"));
 });

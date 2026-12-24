@@ -522,7 +522,208 @@ export function applyMarkdownFormat(text, from, to, action) {
         selectionTo: selFrom + inner.length,
       };
     }
+    case "table":
+      return insertMarkdownBlock(src, start, end, buildMarkdownTable(3, 3), { selectText: "Coluna 1" });
+    case "mermaid":
+      return insertMarkdownBlock(src, start, end, buildMermaidBlock("flowchart"));
     default:
       return { text: src, selectionFrom: start, selectionTo: end };
   }
+}
+
+export const MERMAID_TEMPLATES = [
+  {
+    id: "flowchart",
+    label: "Fluxograma",
+    description: "Etapas e decisões com cantos suaves",
+    code: [
+      "flowchart TD",
+      "    A([Início]) --> B{Decisão?}",
+      "    B -->|Sim| C(Resultado A)",
+      "    B -->|Não| D(Resultado B)",
+    ].join("\n"),
+  },
+  {
+    id: "handdrawn",
+    label: "Desenhado à mão",
+    description: "Traço de caderno e rascunho leve",
+    code: [
+      "---",
+      "config:",
+      "  look: handDrawn",
+      "  handDrawnSeed: 42",
+      "---",
+      "flowchart TD",
+      "    A([Ideia]) --> B(Rascunho)",
+      "    B --> C{Ficou bom?}",
+      "    C -->|Sim| D([Publicar])",
+      "    C -->|Ajustar| B",
+    ].join("\n"),
+  },
+  {
+    id: "semantic",
+    label: "Fluxograma semântico",
+    description: "Cores por significado (entrada, alerta, concluído)",
+    code: [
+      "flowchart LR",
+      "    A([Entrada]):::inicio --> B(Em análise):::etapa",
+      "    B --> C{Aprovado?}:::decisao",
+      "    C -->|Sim| D([Concluído]):::ok",
+      "    C -->|Revisar| B",
+      "    classDef inicio fill:#eaf4ef,stroke:#1d865a,color:#173d2d,stroke-width:1.2px",
+      "    classDef etapa fill:#f3f1eb,stroke:#9aa2b0,color:#2b3036,stroke-width:1.2px",
+      "    classDef decisao fill:#f8f0df,stroke:#c78336,color:#4a3518,stroke-width:1.2px",
+      "    classDef ok fill:#dff3ea,stroke:#1d865a,color:#123828,stroke-width:1.2px",
+    ].join("\n"),
+  },
+  {
+    id: "blueprint",
+    label: "Blueprint técnico",
+    description: "Visual esquemático para arquitetura e fluxos",
+    code: [
+      "flowchart LR",
+      "    A([Cliente]):::bp --> B(API):::bp",
+      "    B --> C[(Banco)]:::bpDb",
+      "    B -.-> D(Cache):::bpSoft",
+      "    classDef bp fill:#e8f0f7,stroke:#3c6e96,color:#1e3a52,stroke-width:1.2px",
+      "    classDef bpDb fill:#dde9f4,stroke:#2f5c80,color:#183044,stroke-width:1.2px",
+      "    classDef bpSoft fill:#f2f6fa,stroke:#769bb8,color:#2c4861,stroke-width:1.1px,stroke-dasharray:4 3",
+    ].join("\n"),
+  },
+  {
+    id: "sequence",
+    label: "Sequência",
+    description: "Troca de mensagens entre participantes",
+    code: [
+      "sequenceDiagram",
+      "    participant A as Pessoa A",
+      "    participant B as Pessoa B",
+      "    A->>B: Pergunta",
+      "    B-->>A: Resposta",
+    ].join("\n"),
+  },
+  {
+    id: "mindmap",
+    label: "Mapa mental",
+    description: "Ideia central com ramificações",
+    code: [
+      "mindmap",
+      "  root((Tema central))",
+      "    Ideia 1",
+      "      Detalhe A",
+      "      Detalhe B",
+      "    Ideia 2",
+      "      Detalhe C",
+    ].join("\n"),
+  },
+  {
+    id: "timeline",
+    label: "Linha do tempo",
+    description: "Eventos em ordem cronológica",
+    code: [
+      "timeline",
+      "    title Linha do tempo",
+      "    2024 : Etapa inicial",
+      "    2025 : Desenvolvimento",
+      "    2026 : Conclusão",
+    ].join("\n"),
+  },
+  {
+    id: "pie",
+    label: "Gráfico de pizza",
+    description: "Proporções e percentuais",
+    code: [
+      "pie showData",
+      "    title Distribuição",
+      '    "Categoria A" : 45',
+      '    "Categoria B" : 35',
+      '    "Categoria C" : 20',
+    ].join("\n"),
+  },
+  {
+    id: "state",
+    label: "Estados",
+    description: "Transições entre fases de um processo",
+    code: [
+      "stateDiagram-v2",
+      "    [*] --> Rascunho",
+      "    Rascunho --> Revisão",
+      "    Revisão --> Publicado",
+      "    Publicado --> [*]",
+    ].join("\n"),
+  },
+  {
+    id: "er",
+    label: "Entidades e relações",
+    description: "Estrutura de dados e vínculos",
+    code: [
+      "erDiagram",
+      "    LEITOR ||--o{ NOTA : escreve",
+      "    LIVRO ||--o{ NOTA : recebe",
+    ].join("\n"),
+  },
+];
+
+export function buildMarkdownTable(rows = 3, cols = 3) {
+  const safeRows = Math.max(1, Math.min(20, Math.round(Number(rows) || 3)));
+  const safeCols = Math.max(1, Math.min(10, Math.round(Number(cols) || 3)));
+  const headers = Array.from({ length: safeCols }, (_, i) => `Coluna ${i + 1}`);
+  const sep = Array.from({ length: safeCols }, () => "---");
+  const emptyRow = Array.from({ length: safeCols }, () => " ");
+  const lines = [
+    `| ${headers.join(" | ")} |`,
+    `| ${sep.join(" | ")} |`,
+    ...Array.from({ length: safeRows }, () => `| ${emptyRow.join(" | ")} |`),
+  ];
+  return lines.join("\n");
+}
+
+export function buildMermaidBlock(templateId = "flowchart") {
+  const tpl = MERMAID_TEMPLATES.find((t) => t.id === templateId) || MERMAID_TEMPLATES[0];
+  return `\`\`\`mermaid\n${tpl.code}\n\`\`\``;
+}
+
+export function insertMarkdownBlock(text, from, to, blockText, { selectText = "" } = {}) {
+  const src = String(text ?? "");
+  const start = Math.max(0, Math.min(src.length, Number(from) || 0));
+  const end = Math.max(start, Math.min(src.length, Number(to) || 0));
+  const block = String(blockText ?? "");
+
+  const prefix =
+    start === 0
+      ? ""
+      : src.slice(0, start).endsWith("\n\n")
+        ? ""
+        : src[start - 1] === "\n"
+          ? "\n"
+          : "\n\n";
+  const suffix =
+    end === src.length
+      ? ""
+      : src.slice(end).startsWith("\n\n")
+        ? ""
+        : src[end] === "\n"
+          ? "\n"
+          : "\n\n";
+
+  const inserted = `${prefix}${block}${suffix}`;
+  const nextText = src.slice(0, start) + inserted + src.slice(end);
+  const blockStart = start + prefix.length;
+
+  if (selectText) {
+    const rel = block.indexOf(selectText);
+    if (rel >= 0) {
+      return {
+        text: nextText,
+        selectionFrom: blockStart + rel,
+        selectionTo: blockStart + rel + selectText.length,
+      };
+    }
+  }
+  const cursor = blockStart + block.length;
+  return {
+    text: nextText,
+    selectionFrom: cursor,
+    selectionTo: cursor,
+  };
 }

@@ -586,13 +586,162 @@
 .reflow-content .md-mermaid-canvas svg {
   max-width: 100%;
   height: auto;
+  font-family: var(--font-sans);
+}
+.reflow-content .md-mermaid-canvas svg .node rect,
+.reflow-content .md-mermaid-canvas svg .entityBox {
+  rx: 10px;
+  ry: 10px;
+  stroke-width: 1.15px;
+  filter: drop-shadow(0 1px 2px rgba(29, 45, 38, 0.055));
+}
+.reflow-content .md-mermaid-canvas svg .node polygon,
+.reflow-content .md-mermaid-canvas svg .node circle {
+  stroke-width: 1.15px;
+  filter: drop-shadow(0 1px 2px rgba(29, 45, 38, 0.055));
+}
+.reflow-content .md-mermaid-canvas svg .relationshipLine {
+  stroke-width: 1.4px;
+}
+.reflow-content .md-mermaid-canvas svg marker circle {
+  fill: var(--rf-bg, #f7f6f2);
 }
 .reflow-content .md-mermaid-canvas svg .edgePath .path {
+  stroke-width: 1.4px;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+.reflow-content .md-mermaid-canvas svg .nodeLabel,
+.reflow-content .md-mermaid-canvas svg .entityLabel {
+  font-weight: 500;
+  letter-spacing: -0.005em;
+}
+.reflow-content .md-mermaid-canvas svg .edgeLabel {
+  font-size: 11.5px;
+  font-weight: 500;
+}
+.reflow-content .md-mermaid-canvas svg .edgeLabel foreignObject {
+  overflow: visible;
+}
+.reflow-content .md-mermaid-canvas svg .edgeLabel .labelBkg {
+  background: var(--rf-bg, #f7f6f2) !important;
+  color: var(--rf-ink-muted, #525760) !important;
+  border-radius: 999px;
+  padding: 2px 8px;
+  margin-left: -8px;
+  margin-top: -2px;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+.reflow-content .md-mermaid-canvas svg .edgeLabel .edgeLabel {
+  background: transparent !important;
+  color: var(--rf-ink-muted, #525760) !important;
+}
+.reflow-content .md-mermaid-canvas svg .edgeLabel rect {
+  opacity: 0 !important;
+}
+.reflow-content .md-mermaid-canvas svg .arrowMarkerPath {
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(0.84);
+}
 .reflow-content .md-mermaid-canvas svg .cluster rect {
+  rx: 14px;
+  ry: 14px;
+  stroke-width: 1px;
+}
+.reflow-content .md-mermaid-canvas svg .actor {
   rx: 10px;
+  ry: 10px;
+  stroke-width: 1.15px;
+}
+.reflow-content .md-mermaid-canvas svg .note {
+  rx: 10px;
+  ry: 10px;
+  stroke-width: 1.1px;
+}
+/* Mindmap: thinner, clearer connectors and soft cards */
+.reflow-content .md-mermaid-canvas svg path[class*="section-edge"],
+.reflow-content .md-mermaid-canvas svg path[class*="edge-depth"] {
+  stroke-width: 2.2px !important;
+  stroke-linecap: round;
+  opacity: 0.78;
+}
+.reflow-content .md-mermaid-canvas svg .mindmap-node rect,
+.reflow-content .md-mermaid-canvas svg .mindmap-node path.node-bkg {
+  rx: 10px;
+  ry: 10px;
+  stroke: rgba(35, 37, 40, 0.14);
+  stroke-width: 1px;
+}
+[data-paper="dark"] .reflow-content .md-mermaid-canvas svg .mindmap-node rect,
+[data-paper="dark"] .reflow-content .md-mermaid-canvas svg .mindmap-node path.node-bkg,
+[data-paper="night"] .reflow-content .md-mermaid-canvas svg .mindmap-node rect,
+[data-paper="night"] .reflow-content .md-mermaid-canvas svg .mindmap-node path.node-bkg {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+
+/* Timeline: clean editorial horizontal axis with milestone dots (no clunky boxes or dangling arrows) */
+.reflow-content .md-mermaid-canvas svg.releaf-tl-polished .node-bkg {
+  fill: transparent !important;
+  stroke: none !important;
+  filter: none !important;
+}
+.reflow-content .md-mermaid-canvas svg.releaf-tl-polished .node-line,
+.reflow-content .md-mermaid-canvas svg.releaf-tl-polished line[class*="node-line-"] {
+  stroke: transparent !important;
+  opacity: 0 !important;
+}
+.reflow-content .md-mermaid-canvas svg.releaf-tl-polished .releaf-tl-year {
+  font-weight: 600 !important;
+  font-size: 17.5px !important;
+  fill: var(--rf-ink, #232528) !important;
+}
+.reflow-content .md-mermaid-canvas svg.releaf-tl-polished .releaf-tl-desc {
+  font-weight: 400 !important;
+  font-size: 15px !important;
+  fill: var(--rf-ink-muted, #525760) !important;
+}
+.reflow-content .md-mermaid-canvas svg.releaf-tl-polished .lineWrapper marker path {
+  opacity: 0 !important;
+}
+.reflow-content .md-mermaid-canvas svg .releaf-tl-axis,
+.reflow-content .md-mermaid-canvas svg .lineWrapper line {
+  stroke: var(--rf-ink-muted, #525760) !important;
+  stroke-width: 1.5px !important;
+  opacity: 0.65;
+}
+.reflow-content .md-mermaid-canvas svg.releaf-tl-polished .releaf-tl-tick {
+  marker-end: none !important;
+  stroke: var(--rf-border-strong, rgba(35, 37, 40, 0.22)) !important;
+  stroke-width: 1.15px !important;
+  opacity: 0.65;
+}
+.reflow-content .md-mermaid-canvas svg.releaf-tl-polished .releaf-tl-dot {
+  fill: var(--accent, #1d865a);
+  stroke: var(--rf-bg, #f7f6f2);
+  stroke-width: 2px;
+}
+
+.reflow-content .md-mermaid-canvas svg .pieCircle {
+  stroke-width: 1.5px;
+  stroke: var(--rf-bg, #f7f6f2);
+}
+.reflow-content .md-mermaid-canvas svg .pieOuterCircle {
+  stroke-width: 1px;
+  stroke: var(--rf-border, rgba(35, 37, 40, 0.14));
+}
+[data-paper="night"] .reflow-content .md-mermaid-canvas svg .node rect,
+[data-paper="night"] .reflow-content .md-mermaid-canvas svg .entityBox,
+[data-paper="night"] .reflow-content .md-mermaid-canvas svg .node polygon,
+[data-paper="night"] .reflow-content .md-mermaid-canvas svg .node circle {
+  filter: none;
+}
+[data-paper="night"] .reflow-content .md-mermaid-canvas svg .pieCircle {
+  stroke: #000000;
+}
+[data-paper="night"] .reflow-content .md-mermaid-canvas svg .pieOuterCircle {
+  stroke: rgba(255, 255, 255, 0.12);
 }
 .reflow-content .md-code-block.is-mermaid-rendered:not(.is-mermaid-source) pre {
   display: none;
