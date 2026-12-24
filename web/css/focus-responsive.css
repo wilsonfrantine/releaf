@@ -432,7 +432,8 @@
   }
 }
 @media (min-width: 1025px) {
-  .workspace[data-mode="read"] .sidebar {
+  .workspace[data-mode="read"] .sidebar,
+  .workspace[data-mode="read"] .inspector {
     padding-top: var(--topbar-h);
   }
 }
@@ -443,6 +444,10 @@
   z-index: 62;
   background: rgba(0, 0, 0, 0.22);
   backdrop-filter: blur(1.5px);
+}
+#inspectorBackdrop {
+  background: rgba(0, 0, 0, 0.14);
+  backdrop-filter: none;
 }
 #libSettingsBackdrop {
   z-index: 88;
@@ -646,35 +651,6 @@
   }
 }
 
-/* Unified full-height glass side-sheet for Read Mode Preferences (matching ⋮ / context menus & Home Settings) */
-@media (min-width: 769px) {
-  .workspace[data-mode="read"] .inspector {
-    position: fixed;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 66;
-    width: min(332px, 92vw);
-    padding-top: env(safe-area-inset-top);
-    border-left: 1px solid var(--border);
-    border-radius: 16px 0 0 16px;
-    background: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
-    backdrop-filter: blur(22px) saturate(1.25);
-    box-shadow: var(--shadow-float);
-    transform: translateX(0);
-    transition: transform 0.2s var(--ease), opacity 0.18s var(--ease), visibility 0.18s;
-  }
-  .workspace[data-mode="read"].inspector-closed .inspector {
-    transform: translateX(105%);
-    pointer-events: none;
-    visibility: hidden;
-    opacity: 0;
-  }
-  .workspace[data-mode="read"] #inspectorResizer {
-    display: none;
-  }
-}
-
 @media (max-width: 768px), (pointer: coarse) {
   .hide-touch { display: none !important; }
   .shortcut-hint,
@@ -798,8 +774,8 @@
     border-left: 0;
     border-top: 1px solid var(--border-strong);
     border-radius: 16px 16px 0 0;
-    background: color-mix(in srgb, var(--bg-elevated) 96%, transparent);
-    backdrop-filter: blur(22px) saturate(1.25);
+    background: var(--bg-surface);
+    backdrop-filter: none;
     padding-bottom: env(safe-area-inset-bottom);
     transform: translateY(0);
   }

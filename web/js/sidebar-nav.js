@@ -630,7 +630,7 @@ export function createSidebarNav({
       btn.setAttribute("aria-expanded", String(open));
     }
     const backdrop = $("inspectorBackdrop");
-    if (backdrop) backdrop.hidden = !(open && (S.mode === "read" || !isDesktopWide()));
+    if (backdrop) backdrop.hidden = !(open && !isDesktopWide());
   }
 
   return {

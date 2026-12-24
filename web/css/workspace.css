@@ -179,12 +179,6 @@
 .workspace.sidebar-closed.inspector-closed .ws-body {
   grid-template-columns: 0px minmax(0, 1fr) 0px;
 }
-.workspace[data-mode="read"] .ws-body {
-  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 0px;
-}
-.workspace[data-mode="read"].sidebar-closed .ws-body {
-  grid-template-columns: 0px minmax(0, 1fr) 0px;
-}
 
 /* ── Left Sidebar ──────────────────────────────────────────────────────── */
 .sidebar {
