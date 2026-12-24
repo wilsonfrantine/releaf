@@ -70,7 +70,7 @@ export function bindAppEvents(ctx) {
   });
   $("themeCycleBtn").onclick = () => ctx.cycleTheme();
   document.querySelectorAll("[data-theme-pick]").forEach((btn) => {
-    btn.onclick = () => ctx.syncTheme(btn.dataset.themePick);
+    btn.onclick = () => ctx.syncTheme(btn.dataset.themePick, { notifyIfNightActive: true });
   });
   ctx.syncAccent(S.accent);
   document.querySelectorAll("[data-accent-pick]").forEach((btn) => {
@@ -143,7 +143,6 @@ export function bindAppEvents(ctx) {
   });
   ctx.onCloudBindingsReady(cloudUI);
 
-  const drop = $("drop");
   const fileInput = $("fileInput");
   fileInput.onchange = () => {
     const files = [...fileInput.files];
@@ -156,35 +155,18 @@ export function bindAppEvents(ctx) {
     ctx.setPickerPurpose("default");
   });
 
-  drop?.addEventListener("click", (e) => {
-    ctx.setPickerPurpose("default");
-    ctx.syncHomeCards();
-    if (supportsFileSystemAccess()) {
-      e.preventDefault();
-      ctx.openFilePicker("default");
-    }
-  });
-  drop?.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      ctx.openFilePicker();
-    }
-  });
-
   const homeView = $("viewHome");
   let homeDragDepth = 0;
   const hasDraggedFiles = (e) => e.dataTransfer?.types && [...e.dataTransfer.types].includes("Files");
   const resetHomeDrag = () => {
     homeDragDepth = 0;
     homeView?.classList.remove("is-drag-active");
-    drop?.classList.remove("is-hot");
   };
   homeView?.addEventListener("dragenter", (e) => {
     if (!hasDraggedFiles(e)) return;
     e.preventDefault();
     homeDragDepth++;
     homeView.classList.add("is-drag-active");
-    drop?.classList.add("is-hot");
   });
   homeView?.addEventListener("dragover", (e) => {
     if (!hasDraggedFiles(e)) return;
@@ -427,9 +409,6 @@ export function bindAppEvents(ctx) {
   $("pdfFinishDismissBtn")?.addEventListener("click", () => {
     ctx.dismissCurrentFinish();
     ctx.hideFinishFeedback();
-  });
-  $("homeWelcomeGuideBtn")?.addEventListener("click", () => {
-    ctx.openAppDocGuide("primeiros-passos");
   });
   $("homeFooterManualBtn")?.addEventListener("click", () => ctx.openAppDocGuide("manual"));
   $("settingsManualBtn")?.addEventListener("click", () => ctx.openAppDocGuide("manual"));

@@ -116,11 +116,42 @@ test("applyPaper and resolvePaperForDoc isolate paper per engine without overwri
     assert.equal(resolvePaperForDoc(txtDoc), "dark");
     assert.equal(resolvePaperForDoc(pdfDoc), "night");
     assert.equal(resolvePaperForDoc(null), "original");
+
+    // Global paper update from Home clears per-engine overrides so all formats honor the new choice
+    applyPaper("sepia", { persistGlobal: false, clearEngineOverrides: true });
+    assert.equal(S.defaultPaper, "sepia");
+    assert.deepEqual(S.enginePapers, {});
+    assert.equal(resolvePaperForDoc(epubDoc), "sepia");
+    assert.equal(resolvePaperForDoc(mdDoc), "sepia");
+    assert.equal(resolvePaperForDoc(pdfDoc), "sepia");
   } finally {
     S.defaultPaper = prevDefault;
     S.enginePapers = prevEngine;
     S.paper = prevPaper;
   }
+});
+
+test("theme and paper remain decoupled in CSS and reader.setPaper never clobbers global default", () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const readerJs = fs.readFileSync(path.resolve(here, "../../web/js/reader.js"), "utf8");
+  const focusCss = fs.readFileSync(path.resolve(here, "../../web/css/focus-responsive.css"), "utf8");
+  const tokensCss = fs.readFileSync(path.resolve(here, "../../web/css/tokens.css"), "utf8");
+  const reflowCss = fs.readFileSync(path.resolve(here, "../../web/css/reader-reflow.css"), "utf8");
+
+  assert.doesNotMatch(readerJs, /setPaper\([^)]*\)\s*\{\s*applyPaper\(/, "reader.setPaper must not clobber global paper via applyPaper()");
+  assert.doesNotMatch(focusCss, /\.workspace\[data-mode="read"\]\[data-paper="dark"\]\s*\{/, "dark paper must not override workspace UI theme tokens");
+  assert.doesNotMatch(focusCss, /\.workspace\[data-mode="read"\]\[data-paper="sepia"\]\s+\.reader-scroll/, "sepia paper must not override PDF canvas background");
+  assert.doesNotMatch(focusCss, /\.workspace\[data-mode="read"\]\[data-paper="dark"\]\s+\.reader-scroll/, "dark paper must not override PDF canvas background");
+  assert.match(focusCss, /\.workspace\[data-mode="read"\]\[data-paper="night"\]\s*\{/, "night (AMOLED) paper must fuse workspace chrome to pure black");
+  assert.doesNotMatch(tokensCss, /:root\[data-read-paper="dark"\]/, "tokens.css must not override :root --bg-app for dark paper");
+  assert.match(tokensCss, /:root\[data-read-paper="night"\]/, "tokens.css must override :root --bg-app for night (AMOLED) paper");
+
+  const sepiaBlock = reflowCss.match(/\.reflow-view\[data-paper="sepia"\][\s\S]*?\}/)?.[0] || "";
+  const darkBlock = reflowCss.match(/\.reflow-view\[data-paper="dark"\][\s\S]*?\}/)?.[0] || "";
+  const nightBlock = reflowCss.match(/\.reflow-view\[data-paper="night"\][\s\S]*?\}/)?.[0] || "";
+  assert.doesNotMatch(sepiaBlock, /--rf-canvas:/, "sepia paper must inherit --rf-canvas from active UI theme");
+  assert.doesNotMatch(darkBlock, /--rf-canvas:/, "dark paper must inherit --rf-canvas from active UI theme");
+  assert.match(nightBlock, /--rf-canvas:\s*#000000;/, "night (AMOLED) paper must set --rf-canvas to #000000");
 });
 
 test("documentation guides exist, cross-link with backlinks, and are cached in SW", () => {

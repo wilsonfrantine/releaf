@@ -259,6 +259,25 @@ function buildMoreDotsIcon() {
   return svg;
 }
 
+function buildBrandGlyphSvg(className = "brand-glyph cover-ph-brand") {
+  const svgNs = "http://www.w3.org/2000/svg";
+  const brandSvg = document.createElementNS(svgNs, "svg");
+  brandSvg.setAttribute("class", className);
+  brandSvg.setAttribute("viewBox", "24 82 143 143");
+  brandSvg.setAttribute("aria-hidden", "true");
+  const pFront = document.createElementNS(svgNs, "path");
+  pFront.setAttribute("class", "logo-plane-front");
+  pFront.setAttribute("d", "M 162.15151,87.384024 43.798318,205.73722 l 48.311349,-0.007 c 40.553123,0 69.927573,-29.94601 69.927643,-70.47572 z");
+  const pBack = document.createElementNS(svgNs, "path");
+  pBack.setAttribute("class", "logo-plane-back");
+  pBack.setAttribute("d", "M 43.798728,205.73722 162.15192,87.384024 l -48.31135,0.0067 c -40.553122,1.5e-5 -69.927569,29.946036 -69.927549,70.475826 z");
+  const pVein = document.createElementNS(svgNs, "path");
+  pVein.setAttribute("class", "logo-vein-nib");
+  pVein.setAttribute("d", "m 145.38787,104.14766 -88.70468,80.77574 -12.8842,17.83999 -11.398151,6.44236 -3.468692,11.39764 c 0,0 7.974849,-2.35545 11.397635,-3.46869 l 6.442627,-11.39789 17.839724,-12.88447 z");
+  brandSvg.append(pFront, pBack, pVein);
+  return brandSvg;
+}
+
 function buildCoverNode(item) {
   const kind = item.kind || "pdf";
   const wrap = el("div", "lib-cover");
@@ -274,21 +293,7 @@ function buildCoverNode(item) {
     const iconFmt = ["pdf", "epub", "md", "txt"].includes(kind) ? kind : "txt";
     const ph = el("div", "cover-placeholder");
     ph.dataset.kind = iconFmt;
-    const svgNs = "http://www.w3.org/2000/svg";
-    const brandSvg = document.createElementNS(svgNs, "svg");
-    brandSvg.setAttribute("class", "brand-glyph cover-ph-brand");
-    brandSvg.setAttribute("viewBox", "24 82 143 143");
-    brandSvg.setAttribute("aria-hidden", "true");
-    const pFront = document.createElementNS(svgNs, "path");
-    pFront.setAttribute("class", "logo-plane-front");
-    pFront.setAttribute("d", "M 162.15151,87.384024 43.798318,205.73722 l 48.311349,-0.007 c 40.553123,0 69.927573,-29.94601 69.927643,-70.47572 z");
-    const pBack = document.createElementNS(svgNs, "path");
-    pBack.setAttribute("class", "logo-plane-back");
-    pBack.setAttribute("d", "M 43.798728,205.73722 162.15192,87.384024 l -48.31135,0.0067 c -40.553122,1.5e-5 -69.927569,29.946036 -69.927549,70.475826 z");
-    const pVein = document.createElementNS(svgNs, "path");
-    pVein.setAttribute("class", "logo-vein-nib");
-    pVein.setAttribute("d", "m 145.38787,104.14766 -88.70468,80.77574 -12.8842,17.83999 -11.398151,6.44236 -3.468692,11.39764 c 0,0 7.974849,-2.35545 11.397635,-3.46869 l 6.442627,-11.39789 17.839724,-12.88447 z");
-    brandSvg.append(pFront, pBack, pVein);
+    const brandSvg = buildBrandGlyphSvg();
 
     const fmtTag = el("span", "cover-ph-tag", item.formatLabel || iconFmt.toUpperCase());
     fmtTag.dataset.kind = iconFmt;
@@ -302,6 +307,65 @@ function buildCoverNode(item) {
   badge.dataset.kind = kind;
   wrap.appendChild(badge);
   return wrap;
+}
+
+function buildEmptyShelfCards(ctrl) {
+  // 1) Guia rápido (book cover styled identically to a shelf book)
+  const guideCard = el("article", "lib-card lib-card-guide");
+  const guideBtn = el("button", "lib-card-main");
+  guideBtn.type = "button";
+  guideBtn.id = "homeWelcomeGuideBtn";
+  guideBtn.setAttribute("aria-label", "Abrir guia rápido: primeiros passos no Releaf");
+  guideBtn.addEventListener("click", () => {
+    ctrl.onOpenGuide?.("primeiros-passos");
+  });
+
+  const guideCover = el("div", "lib-cover has-placeholder lib-cover-guide");
+  const guidePh = el("div", "cover-placeholder");
+  const lines = el("div", "cover-ph-lines");
+  lines.setAttribute("aria-hidden", "true");
+  lines.append(el("span"), el("span"), el("span"), el("span"));
+  const guideTag = el("span", "cover-ph-tag lib-guide-tag", "GUIA");
+  guidePh.append(lines, buildBrandGlyphSvg("brand-glyph cover-ph-brand"), guideTag);
+  guideCover.appendChild(guidePh);
+
+  const guideBody = el("div", "lib-card-body");
+  guideBody.append(
+    el("h3", "lib-card-title", "Guia rápido"),
+    el("p", "lib-card-author", "Primeiros passos no Releaf"),
+  );
+  guideBtn.append(guideCover, guideBody);
+  guideCard.appendChild(guideBtn);
+
+  // 2) Adicionar documento (book-sized + slot)
+  const addCard = el("article", "lib-card lib-card-add");
+  const addBtn = el("button", "lib-card-main");
+  addBtn.type = "button";
+  addBtn.id = "drop";
+  addBtn.setAttribute("aria-label", "Adicionar livro ou documento (EPUB, PDF, MD ou TXT)");
+  addBtn.addEventListener("click", () => {
+    ctrl.onAddDocument?.();
+  });
+
+  const addCover = el("div", "lib-cover lib-cover-add");
+  const plusWrap = el("span", "lib-add-plus");
+  plusWrap.setAttribute("aria-hidden", "true");
+  plusWrap.innerHTML =
+    `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">` +
+    `<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`;
+  const dropHint = el("span", "lib-add-hint", "Solte aqui");
+  dropHint.setAttribute("aria-hidden", "true");
+  addCover.append(plusWrap, dropHint);
+
+  const addBody = el("div", "lib-card-body");
+  addBody.append(
+    el("h3", "lib-card-title", "Adicionar documento"),
+    el("p", "lib-card-author", "EPUB, PDF, MD ou TXT"),
+  );
+  addBtn.append(addCover, addBody);
+  addCard.appendChild(addBtn);
+
+  return [addCard, guideCard];
 }
 
 
@@ -544,7 +608,8 @@ function buildLibraryCard(ctrl, item, viewMode, currentKey, { isOngoing = false,
 
 export function renderShelfView(ctrl) {
   const shelfSec = $("homeShelfSection");
-  const emptyHome = $("homeEmptyState");
+  const shelfToolbar = $("shelfToolbar");
+  const filterPanel = $("libFilterPanel");
   const homeCard = document.querySelector(".home-card");
   const grid = $("libGrid");
   const empty = $("libEmptyState");
@@ -559,15 +624,17 @@ export function renderShelfView(ctrl) {
   const activeTab = ctrl._getActiveTab();
   const hasItems = S.libraryItems.length > 0;
   const hasRecentCache = S.libraryItems.some((it) => it.hasFile && !it.pinned);
-  if (shelfSec) shelfSec.hidden = !hasItems;
-  if (emptyHome) emptyHome.hidden = hasItems;
+  if (shelfSec) shelfSec.hidden = false;
+  if (shelfToolbar) shelfToolbar.hidden = !hasItems;
+  if (!hasItems && filterPanel) filterPanel.hidden = true;
   homeCard?.classList.toggle("has-books", hasItems);
   if (clearBtn) clearBtn.disabled = !hasItems;
   if (clearRecentBtn) clearRecentBtn.disabled = !hasRecentCache;
   if (!grid) return;
 
-  const viewMode = LIB_VIEW_MODES.includes(ctrl.viewMode) ? ctrl.viewMode : "covers";
+  const viewMode = hasItems && LIB_VIEW_MODES.includes(ctrl.viewMode) ? ctrl.viewMode : "covers";
   grid.dataset.view = viewMode;
+  grid.classList.toggle("is-empty-shelf", !hasItems);
   grid.replaceChildren();
   if (recentsSearchGrid) {
     recentsSearchGrid.dataset.view = viewMode;
@@ -582,6 +649,7 @@ export function renderShelfView(ctrl) {
     renderShelfSuggestion(ctrl, []);
     renderHomeGreeting(ctrl, { hasItems: false });
     ctrl._updateToolbarCount(0);
+    grid.append(...buildEmptyShelfCards(ctrl));
     return;
   }
 

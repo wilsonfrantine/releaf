@@ -827,23 +827,6 @@
   backdrop-filter: blur(12px);
 }
 
-.home-launchpad {
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  overflow: hidden;
-  border-radius: 24px;
-  border: 1px solid var(--border);
-  background: color-mix(in srgb, var(--bg-surface) 88%, transparent);
-  backdrop-filter: blur(14px);
-  box-shadow: var(--shadow-sm);
-  transition: border-color 0.16s var(--ease), box-shadow 0.16s var(--ease);
-}
-.home-shell.is-drag-active .home-launchpad {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow-sm);
-}
-
 .dropzone {
   min-height: clamp(160px, 22dvh, 220px);
   display: flex;
@@ -858,9 +841,6 @@
   background: transparent;
   cursor: pointer;
   transition: background-color 0.16s var(--ease);
-}
-.home-launchpad[hidden] {
-  display: none !important;
 }
 .dropzone:focus-visible {
   outline: 2px solid var(--accent);

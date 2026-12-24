@@ -81,7 +81,6 @@
 
 .reflow-view[data-paper="sepia"],
 .editor-view[data-paper="sepia"] {
-  --rf-canvas: #e9e0cc;
   --rf-bg: #f6efdf;
   --rf-ink: #342a1d;
   --rf-muted: #786a55;
@@ -95,7 +94,6 @@
 
 .reflow-view[data-paper="dark"],
 .editor-view[data-paper="dark"] {
-  --rf-canvas: #090b0f;
   --rf-bg: #11141b;
   --rf-ink: color-mix(in srgb, #eef2f8 var(--paper-ink-pct, 78%), #11141b);
   --rf-muted: color-mix(in srgb, var(--rf-ink) 64%, #11141b);
@@ -783,12 +781,6 @@
 .reflow-viewport {
   --sb-thumb: var(--rf-border);
   --sb-thumb-hover: var(--rf-muted);
-}
-
-.workspace[data-mode="read"][data-paper="sepia"] .reader-scroll {
-  --sb-thumb: rgba(94, 80, 61, 0.28);
-  --sb-thumb-hover: rgba(94, 80, 61, 0.52);
-  --sb-thumb-active: #8c5a32;
 }
 
 *::-webkit-scrollbar {

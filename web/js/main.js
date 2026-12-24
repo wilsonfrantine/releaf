@@ -478,6 +478,8 @@ const library = new LibraryController({
     await openPrimaryFile(file, { forceRead: true });
   },
   onRequestReopen: () => openFilePicker("read"),
+  onOpenGuide: (slug) => openAppDocGuide(slug),
+  onAddDocument: () => openFilePicker("default"),
   onRequestShelf: () => {
     showHome();
     requestAnimationFrame(() => $("libSearchInput")?.focus());
@@ -948,29 +950,11 @@ function setMode(mode) {
 }
 
 function syncHomeCards() {
-  if ($("dropTitle")) {
-    $("dropTitle").textContent = isMobileViewport()
-      ? "Toque para abrir um livro ou PDF"
-      : "Arraste um EPUB, PDF, MD ou TXT ou toque para ler";
-  }
-  if ($("dropSub")) {
-    $("dropSub").textContent =
-      "Leitura confortável, anotações de estudo e estante offline no navegador.";
-  }
-
   const fileInput = $("fileInput");
   if (fileInput) {
     fileInput.multiple = false;
     fileInput.accept =
       ".pdf,.epub,.md,.markdown,.txt,application/pdf,application/epub+zip,text/markdown,text/plain";
-  }
-  const formatsEl = $("dropFormats");
-  if (formatsEl) {
-    formatsEl.replaceChildren(...["EPUB", "PDF", "MD", "TXT"].map((fmt) => el("span", "", fmt)));
-  }
-  const ctaEl = $("dropCta");
-  if (ctaEl) {
-    ctaEl.textContent = "Abrir livro ou documento";
   }
 }
 
@@ -1093,6 +1077,7 @@ function showWorkspace({ fromHistory = false } = {}) {
   if ($("reflowView") && S.doc?.isReflow && S.mode === "read" && !textEditor.isEditing()) {
     $("reflowView").hidden = false;
   }
+  applyEffectivePaperForCurrentContext();
   syncActionStates();
   if (!fromHistory) {
     enterAppHistoryEntry();

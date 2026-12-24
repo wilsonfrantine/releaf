@@ -119,10 +119,12 @@ export function createAppearanceController(deps) {
   function cycleTheme() {
     const next = THEME_ORDER[(THEME_ORDER.indexOf(S.theme) + 1) % THEME_ORDER.length];
     syncTheme(next);
-    toast(THEME_LABELS[next] || next, 2200);
+    const isNightRead = !S.showingHome && !S.showingResults && S.mode === "read" && S.paper === "night";
+    const msg = THEME_LABELS[next] || next;
+    toast(isNightRead ? `${msg} (ativo fora do papel Noturno)` : msg, isNightRead ? 2600 : 2200);
   }
 
-  function syncTheme(theme) {
+  function syncTheme(theme, { notifyIfNightActive = false } = {}) {
     applyTheme(theme);
     const icon = THEME_ICONS[S.theme] || THEME_ICONS.auto;
     const label = THEME_LABELS[S.theme] || "Tema";
@@ -146,6 +148,10 @@ export function createAppearanceController(deps) {
       btn.setAttribute("aria-pressed", String(active));
     });
     syncBrowserChromeColor();
+    const isNightRead = !S.showingHome && !S.showingResults && S.mode === "read" && S.paper === "night";
+    if (notifyIfNightActive && isNightRead) {
+      toast(`${label} (ativo fora do papel Noturno)`, 2600);
+    }
   }
 
   function syncAccent(accent) {
@@ -158,20 +164,16 @@ export function createAppearanceController(deps) {
   }
 
   function syncBrowserChromeColor() {
-    const inReadMode = !S.showingHome && !S.showingResults && S.mode === "read";
-    if (inReadMode) {
-      document.documentElement.dataset.readPaper = S.paper;
+    const isNightRead = !S.showingHome && !S.showingResults && S.mode === "read" && S.paper === "night";
+    if (isNightRead) {
+      document.documentElement.dataset.readPaper = "night";
     } else {
       delete document.documentElement.dataset.readPaper;
     }
     const meta = $("themeColorMeta");
     if (!meta) return;
-    if (inReadMode && S.paper === "night") {
+    if (isNightRead) {
       meta.setAttribute("content", "#000000");
-      return;
-    }
-    if (inReadMode && S.paper === "dark") {
-      meta.setAttribute("content", "#0f1115");
       return;
     }
     const prefersDark = window.matchMedia?.("(prefers-color-scheme: dark)").matches;
@@ -195,23 +197,25 @@ export function createAppearanceController(deps) {
     S.paper = effective;
     deps.reader.setPaper(effective);
     if ($("reflowView")) $("reflowView").dataset.paper = effective;
+    if ($("editorView")) $("editorView").dataset.paper = effective;
     if ($("viewWorkspace")) $("viewWorkspace").dataset.paper = effective;
     syncPaperSelectors(effective);
     syncBrowserChromeColor();
+    deps.textEditor?.syncAppearance?.();
     syncEbookPrefsUI();
     deps.reflowReader.refreshMarkdownMermaidTheme?.();
   }
 
   function setPaper(paper) {
     const targetDoc = !S.showingHome && S.doc ? S.doc : null;
-    applyPaper(paper, { doc: targetDoc });
+    applyPaper(paper, { doc: targetDoc, clearEngineOverrides: !targetDoc });
     deps.reader.setPaper(S.paper);
     if ($("reflowView")) $("reflowView").dataset.paper = S.paper;
     if ($("editorView")) $("editorView").dataset.paper = S.paper;
     if ($("viewWorkspace")) $("viewWorkspace").dataset.paper = S.paper;
     syncPaperSelectors(S.paper);
     syncBrowserChromeColor();
-    deps.textEditor.syncAppearance();
+    deps.textEditor?.syncAppearance?.();
     syncEbookPrefsUI();
     deps.reflowReader.refreshMarkdownMermaidTheme?.();
   }

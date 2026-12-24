@@ -1,6 +1,6 @@
 /** Adaptive PDF Reader with continuous, single, and two-page spread layouts. */
 
-import { S, applyPaper, getDeviceMemoryProfile, isDesktopWide } from "./state.js";
+import { S, getDeviceMemoryProfile, isDesktopWide } from "./state.js";
 import { $, clamp, debounce, el } from "./utils.js";
 
 const EVICT_DISTANCE = 10;
@@ -1416,7 +1416,7 @@ export class ReaderController {
   }
 
   setPaper(paper) {
-    applyPaper(paper);
+    S.paper = paper || S.paper || "original";
     this.syncPaper();
     this.onPaperChange?.(S.paper);
   }

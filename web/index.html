@@ -543,7 +543,7 @@
       </header>
 
       <section class="home-shelf" id="homeShelfSection" aria-label="Estante local" hidden>
-        <div class="shelf-toolbar">
+        <div class="shelf-toolbar" id="shelfToolbar">
           <div class="shelf-toolbar-left">
             <div class="shelf-tabs" id="libTabs" role="tablist" aria-label="Seções da biblioteca" hidden>
               <button type="button" class="shelf-tab is-active" id="libTabShelfBtn" role="tab" data-lib-tab="shelf" aria-selected="true" aria-controls="libGrid" title="Estante">
@@ -631,27 +631,6 @@
           <div class="lib-grid" id="libRecentsSearchGrid"></div>
         </section>
       </section>
-
-      <div class="home-launchpad" id="homeEmptyState">
-        <label class="dropzone" id="drop" for="fileInput" role="button" tabindex="0">
-          <span class="drop-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          </span>
-          <strong class="drop-title" id="dropTitle">Arraste um arquivo ou toque para escolher</strong>
-          <span class="drop-sub" id="dropSub">Leitura confortável, anotações por cor e estante offline no navegador.</span>
-          <span class="drop-meta-row" aria-hidden="true">
-            <span class="drop-formats" id="dropFormats"><span>EPUB</span><span>PDF</span><span>MD</span><span>TXT</span></span>
-            <span class="drop-cta" id="dropCta">Abrir arquivo</span>
-          </span>
-        </label>
-        <div class="home-welcome-bar">
-          <span class="home-welcome-hint">Quer experimentar o leitor antes?</span>
-          <button type="button" class="home-welcome-link" id="homeWelcomeGuideBtn">
-            <span>Abrir guia rápido</span>
-            <span aria-hidden="true">→</span>
-          </button>
-        </div>
-      </div>
 
       <footer class="home-foot">
         <span class="privacy-pill"><span class="dot"></span> Processamento local · Sem conta · Grátis</span>

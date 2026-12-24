@@ -84,6 +84,8 @@ export class LibraryController {
     onOpenFile,
     onRequestReopen,
     onRequestShelf,
+    onOpenGuide,
+    onAddDocument,
     onStateChanged,
     onLibraryMutated,
     onDocumentOpened,
@@ -97,6 +99,8 @@ export class LibraryController {
     this.onOpenFile = onOpenFile;
     this.onRequestReopen = onRequestReopen;
     this.onRequestShelf = onRequestShelf;
+    this.onOpenGuide = onOpenGuide;
+    this.onAddDocument = onAddDocument;
     this.onStateChanged = onStateChanged;
     this.onLibraryMutated = onLibraryMutated;
     this.onDocumentOpened = onDocumentOpened;

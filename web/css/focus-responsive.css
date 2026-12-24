@@ -322,19 +322,7 @@
   transform: translateX(-50%);
 }
 
-/* Tonal Paper Fusion in Read Mode (Sepia affects only the document pages, preserving the chosen UI theme) */
-.workspace[data-mode="read"][data-paper="dark"] {
-  --bg-app: #0f1115;
-  --bg-surface: #15181e;
-  --bg-elevated: #1c2028;
-  --bg-canvas: #111317;
-  --bg-hover: rgba(255, 255, 255, 0.08);
-  --border: rgba(255, 255, 255, 0.08);
-  --border-strong: rgba(255, 255, 255, 0.16);
-  --ink: #e5e7eb;
-  --ink-secondary: #cbd5e1;
-  --ink-muted: #9ca3af;
-}
+/* Only Night (AMOLED) fuses the reading workspace chrome to pure black; Original, Sepia & Dark papers affect only the page sheet, preserving the chosen UI theme and canvas */
 .workspace[data-mode="read"][data-paper="night"] {
   --bg-app: #000000;
   --bg-surface: #000000;
@@ -347,6 +335,9 @@
   --ink-secondary: #a8b0be;
   --ink-muted: #7b8494;
   --shadow-page: none;
+}
+.workspace[data-mode="read"][data-paper="night"] .reader-scroll {
+  background: #000000;
 }
 @media (min-width: 769px) {
   .workspace .annot-style-popover {

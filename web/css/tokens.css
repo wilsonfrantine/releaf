@@ -199,9 +199,6 @@
   }
 }
 
-:root[data-read-paper="dark"] {
-  --bg-app: #0f1115;
-}
 :root[data-read-paper="night"] {
   --bg-app: #000000;
 }

@@ -498,6 +498,79 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 24px 20px;
 }
+.shelf-toolbar[hidden] {
+  display: none !important;
+}
+/* Empty shelf: 2 simulated books (Guia rápido + Adicionar documento) */
+.lib-card-guide .lib-cover-guide .cover-placeholder {
+  --ph-tint: var(--accent);
+}
+.lib-guide-tag {
+  background: var(--accent) !important;
+  color: #ffffff;
+}
+.lib-card-add .lib-cover-add {
+  flex-direction: column;
+  gap: 10px;
+  border: 1.5px dashed var(--border-strong);
+  background: color-mix(in srgb, var(--bg-surface) 76%, transparent);
+  color: var(--ink-secondary);
+  box-shadow: none;
+  transition: transform 0.2s var(--ease), border-color 0.18s var(--ease), background-color 0.18s var(--ease), color 0.18s var(--ease), box-shadow 0.2s var(--ease);
+}
+.lib-card-add .lib-cover-add::before {
+  content: none;
+}
+.lib-card-add:hover .lib-cover-add,
+.lib-card-add .lib-card-main:focus-visible .lib-cover-add,
+.home-shell.is-drag-active .lib-card-add .lib-cover-add {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  transform: translateY(-4px);
+  box-shadow: 0 12px 26px -10px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.lib-add-plus {
+  width: 48px;
+  height: 48px;
+  border-radius: var(--r-full);
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.18s var(--ease), border-color 0.18s var(--ease), background-color 0.18s var(--ease);
+}
+.lib-add-plus svg {
+  width: 24px;
+  height: 24px;
+}
+.lib-card-add:hover .lib-add-plus,
+.home-shell.is-drag-active .lib-card-add .lib-add-plus {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  transform: scale(1.06);
+}
+.lib-add-hint {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+}
+.home-shell.is-drag-active .lib-card-add .lib-add-hint {
+  opacity: 1;
+  transform: translateY(0);
+}
+.lib-card-guide .lib-card-main:focus-visible,
+.lib-card-add .lib-card-main:focus-visible {
+  outline: none;
+}
+.lib-card-guide .lib-card-main:focus-visible .lib-cover {
+  box-shadow: 0 0 0 2.5px var(--accent), 0 12px 26px -8px rgba(15, 23, 42, 0.24);
+}
 .lib-card {
   position: relative;
   display: flex;

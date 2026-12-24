@@ -1,6 +1,6 @@
 /** Shared application state and preference persistence. */
 
-export const APP_VERSION = "0.38.0";
+export const APP_VERSION = "0.38.2";
 
 const VALID_THEMES = ["auto", "dark", "light", "sepia"];
 const VALID_ACCENTS = ["green", "indigo"];
@@ -1003,7 +1003,7 @@ export function applyAccent(accent) {
   savePref("releaf-accent", valid);
 }
 
-export function applyPaper(paper, { doc = null, persistGlobal = true } = {}) {
+export function applyPaper(paper, { doc = null, persistGlobal = true, clearEngineOverrides = false } = {}) {
   const valid = VALID_PAPERS.includes(paper) ? paper : "original";
   const engineKey = doc ? getPaperEngineKey(doc) : null;
   if (engineKey) {
@@ -1012,6 +1012,10 @@ export function applyPaper(paper, { doc = null, persistGlobal = true } = {}) {
     saveEnginePapers(S.enginePapers);
     S.paper = valid;
     return valid;
+  }
+  if (clearEngineOverrides) {
+    S.enginePapers = {};
+    saveEnginePapers(S.enginePapers);
   }
   S.defaultPaper = valid;
   S.paper = valid;
