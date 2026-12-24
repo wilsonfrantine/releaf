@@ -154,7 +154,7 @@ export function createAppGuides(deps) {
       deps.setPillPopover("more");
       pulseGuideTarget($("desktopMoreBtn"));
     } else if (action === "bookmark") {
-      deps.bookmarks.toggleCurrentPage();
+      deps.bookmarks.toggleCurrent();
     } else if (action === "cmdk") {
       deps.palette.open();
     } else if (action === "export") {

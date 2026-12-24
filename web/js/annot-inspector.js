@@ -269,16 +269,19 @@ export function renderInspectorList(ctrl) {
       clearBtn.addEventListener("click", () => {
         S.annotFilter = "all";
         S.annotColorFilter = "all";
-        S.annotSearchQuery = "";
+        S.annotQuery = "";
         const searchEl = $("annotSearchInput");
         if (searchEl) searchEl.value = "";
         document.querySelectorAll("[data-annot-filter]").forEach((b) => {
           b.classList.toggle("is-active", b.dataset.annotFilter === "all");
         });
         document.querySelectorAll("[data-annot-color-filter]").forEach((b) => {
-          b.classList.toggle("is-active", b.dataset.annotColorFilter === "all");
+          const active = (b.dataset.annotColorFilter || "all") === "all";
+          b.classList.toggle("is-active", active);
+          b.setAttribute("aria-pressed", String(active));
         });
-        ctrl.renderAnnotationList();
+        syncAnnotFilterLabel(ctrl);
+        renderInspectorList(ctrl);
       });
       wrap.appendChild(clearBtn);
       li.appendChild(wrap);
